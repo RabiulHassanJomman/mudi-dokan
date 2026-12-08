@@ -115,6 +115,12 @@ Screens
 13. Merge ("এই দুইটা কি একই?").
 14. Tutorial (অ্যাপ শেখা) — slides after the first Setup and from ⚙: big icon, title, lines, example, read aloud, আগের / পরের / বাদ দিন.
 
+Remote app update (future step, decided Dec 8: option A; not built — build only when the user says so)
+Why: the app is a sideloaded APK; today every phone is updated by hand (adb install -r).
+Flow: admin phone publishes "new version + APK link" (APK in Drive or a GitHub release; the notice goes out via Firestore) → every phone shows a big card "নতুন আপডেট আছে 🔊" → tap → app downloads the APK → Android's install screen opens → shopkeeper taps Install once. Data stays (same signing key, update in place).
+Limits: Android never lets a sideloaded app install silently, so one tap per phone is always needed; first time, each phone must allow "install unknown apps" for Mudi Dokan (REQUEST_INSTALL_PACKAGES). Phones on older builds need this APK put on by hand one last time.
+Later option B (not chosen): expo-updates OTA for silent JS-only updates (needs an update server; native changes still need an APK).
+
 Open questions / before wider release
 • Test on a phone with real Bangla speech in a noisy shop; target ≥ 80% correct without edits.
 • Does staff need a separate login or hidden cost/profit? (devices.role exists.)
