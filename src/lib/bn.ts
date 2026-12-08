@@ -89,3 +89,19 @@ export function dayLabel(ms: number, now = Date.now()): string {
   const d = new Date(ms);
   return `${toBnDigits(d.getDate())} ${MONTHS[d.getMonth()]}`;
 }
+
+const dayPart = (h: number) => (h < 5 ? 'রাত' : h < 12 ? 'সকাল' : h < 15 ? 'দুপুর' : h < 18 ? 'বিকাল' : h < 20 ? 'সন্ধ্যা' : 'রাত');
+const hour12 = (h: number) => (h % 12 === 0 ? 12 : h % 12);
+
+/** 12-hour time with the part of the day: "রাত ১০:৩৫", "সকাল ৯:০৫". */
+export function clock12(ms: number): string {
+  const d = new Date(ms);
+  return `${dayPart(d.getHours())} ${toBnDigits(hour12(d.getHours()))}:${toBnDigits(String(d.getMinutes()).padStart(2, '0'))}`;
+}
+
+/** The same time as said aloud: "সকাল ১১টায়", "রাত ১০টা ৩৫ মিনিটে". */
+export function spokenClock12(ms: number): string {
+  const d = new Date(ms);
+  const h = `${dayPart(d.getHours())} ${toBnDigits(hour12(d.getHours()))}`;
+  return d.getMinutes() ? `${h}টা ${toBnDigits(d.getMinutes())} মিনিটে` : `${h}টায়`;
+}

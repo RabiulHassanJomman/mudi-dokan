@@ -62,18 +62,18 @@ describe('boughtLine', () => {
   it('money-only purchase: name, time, taka', () => {
     expect(boughtLine(aluEvening!)).toEqual({
       title: 'আলু',
-      detail: '১৭:৩০',
+      detail: 'বিকাল ৫:৩০',
       amount: '৳ ৩০০',
-      words: 'আলু, ৩০০ টাকা।',
+      words: 'আলু, ৩০০ টাকা, বিকাল ৫টা ৩০ মিনিটে।',
     });
   });
 
   it('with a quantity it shows and says it', () => {
     expect(boughtLine(chal!)).toEqual({
       title: 'চাল',
-      detail: '৫০ কেজি · ১১:০০',
+      detail: '৫০ কেজি · সকাল ১১:০০',
       amount: '৳ ২,৭০০',
-      words: 'চাল ৫০ কেজি, ২৭০০ টাকা।',
+      words: 'চাল ৫০ কেজি, ২৭০০ টাকা, সকাল ১১টায়।',
     });
   });
 });
