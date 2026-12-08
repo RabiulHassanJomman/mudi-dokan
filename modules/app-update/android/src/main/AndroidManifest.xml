@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- open Android's install screen for a downloaded update (the user still taps Install) -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <application>
+    <provider
+      android:name="expo.modules.appupdate.AppUpdateFileProvider"
+      android:authorities="${applicationId}.appupdate"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/app_update_paths" />
+    </provider>
+  </application>
+</manifest>

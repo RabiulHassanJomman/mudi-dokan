@@ -40,3 +40,7 @@ eval/clips/
 
 # Firebase CLI deploy cache
 .firebase/
+
+# local native module build output
+modules/app-update/android/build/
+modules/app-update/android/.gradle/

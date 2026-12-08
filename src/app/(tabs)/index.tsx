@@ -24,6 +24,7 @@ import { openVoice } from '../../lib/voice';
 import { useDataVersion } from '../../sync/app';
 import { openNextQueued, useQueueCounts } from '../../lib/understand';
 import { waitingNote, waitingSpeech, waitingTitle } from '../../domain/offline';
+import { useAppUpdate } from '../../update/app';
 
 /** Tile picture and colours per entry type (sale lines keep their product picture). */
 function entryLook(e: RecentEntry): { icon: IconName; tile: string; ink: string; border: string } {
@@ -96,6 +97,7 @@ export default function SaleScreen() {
   /** Offline 🎤: sentences recorded with no internet (read later, confirmed here). */
   const queue = useQueueCounts(db);
   const queued = queue.ready + queue.waiting;
+  const update = useAppUpdate();
   const openQueue = () => {
     void openNextQueued(db, 'push').then((opened) => {
       if (!opened) void speak(waitingSpeech(queue));
@@ -120,6 +122,7 @@ export default function SaleScreen() {
         `আজ বিক্রি ${formatNumber(today.sales / 100)} টাকা। আজ বাকি ${formatNumber(today.baki / 100)} টাকা। ` +
         (last ? `শেষ: ${recentLine(last).words} ` : '') +
         (queued ? `${waitingSpeech(queue)} ` : '') +
+        (update.available ? 'নতুন আপডেট আছে, আপডেট করতে উপরের কমলা কার্ড চাপুন। ' : '') +
         'বিক্রি বলতে মাইক চাপুন। ছবি দেখে বেছে নিতে লিখুন চাপুন।',
     );
   };
@@ -180,6 +183,28 @@ export default function SaleScreen() {
             </View>
           </View>
         </View>
+
+        {update.available && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="নতুন আপডেট আছে। আপডেট করুন"
+            onPress={() => nav.push('/update')}
+            style={({ pressed }) => [styles.queueCard, pressed && styles.pressed]}
+          >
+            <View style={styles.queueIcon}>
+              <Icon name="up" size={28} color={colors.onColor} />
+            </View>
+            <View style={styles.flex}>
+              <Txt size={fontSize.label} weight="bold" color={colors.bakiInk}>
+                নতুন আপডেট আছে
+              </Txt>
+              <Txt wrap size={fontSize.captionLg} weight="semibold" color={colors.bakiInk}>
+                চাপুন, আপডেট করুন। হিসাব সব থাকবে।
+              </Txt>
+            </View>
+            <Icon name="arrow" size={26} color={colors.bakiInk} />
+          </Pressable>
+        )}
 
         {queued > 0 && (
           <Pressable

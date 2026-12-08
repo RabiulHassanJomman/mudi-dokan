@@ -11,6 +11,7 @@ import { WipeNotice } from '../components/WipeNotice';
 import { RemoteLogoutNotice } from '../components/RemoteLogoutNotice';
 import { registerDriveTask } from '../drive/background';
 import { startUnderstand } from '../lib/understand';
+import { startUpdates } from '../update/app';
 import { colors } from '../theme/tokens';
 
 /**
@@ -46,6 +47,7 @@ export default function RootLayout() {
         <Stack.Screen name="sync" />
         <Stack.Screen name="drive" />
         <Stack.Screen name="backup" />
+        <Stack.Screen name="update" />
         <Stack.Screen name="merge" options={{ animation: 'slide_from_bottom' }} />
       </Stack>
     </SQLiteProvider>
@@ -78,6 +80,8 @@ function SyncBoot() {
     void registerDriveTask();
     // offline 🎤: clips recorded with no internet are read when it is back
     startUnderstand(db);
+    // remote app update: listen for the admin's "everyone, install this version"
+    startUpdates();
     return onFirstSync(() => {
       void mergePairs(db).then((p) => {
         if (p.length) nav.push('/merge');

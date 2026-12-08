@@ -321,6 +321,14 @@ export async function driveUsage(): Promise<number | null> {
   return driveApi(d).usage();
 }
 
+/** Drive for the remote app update (src/update/app.ts); asks for the Drive permission if needed. */
+export async function driveForUpdate(): Promise<{ ok: true; api: DriveApi } | { ok: false; reason: 'offline' | 'no_access' }> {
+  if (!online) return { ok: false, reason: 'offline' };
+  const d = await openDb();
+  if (!d || !signedIn || !(await askDriveAccess())) return { ok: false, reason: 'no_access' };
+  return { ok: true, api: driveApi(d) };
+}
+
 // ── backup ──────────────────────────────────────────────────────
 
 async function backupWith(d: Db, a: DriveApi): Promise<number> {

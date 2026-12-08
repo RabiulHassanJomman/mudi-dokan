@@ -24,6 +24,7 @@ import {
   type Timestamp as TimestampT,
 } from '@react-native-firebase/firestore';
 
+import { parseNotice, UPDATE_DOC_ID, type UpdateNotice } from '../update/notice';
 import type { DocData, Remote, RemoteDoc, Tombstone } from './engine';
 import { SYNC_TABLE_NAMES } from './tables';
 
@@ -115,4 +116,18 @@ export function firestoreRemote(uid: string): Remote {
       return onSnapshot(wipeDoc(), (d: DocumentSnapshot) => onChange(toTombstone(d)), onError);
     },
   };
+}
+
+// ── remote app update: shops/{uid}/meta/app_update (src/update) ──────────
+
+const updateDoc = (uid: string) => doc(db(), 'shops', uid, 'meta', UPDATE_DOC_ID);
+
+/** The admin's "everyone, install this version" (rules: id = doc id, _at = server time). */
+export async function writeAppUpdate(uid: string, n: UpdateNotice): Promise<void> {
+  await timeout(setDoc(updateDoc(uid), { ...n, [AT]: serverTimestamp() }), WRITE_TIMEOUT_MS);
+}
+
+/** Called with the current notice (null = none or unreadable) and on every change. */
+export function listenAppUpdate(uid: string, onChange: (n: UpdateNotice | null) => void, onError: (e: Error) => void): () => void {
+  return onSnapshot(updateDoc(uid), (d: DocumentSnapshot) => onChange(d.exists() ? parseNotice(d.data()) : null), onError);
 }

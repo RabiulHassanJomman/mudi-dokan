@@ -17,6 +17,7 @@ import { toBnDigits } from '../lib/bn';
 import { nav } from '../lib/nav';
 import { speak, stopSpeaking } from '../lib/speak';
 import { useDataVersion, useSyncStatus } from '../sync/app';
+import { useAppUpdate } from '../update/app';
 import { colors, fontSize, radius, size, spacing } from '../theme/tokens';
 
 const DANGER_INK = '#B3261E';
@@ -39,6 +40,7 @@ export default function SettingsScreen() {
   const version = useDataVersion();
   const status = useSyncStatus();
   const [sum, setSum] = useState<Summary | null>(null);
+  const update = useAppUpdate();
 
   useFocusEffect(
     useCallback(() => {
@@ -73,7 +75,8 @@ export default function SettingsScreen() {
         email ? `Google অ্যাকাউন্ট ${email}, ঢোকা আছে।` : 'Google অ্যাকাউন্টে ঢোকা নেই।',
         sum ? `দোকান ও আমার তথ্য: ${sum.shop}, ${sum.me}।` : '',
         `ফোনগুলো: ${phonesLine.replace(' · ', ', ')}। এখানে সব ফোন দেখা, অ্যাডমিন বানানো আর লগ আউট করানো যায়।`,
-        'তারপর ব্যাকআপ, ভয়েস রেকর্ড, ক্রেতার তালিকা আনুন, অ্যাপ শেখা। সবার নিচে সব তথ্য মুছুন।',
+        'তারপর ব্যাকআপ, ভয়েস রেকর্ড, ক্রেতার তালিকা আনুন, অ্যাপ আপডেট, অ্যাপ শেখা। সবার নিচে সব তথ্য মুছুন।',
+        update.available ? 'নতুন আপডেট আছে।' : '',
       ].join(' '),
     );
   };
@@ -108,6 +111,16 @@ export default function SettingsScreen() {
           <Row icon="up" tone="sale" title="ব্যাকআপ" sub="Google Drive-এ হিসাবের কপি" onPress={() => nav.push('/backup')} />
           <Row icon="play" tone="sale" title="ভয়েস রেকর্ড (Drive)" sub="বলা কথাগুলো Drive-এ" onPress={() => nav.push('/drive')} />
           <Row icon="list" tone="baki" title="ক্রেতার তালিকা আনুন" sub="পুরনো তালিকা ফোনে আনুন" onPress={() => nav.push({ pathname: '/import', params: { kind: 'customers' } })} />
+        </Group>
+
+        <Group title="অ্যাপ">
+          <Row
+            icon="up"
+            tone={update.available ? 'baki' : 'sale'}
+            title="অ্যাপ আপডেট"
+            sub={update.available ? 'নতুন আপডেট আছে' : sum?.admin ? 'সব ফোনে আপডেট পাঠান' : 'নতুন ভার্সন দেখুন'}
+            onPress={() => nav.push('/update')}
+          />
         </Group>
 
         <Group title="সাহায্য">
