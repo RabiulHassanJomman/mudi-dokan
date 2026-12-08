@@ -9,6 +9,8 @@ export type IconName =
   | 'wallet' | 'edit' | 'forward' | 'up' | 'equals' | 'undo'
   // delete (🗑 মুছুন)
   | 'trash'
+  // মাল tab: past days
+  | 'clock'
   // product pictures (Pick.dc.html)
   | 'rice' | 'dal' | 'oil' | 'sugar' | 'egg' | 'soap';
 
@@ -94,6 +96,12 @@ export function Icon({ name, size = 24, color, strokeWidth = 1.8 }: Props) {
       {name === 'play' && <Path d="M8 5v14l11-7z" fill={color} />}
       {name === 'pause' && <Path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill={color} />}
       {name === 'list' && <Path {...p} d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />}
+      {name === 'clock' && (
+        <>
+          <Circle {...p} cx={12} cy={12} r={9} />
+          <Path {...p} d="M12 7v5l3 2" />
+        </>
+      )}
       {PRODUCT_PATHS[name] && <Path {...p} d={PRODUCT_PATHS[name]} />}
       {name === 'settings' && (
         <>

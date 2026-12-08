@@ -97,6 +97,7 @@ Rules that still matter
 • Phones/admin (v17): a phone writes only its own devices row; admin and remote logout are device_events (append-only). Nobody is admin until one claims; last admin stays.
 • Sync: SQLite is truth, Firestore only transport at shops/{uid}/{table}/{rowId}. Entries = UUID union; mutable tables = LWW by updated_at. Merge duplicates via merged_into + alias + correction. Daily write cap 18K.
 • Migrations: one append-only MIGRATIONS list (now v17, verified from SCHEMA_VERSION); never edit a shipped one; add an upgrade test with real-looking rows.
+• মাল tab = today's কেনা, not stock (Dec 8, decision changed; user's choice): the tile grid is gone. The tab lists only today's purchases, one row per purchase, newest first (name, quantity if one was said, time | taka paid), with মোট কেনা below; tap a row = hear it; 🔊 reads count + total; নতুন মাল বলুন stays. 🕘 opens আগের দিনের কেনা (src/app/stock-history.tsx): the same list for a past day, ◀ ▶, opens on গতকাল. Undone purchases are left out; a fixed one shows its latest total (blue border). Logic: domain/bought.ts (from historyRows + buildHistory, no new query or migration); UI: components/BoughtList.tsx. Stock math (domain/stock, stockList) stays for the confirm card's stock questions. Tutorial মাল page text updated. `npm test` → 1273 passing. Installed on Pixel 7 (Dec 8, `adb install -r`): today empty with the example; গতকাল shows ডানো দুধ ৳ ২,৮০০ and the total; ◀ ▶ work. Not heard on the phone yet (row tap, 🔊). Lost with the grid: the product 🗑 archive had no other button, so products can't be archived from the app now.
 • Release: `npm run apk` only (arm only, ~29 MB), dedicated release key (~/.mudi-dokan/keys, MUDI_RELEASE_* in ~/.gradle/gradle.properties), install with `adb install -r`, never uninstall. Keep key backups off this Mac.
 • Branch: main only.
 
@@ -106,7 +107,7 @@ Screens
 3. বলুন — example, big text box with Ridmik up, মুছুন, হয়ে গেছে.
 4. Confirm — readback card with ± quantity, price, নগদ/বাকি, ক্রেতা, হ্যাঁ/না buttons, 🔊.
 5. Pick — pictures grid, search, number pad, unit chips; typed/fallback entry.
-6. Stock (মাল) — product grid, low-stock marker, নতুন মাল বলুন, 🗑 archive.
+6. Stock (মাল) — today's purchases (কেনা) list: name | taka paid, মোট কেনা, tap = hear, নতুন মাল বলুন; 🕘 → আগের দিনের কেনা (same list, ◀ ▶ past days).
 7. Baki — customer list, মোট পাবো, বাকি/জমা বলুন.
 8. Customer — balance, জমা নিন/বাকি দিন, ledger, phone, note, 🗑.
 9. History — day entries, filters, ▶️ clip, ✏️ correct, 🗑 void, show-voided toggle.

@@ -10,10 +10,12 @@ interface Props {
   onListen?: () => void;
   /** ⚙ (home only): সেটিংস. */
   onSettings?: () => void;
+  /** 🕘 (মাল only): past days. */
+  onHistory?: () => void;
 }
 
 /** Title + dark "শুনুন" pill, as on every tab screen in the design. */
-export function ScreenHeader({ title, onListen, onSettings }: Props) {
+export function ScreenHeader({ title, onListen, onSettings, onHistory }: Props) {
   return (
     <View style={styles.row}>
       <Txt accessibilityRole="header" size={fontSize.headingLg} weight="bold" style={styles.title}>
@@ -27,6 +29,16 @@ export function ScreenHeader({ title, onListen, onSettings }: Props) {
           style={({ pressed }) => [styles.settings, pressed && { opacity: 0.85 }]}
         >
           <Icon name="settings" size={26} color={colors.ink2} strokeWidth={2} />
+        </Pressable>
+      )}
+      {onHistory && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="আগের দিনের কেনা"
+          onPress={onHistory}
+          style={({ pressed }) => [styles.settings, pressed && { opacity: 0.85 }]}
+        >
+          <Icon name="clock" size={26} color={colors.ink2} strokeWidth={2} />
         </Pressable>
       )}
       <Pressable
