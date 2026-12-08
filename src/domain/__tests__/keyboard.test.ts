@@ -99,26 +99,32 @@ describe('a sentence heard in pieces (recording mode sends each pause as its own
 });
 
 describe('বলুন examples, labelled by type', () => {
-  it('বিক্রি: নগদ বিক্রি, then বাকি', () => {
+  it('বিক্রি: only নগদ বিক্রি (with goods, then total only)', () => {
     expect(sayExamples('sale')).toEqual([
-      { label: 'নগদ বিক্রি', text: 'নগদ বিক্রি আদা, চাল ১০০ টাকা' },
-      { label: 'বাকি', text: 'সাজু বাকি নিয়েছে আদা, চাল, আটা ১০০ টাকা' },
+      { label: 'নগদ বিক্রি', text: 'নগদ বিক্রি চাল, ডাল, তেল ৫২০ টাকা' },
+      { label: 'নগদ বিক্রি', text: 'নগদ বিক্রি ৩০০ টাকা' },
     ]);
   });
 
-  it('মাল: মাল কেনা', () => {
-    expect(sayExamples('purchase')).toEqual([{ label: 'মাল কেনা', text: '১০০০ টাকার আলু কেনা হয়েছে' }]);
-  });
-
-  it('every tab offers হিসাব দেখা when no customer is chosen', () => {
-    expect(sayExamples('sale', { lookup: true }).map((e) => e.label)).toEqual(['নগদ বিক্রি', 'বাকি', 'হিসাব দেখা']);
-    expect(sayExamples('purchase', { lookup: true }).map((e) => e.label)).toEqual(['মাল কেনা', 'হিসাব দেখা']);
+  it('মাল: only মাল কেনা', () => {
+    expect(sayExamples('purchase')).toEqual([
+      { label: 'মাল কেনা', text: '৫০০০ টাকার চাল কেনা হয়েছে' },
+      { label: 'মাল কেনা', text: '৮০০ টাকার ডিম কেনা হয়েছে' },
+    ]);
   });
 
   it('বাকি tab: বাকি, জমা, and হিসাব দেখা when no customer is chosen', () => {
-    expect(sayExamples('ledger', { lookup: true }).map((e) => e.label)).toEqual(['বাকি', 'জমা', 'হিসাব দেখা']);
-    expect(sayExamples('ledger', { lookup: true }).at(-1)!.text).toBe('সাজুর হিসাব');
+    expect(sayExamples('ledger', { lookup: true })).toEqual([
+      { label: 'বাকি', text: 'সাজু বাকি নিয়েছে চাল, তেল ২৫০ টাকা' },
+      { label: 'জমা', text: 'সাজু ২০০ টাকা জমা দিয়েছে' },
+      { label: 'হিসাব দেখা', text: 'সাজুর হিসাব' },
+    ]);
     expect(sayExamples('ledger').map((e) => e.label)).toEqual(['বাকি', 'জমা']);
+  });
+
+  it('হিসাব দেখা is shown only on the বাকি tab', () => {
+    expect(sayExamples('sale', { lookup: true }).map((e) => e.label)).toEqual(['নগদ বিক্রি', 'নগদ বিক্রি']);
+    expect(sayExamples('purchase', { lookup: true }).map((e) => e.label)).toEqual(['মাল কেনা', 'মাল কেনা']);
   });
 
   it('every label matches what the parser reads the sentence as', () => {
@@ -129,7 +135,7 @@ describe('বলুন examples, labelled by type', () => {
 
   it('read aloud: type, then the sentence', () => {
     expect(examplesSpeech(sayExamples('ledger', { lookup: true }))).toBe(
-      'যেমন, বাকি: সাজু বাকি নিয়েছে আদা, চাল, আটা ১০০ টাকা। জমা: সাজু ৫০ টাকা জমা দিয়েছে। হিসাব দেখা: সাজুর হিসাব।',
+      'যেমন, বাকি: সাজু বাকি নিয়েছে চাল, তেল ২৫০ টাকা। জমা: সাজু ২০০ টাকা জমা দিয়েছে। হিসাব দেখা: সাজুর হিসাব।',
     );
   });
 });

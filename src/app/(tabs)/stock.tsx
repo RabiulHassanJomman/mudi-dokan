@@ -7,6 +7,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { Txt } from '../../components/Txt';
 import { boughtDayWords } from '../../domain/bought';
 import { today } from '../../domain/cash';
+import { EXAMPLE_BN } from '../../domain/keyboard';
 import { nav } from '../../lib/nav';
 import { speak, stopSpeaking } from '../../lib/speak';
 import { openVoice } from '../../lib/voice';
@@ -30,7 +31,7 @@ export default function StockScreen() {
           nav.push('/stock-history');
         }}
       />
-      <BoughtList rows={rows} empty="আজ এখনো কোনো মাল কেনা হয়নি। নিচের বোতাম চেপে বলুন, যেমন “১০০০ টাকার আলু কেনা হয়েছে”।" />
+      <BoughtList rows={rows} empty={`আজ এখনো কোনো মাল কেনা হয়নি। নিচের বোতাম চেপে বলুন, যেমন “${EXAMPLE_BN.purchase[0]}”।`} />
       <View style={styles.bottom}>
         <Pressable
           accessibilityRole="button"

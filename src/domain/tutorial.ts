@@ -23,8 +23,8 @@ export interface TutorialPage {
   kind?: FixedKind;
 }
 
-const [CASH_SALE, BAKI] = EXAMPLE_BN.sale as readonly [string, string];
-const JOMA = EXAMPLE_BN.ledger[1]!;
+const CASH_SALE = EXAMPLE_BN.sale[0]!;
+const [BAKI, JOMA] = EXAMPLE_BN.ledger as readonly [string, string];
 const PURCHASE = EXAMPLE_BN.purchase[0]!;
 
 export const TUTORIAL_PAGES: readonly TutorialPage[] = [

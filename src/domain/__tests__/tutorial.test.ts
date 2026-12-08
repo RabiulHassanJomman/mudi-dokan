@@ -32,10 +32,10 @@ describe('tutorial pages', () => {
   it('the examples are the ones the বলুন screen shows', () => {
     const ex = Object.fromEntries(TUTORIAL_PAGES.filter((p) => p.example).map((p) => [p.kind, p.example]));
     expect(ex).toEqual({
-      cash_sale: 'নগদ বিক্রি আদা, চাল ১০০ টাকা',
-      baki: 'সাজু বাকি নিয়েছে আদা, চাল, আটা ১০০ টাকা',
-      joma: 'সাজু ৫০ টাকা জমা দিয়েছে',
-      purchase: '১০০০ টাকার আলু কেনা হয়েছে',
+      cash_sale: 'নগদ বিক্রি চাল, ডাল, তেল ৫২০ টাকা',
+      baki: 'সাজু বাকি নিয়েছে চাল, তেল ২৫০ টাকা',
+      joma: 'সাজু ২০০ টাকা জমা দিয়েছে',
+      purchase: '৫০০০ টাকার চাল কেনা হয়েছে',
     });
   });
 
@@ -48,7 +48,7 @@ describe('read aloud', () => {
   it('title, lines and the example, without emoji or quote marks', () => {
     const joma = TUTORIAL_PAGES.find((p) => p.key === 'joma')!;
     expect(tutorialSpeech(joma)).toBe(
-      'জমা। বাকির টাকা ফেরত দিলে: ক্রেতার নাম, টাকা, তারপর জমা দিয়েছে। যেমন বলুন: সাজু ৫০ টাকা জমা দিয়েছে।',
+      'জমা। বাকির টাকা ফেরত দিলে: ক্রেতার নাম, টাকা, তারপর জমা দিয়েছে। যেমন বলুন: সাজু ২০০ টাকা জমা দিয়েছে।',
     );
   });
 

@@ -26,14 +26,17 @@ export function voiceRoute(tab: VoiceTab, carry: Carry = {}): VoiceRoute {
   return { pathname: '/say', params };
 }
 
-/** Shown (and read by 🔊) above the text box, the tab's own format first. */
+/**
+ * Shown (and read by 🔊) above the text box: only the tab's own types, each in the exact
+ * format the parser reads (tests check every one parses complete). Other types still work.
+ */
 export const EXAMPLE_BN: Readonly<Record<Exclude<VoiceTab, 'expense'>, readonly string[]>> = {
-  sale: ['নগদ বিক্রি আদা, চাল ১০০ টাকা', 'সাজু বাকি নিয়েছে আদা, চাল, আটা ১০০ টাকা'],
-  purchase: ['১০০০ টাকার আলু কেনা হয়েছে'],
-  ledger: ['সাজু বাকি নিয়েছে আদা, চাল, আটা ১০০ টাকা', 'সাজু ৫০ টাকা জমা দিয়েছে'],
+  sale: ['নগদ বিক্রি চাল, ডাল, তেল ৫২০ টাকা', 'নগদ বিক্রি ৩০০ টাকা'],
+  purchase: ['৫০০০ টাকার চাল কেনা হয়েছে', '৮০০ টাকার ডিম কেনা হয়েছে'],
+  ledger: ['সাজু বাকি নিয়েছে চাল, তেল ২৫০ টাকা', 'সাজু ২০০ টাকা জমা দিয়েছে'],
 };
 
-/** Any tab (no customer chosen): saying a name opens that customer's হিসাব (customerLookup). */
+/** Any tab (no customer chosen): saying a name opens that customer's হিসাব (customerLookup); its sample shows on বাকি only. */
 export const LOOKUP_EXAMPLE_BN = 'সাজুর হিসাব';
 
 /** The type shown above each example on বলুন. */
@@ -53,7 +56,7 @@ export interface LabeledExample {
 /** বলুন's examples for the tab it was opened from, each with its type (from the parser, so they can't disagree). */
 export function sayExamples(tab: Exclude<VoiceTab, 'expense'>, opts: { lookup?: boolean } = {}): LabeledExample[] {
   const list = EXAMPLE_BN[tab].map((text) => ({ label: EXAMPLE_LABEL_BN[parseFixed(text).kind ?? 'cash_sale'], text }));
-  if (opts.lookup) list.push({ label: EXAMPLE_LABEL_BN.lookup, text: LOOKUP_EXAMPLE_BN });
+  if (opts.lookup && tab === 'ledger') list.push({ label: EXAMPLE_LABEL_BN.lookup, text: LOOKUP_EXAMPLE_BN });
   return list;
 }
 
