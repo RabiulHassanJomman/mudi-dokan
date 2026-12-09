@@ -24,7 +24,7 @@ type Ask =
   | { kind: 'remove'; s: Supplier };
 
 /**
- * সাপ্লায়ার: suppliers' phone numbers. Add / ✏️ by typing (name + number, হ্যাঁ to keep);
+ * সাপ্লায়ার: suppliers' phone numbers. Add / ✏️ by typing or saying (🎤) the name + typing the number, হ্যাঁ to keep;
  * 📞 on a row calls at once; "নাম বলুন" → the name heard → "… ফোন করবো?" হ্যাঁ → the call.
  * Names wrap, never cut short. Stored as customers rows with party_type 'supplier' (synced).
  */
@@ -33,6 +33,8 @@ export default function SupplierScreen() {
   /** Rows from another phone came in: reload. */
   const synced = useDataVersion();
   const voice = useVoiceOnce();
+  /** 🎤 by the name box in the add / ✏️ form. */
+  const nameVoice = useVoiceOnce();
   const [list, setList] = useState<Supplier[]>([]);
   const [reload, setReload] = useState(0);
   /** The add / ✏️ form: null = closed; id null = new. */
@@ -51,6 +53,7 @@ export default function SupplierScreen() {
       return () => {
         alive = false;
         voice.stop();
+        nameVoice.stop();
         stopSpeaking();
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -74,17 +77,34 @@ export default function SupplierScreen() {
   const openForm = (s: Supplier | null) => {
     setProblem(null);
     setForm(s ? { id: s.id, name: s.name, phone: s.phone ?? '', was: s.name } : { id: null, name: '', phone: '', was: null });
-    void speak(s ? `${s.name} ঠিক করুন। নাম বা নম্বর বদলে রাখুন চাপুন।` : 'নতুন সাপ্লায়ার। নাম আর ফোন নম্বর লিখে রাখুন চাপুন।');
+    void speak(s ? `${s.name} ঠিক করুন। নাম বা নম্বর বদলে রাখুন চাপুন।` : 'নতুন সাপ্লায়ার। মাইক চেপে নাম বলুন, ফোন নম্বর লিখে রাখুন চাপুন।');
+  };
+
+  const closeForm = () => {
+    nameVoice.stop();
+    setForm(null);
+  };
+
+  /** 🎤: the name heard goes in the name box (the shopkeeper can still fix it by typing). */
+  const sayFormName = async () => {
+    if (nameVoice.listening) return nameVoice.stop();
+    stopSpeaking();
+    const heard = await nameVoice.listen();
+    const name = heard?.[0]?.trim();
+    if (!name) return void speak('শুনতে পাইনি। আবার বলুন বা লিখুন।');
+    setProblem(null);
+    setForm((f) => (f ? { ...f, name } : f));
   };
 
   const submitForm = () => {
     if (!form) return;
+    nameVoice.stop();
     const c = supplierCheck(form, list.map((s) => s.name), form.was ?? undefined);
     if (!c.ok) {
       setProblem(c.problem);
       return void speak(c.problem);
     }
-    setForm(null);
+    closeForm();
     setAsk({ kind: 'save', id: form.id, name: c.name, phone: c.phone });
   };
 
@@ -195,29 +215,44 @@ export default function SupplierScreen() {
         </Pressable>
       </View>
 
-      <Modal visible={form !== null} transparent animationType="slide" onRequestClose={() => setForm(null)}>
+      <Modal visible={form !== null} transparent animationType="slide" onRequestClose={closeForm}>
         <KeyboardAvoidingView behavior="height" style={styles.backdrop}>
           <View style={styles.sheet}>
             <View style={styles.sheetTop}>
               <Txt wrap size={fontSize.label} weight="bold" style={styles.flex}>
                 {form?.id ? 'সাপ্লায়ার ঠিক করুন' : 'নতুন সাপ্লায়ার'}
               </Txt>
-              <Pressable accessibilityRole="button" accessibilityLabel="বন্ধ" onPress={() => setForm(null)} style={styles.close}>
+              <Pressable accessibilityRole="button" accessibilityLabel="বন্ধ" onPress={closeForm} style={styles.close}>
                 <Icon name="close" size={26} color={colors.ink} strokeWidth={2.4} />
               </Pressable>
             </View>
             <Txt size={fontSize.captionLg} weight="bold" color={colors.ink2}>
               নাম
             </Txt>
-            <TextInput
-              accessibilityLabel="সাপ্লায়ারের নাম"
-              value={form?.name ?? ''}
-              onChangeText={(name) => form && setForm({ ...form, name })}
-              placeholder="যেমন: রহিম ট্রেডার্স"
-              placeholderTextColor={colors.muted}
-              multiline
-              style={styles.input}
-            />
+            <View style={styles.nameRow}>
+              <TextInput
+                accessibilityLabel="সাপ্লায়ারের নাম"
+                value={form?.name ?? ''}
+                onChangeText={(name) => form && setForm({ ...form, name })}
+                placeholder="যেমন: রহিম ট্রেডার্স"
+                placeholderTextColor={colors.muted}
+                multiline
+                style={[styles.input, styles.flex]}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={nameVoice.listening ? 'শুনছি, থামাতে চাপুন' : 'নাম বলুন'}
+                onPress={() => void sayFormName()}
+                style={({ pressed }) => [styles.mic, nameVoice.listening && styles.micOn, pressed && styles.pressed]}
+              >
+                <Icon name="mic" size={30} color={colors.onColor} />
+              </Pressable>
+            </View>
+            {nameVoice.listening && (
+              <Txt size={fontSize.body} weight="bold" color={colors.saleDark}>
+                শুনছি… নাম বলুন
+              </Txt>
+            )}
             <Txt size={fontSize.captionLg} weight="bold" color={colors.ink2}>
               ফোন নম্বর
             </Txt>
@@ -241,7 +276,7 @@ export default function SupplierScreen() {
                   accessibilityRole="button"
                   onPress={() => {
                     const s = list.find((x) => x.id === form.id);
-                    setForm(null);
+                    closeForm();
                     if (s) setAsk({ kind: 'remove', s });
                   }}
                   style={({ pressed }) => [styles.remove, pressed && styles.pressed]}
@@ -333,6 +368,9 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontFamily: 'HindSiliguri_600SemiBold',
   },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  mic: { width: 64, height: 64, borderRadius: radius.pill, backgroundColor: colors.sale, alignItems: 'center', justifyContent: 'center' },
+  micOn: { backgroundColor: colors.saleDark, borderWidth: 4, borderColor: colors.micRing },
   sheetButtons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
   remove: {
     minHeight: 60,

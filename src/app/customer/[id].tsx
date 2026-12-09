@@ -178,7 +178,7 @@ export default function CustomerScreen() {
               <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
                 শেষ জমা
               </Txt>
-              <Txt size={fontSize.label} weight="bold" numberOfLines={1}>
+              <Txt wrap size={fontSize.label} weight="bold">
                 {sum.lastJoma ? `${dayLabel(sum.lastJoma.at)} · ${formatTaka(sum.lastJoma.poisha)}` : 'এখনো নেই'}
               </Txt>
             </View>
@@ -227,7 +227,8 @@ export default function CustomerScreen() {
                 <Icon name={baki ? 'plus' : 'minus'} size={20} color={colors.onColor} strokeWidth={3} />
               </View>
               <View style={styles.flex}>
-                <Txt size={fontSize.body} weight="bold" numberOfLines={1}>
+                {/* what was taken wraps onto as many lines as it needs: never cut short */}
+                <Txt wrap size={fontSize.body} weight="bold">
                   {what(r)}
                 </Txt>
                 <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
