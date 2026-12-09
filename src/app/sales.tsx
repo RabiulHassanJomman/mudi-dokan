@@ -89,8 +89,8 @@ export default function SalesScreen() {
                 // no clip (typed, or Android < 13): ▶️ hidden, the row keeps its shape
                 <View style={[styles.play, styles.noClip]} />
               )}
-              <View style={[styles.tile, { backgroundColor: (i.lines === 1 && productTiles[i.title]) || colors.saleTint }]}>
-                <Icon name={i.lines === 1 ? productIcon(i.title) : 'box'} size={26} color={colors.ink} strokeWidth={1.6} />
+              <View style={[styles.tile, { backgroundColor: i.kind === 'sales_adjust' ? colors.neutralTint : (i.lines === 1 && productTiles[i.title]) || colors.saleTint }]}>
+                <Icon name={i.kind === 'sales_adjust' ? 'edit' : i.lines === 1 ? productIcon(i.title) : 'box'} size={26} color={colors.ink} strokeWidth={1.6} />
               </View>
               <View style={styles.flex}>
                 <Txt wrap size={fontSize.bodyLg} weight="bold">

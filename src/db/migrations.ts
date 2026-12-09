@@ -476,10 +476,40 @@ ${noDeleteTrigger('device_events')}
 `;
 
 /**
+ * v18 (ঠিক করুন on home, Dec 9): the shopkeeper sets হাতে ক্যাশ or আজ বিক্রি to the number
+ * they know is right. Each change is an append-only adjustments row: target, the total shown
+ * before (from_poisha), the total wanted (to_poisha) and amount_poisha = to − from, which
+ * the totals add. cash → expected cash (and every later day); sales → the day's sales only
+ * (not cash, not stock, not baki). Entry columns like the other entries, so মুছুন voids it.
+ * Synced; not in ENTRY_TABLES (shipped migrations read that list), see LATER_ENTRY_TABLES.
+ */
+const V18 = `
+CREATE TABLE adjustments (
+  target TEXT NOT NULL CHECK (target IN ('cash','sales')),
+  from_poisha INTEGER NOT NULL,
+  to_poisha INTEGER NOT NULL,
+  amount_poisha INTEGER NOT NULL,
+  voided INTEGER NOT NULL DEFAULT 0 CHECK (voided IN (0,1)),
+  entry_at INTEGER,
+  root_id TEXT,
+  rev INTEGER,
+  ${entry('adjustments')}
+);
+${noDeleteTrigger('adjustments')}
+CREATE INDEX adjustments_corrects ON adjustments(corrects_id);
+CREATE INDEX adjustments_created ON adjustments(created_at);
+${rootFill('adjustments')}
+${forkSafeView('adjustments')}
+`;
+
+/** Entry tables added after v11 (same columns, triggers and fork-safe view as ENTRY_TABLES). */
+export const LATER_ENTRY_TABLES = ['adjustments'] as const;
+
+/**
  * Index i holds the SQL that takes the DB from user_version i to i + 1.
  * Append only; never edit or renumber a shipped one.
  */
-export const MIGRATIONS: readonly string[] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17];
+export const MIGRATIONS: readonly string[] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18];
 
 /**
  * Nov 14 fork: an early main build shipped v7 = customers.note (no Gemini columns) while

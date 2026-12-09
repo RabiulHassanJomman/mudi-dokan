@@ -5,9 +5,10 @@
  */
 import { formatQty, formatTaka, toBnDigits } from '../lib/bn';
 import type { Unit } from '../parser/types';
+import { adjustLine } from './adjust';
 import { recentLine, type RecentEntry, type RecentKind } from './recent';
 
-export type EntryTable = 'sales' | 'ledger' | 'expenses' | 'owner_withdrawals' | 'purchases';
+export type EntryTable = 'sales' | 'ledger' | 'expenses' | 'owner_withdrawals' | 'purchases' | 'adjustments';
 
 /** One row of one entry table (any version), as repo.historyRows gives it. */
 export interface RawEntry {
@@ -18,7 +19,7 @@ export interface RawEntry {
   /** When it happened (a correction keeps its original's time). */
   at: number;
   created_at: number;
-  /** ledger: 'baki' | 'joma'. */
+  /** ledger: 'baki' | 'joma'; adjustments: the target, 'cash' | 'sales'. */
   kind: string | null;
   basket_id: string | null;
   line_no: number | null;
@@ -33,6 +34,8 @@ export interface RawEntry {
   /** Sale customer. */
   customer: string | null;
   audio_path: string | null;
+  /** adjustments: the total before (amount_poisha = the difference). */
+  from_poisha?: number | null;
 }
 
 export interface HistoryItem extends RecentEntry {
@@ -63,7 +66,7 @@ function chains(rows: readonly RawEntry[]): { latest: RawEntry; root: RawEntry }
     });
 }
 
-const KIND_OF: Record<Exclude<EntryTable, 'sales' | 'ledger'>, RecentKind> = {
+const KIND_OF: Record<Exclude<EntryTable, 'sales' | 'ledger' | 'adjustments'>, RecentKind> = {
   expenses: 'expense',
   owner_withdrawals: 'owner_withdrawal',
   purchases: 'purchase',
@@ -135,8 +138,33 @@ export function buildHistory(rows: readonly RawEntry[]): HistoryItem[] {
       });
     }
   }
+  // হাতে ক্যাশ / আজ বিক্রি set by hand: one row each, from → to; মুছুন voids it
+  for (const { latest } of chains(tables.get('adjustments') ?? [])) {
+    out.push({
+      table: 'adjustments',
+      kind: latest.kind === 'sales' ? 'sales_adjust' : 'cash_adjust',
+      id: latest.id,
+      title: latest.title,
+      lines: 0,
+      quantity: null,
+      unit: null,
+      amount_poisha: latest.amount_poisha,
+      credit: 0,
+      customer: null,
+      audio_path: null,
+      created_at: latest.at,
+      from_poisha: latest.from_poisha ?? 0,
+      voided: !!latest.voided,
+      fixed: false,
+      oldQuantity: null,
+      oldAmountPoisha: null,
+    });
+  }
   return out.sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id));
 }
+
+/** A row's part of the day's sales: a sale's amount, a sales adjustment's difference. */
+export const salesPart = (i: HistoryItem): number => (i.kind === 'sale' || i.kind === 'sales_adjust' ? i.amount_poisha : 0);
 
 // ── filters (সব / বিক্রি / বাকি / খরচ) ─────────────────────────
 
@@ -155,7 +183,7 @@ export function matchesFilter(i: HistoryItem, f: HistoryFilter): boolean {
     case 'all':
       return true;
     case 'sale':
-      return i.kind === 'sale';
+      return i.kind === 'sale' || i.kind === 'sales_adjust';
     case 'baki':
       return i.kind === 'baki' || i.kind === 'joma' || (i.kind === 'sale' && !!i.credit);
     case 'expense':
@@ -179,6 +207,11 @@ export function historyLine(i: HistoryItem): HistoryLine {
   const base = recentLine(i);
   let old: string | null = null;
   let now: string | null = null;
+  if (i.kind === 'cash_adjust' || i.kind === 'sales_adjust') {
+    if (i.voided) return { ...base, old: null, now: null, badge: 'বাতিল', words: `বাতিল করা: ${base.words}` };
+    const l = adjustLine(i.kind === 'cash_adjust' ? 'cash' : 'sales', i.from_poisha ?? 0, i.amount_poisha);
+    return { ...base, old: l.old, now: l.now };
+  }
   if (i.fixed && i.oldQuantity !== null && i.quantity !== null && i.unit) {
     old = formatQty(i.oldQuantity, i.unit);
     now = formatQty(i.quantity, i.unit);
@@ -195,7 +228,7 @@ export function historyLine(i: HistoryItem): HistoryLine {
 export function historyWords(items: readonly HistoryItem[], title: string): string {
   const live = items.filter((i) => !i.voided);
   if (!live.length) return `${title}। কোনো লেখা নেই।`;
-  const sales = live.filter((i) => i.kind === 'sale').reduce((s, i) => s + i.amount_poisha, 0);
+  const sales = live.reduce((s, i) => s + salesPart(i), 0);
   const fixed = live.filter((i) => i.fixed).length;
   return (
     `${title}। ${toBnDigits(live.length)}টি লেখা। বিক্রি ${toBnDigits(sales / 100)} টাকা।` +

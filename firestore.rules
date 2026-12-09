@@ -14,7 +14,7 @@ service cloud.firestore {
       function knownTable() {
         return table in ['shop', 'devices', 'device_events', 'products', 'customers', 'product_aliases',
           'customer_aliases', 'voice_logs', 'purchases', 'sales', 'ledger', 'expenses',
-          'owner_withdrawals', 'day_close', 'meta'];
+          'owner_withdrawals', 'day_close', 'adjustments', 'meta'];
       }
       allow read: if isShop();
       allow create, update: if isShop() && knownTable()

@@ -23,10 +23,13 @@ import {
   saveDayClose,
   saveEntry,
   saveEntryFix,
+  saveAdjustment,
   saveSetup,
   stockList,
   todayTotals,
   voidEntry,
+  wipeAllData,
+  wipeCounts,
   type Writer,
 } from '../repo';
 import { migratedDb } from './nodeDb';
@@ -100,7 +103,7 @@ describe('cash day', () => {
     await enter(db, w, 'মালিক ২০০ টাকা নিল', 'sale'); // −200
     const d = await cashDay(db, D1);
     expect(d).toMatchObject({ openingPoisha: 500000, source: 'setup', close: null });
-    expect(d.flows).toEqual({ sales: 18000, cashSales: 12000, bakiGiven: 6000, joma: 5000, expenses: 30000, cashPurchases: 250000, withdrawals: 20000 });
+    expect(d.flows).toEqual({ sales: 18000, cashSales: 12000, bakiGiven: 6000, joma: 5000, expenses: 30000, cashPurchases: 250000, withdrawals: 20000, cashAdjust: 0 });
     expect(d.expectedPoisha).toBe(500000 + 12000 + 5000 - 30000 - 250000 - 20000);
   });
 
@@ -295,5 +298,71 @@ describe('undo ("ভুল হয়েছে")', () => {
     const { db } = await shop();
     const d = await cashDay(db, addDays(D1, 0));
     expect(expectedCash(d.openingPoisha, d.flows)).toBe(d.expectedPoisha);
+  });
+});
+
+describe('ঠিক করুন: হাতে ক্যাশ / আজ বিক্রি set by hand (v18)', () => {
+  it('হাতে ক্যাশ: today and later days follow; sales, stock and baki do not', async () => {
+    const { db, w } = await shop();
+    w.set(at(D1, 10));
+    await sell(db, w, 'চাল ২ কেজি ১২০ টাকা');
+    const before = await cashDay(db, D1);
+    const stock = await stockList(db);
+    w.set(at(D1, 18));
+    await saveAdjustment(db, w, 'cash', before.expectedPoisha, 240000);
+    const d1 = await cashDay(db, D1);
+    expect(d1.expectedPoisha).toBe(240000);
+    expect(d1.flows.cashAdjust).toBe(240000 - before.expectedPoisha);
+    expect(d1.flows.sales).toBe(12000);
+    expect(await todayTotals(db, dayStart(D1))).toEqual({ sales: 12000, baki: 0 });
+    expect(await stockList(db)).toEqual(stock);
+    // no দিন শেষ: the next day opens with the set amount
+    expect((await cashDay(db, D2)).openingPoisha).toBe(240000);
+  });
+
+  it('আজ বিক্রি: the tile, the day summary and লাভ\'s sales move; cash does not', async () => {
+    const { db, w } = await shop();
+    w.set(at(D1, 10));
+    await sell(db, w, 'চাল ২ কেজি ১২০ টাকা');
+    const cashBefore = (await cashDay(db, D1)).expectedPoisha;
+    w.set(at(D1, 18));
+    await saveAdjustment(db, w, 'sales', 12000, 62000);
+    expect(await todayTotals(db, dayStart(D1))).toEqual({ sales: 62000, baki: 0 });
+    const d1 = await cashDay(db, D1);
+    expect(d1.flows.sales).toBe(62000);
+    expect(d1.expectedPoisha).toBe(cashBefore);
+    expect((await profitInput(db, dayStart(D1), dayStart(D2))).salesPoisha).toBe(62000);
+    // the next day starts from zero sales
+    expect(await todayTotals(db, dayStart(D2))).toEqual({ sales: 0, baki: 0 });
+  });
+
+  it('খাতা shows it with old → new; মুছুন voids it and the totals go back', async () => {
+    const { db, w } = await shop();
+    w.set(at(D1, 10));
+    await sell(db, w, 'চাল ২ কেজি ১২০ টাকা');
+    w.set(at(D1, 18));
+    const id = await saveAdjustment(db, w, 'sales', 12000, 15000);
+    const row = buildHistory(await historyRows(db, dayStart(D1), dayStart(D2))).find((i) => i.id === id)!;
+    expect(row).toMatchObject({ table: 'adjustments', kind: 'sales_adjust', title: 'আজ বিক্রি', from_poisha: 12000, amount_poisha: 3000, voided: false });
+    expect(db.raw.prepare('SELECT target, from_poisha, to_poisha, amount_poisha, device_name FROM adjustments').all()).toEqual([
+      { target: 'sales', from_poisha: 12000, to_poisha: 15000, amount_poisha: 3000, device_name: 'আব্বু' },
+    ]);
+    w.set(at(D1, 19));
+    await voidEntry(db, w, 'adjustments', id);
+    expect(await todayTotals(db, dayStart(D1))).toEqual({ sales: 12000, baki: 0 });
+    const after = buildHistory(await historyRows(db, dayStart(D1), dayStart(D2))).filter((i) => i.table === 'adjustments');
+    expect(after.map((i) => [i.voided, i.created_at])).toEqual([[true, at(D1, 18) + 1000]]);
+  });
+
+  it('সব তথ্য মুছুন clears them and counts them first', async () => {
+    const { db, w } = await shop();
+    await saveAdjustment(db, w, 'cash', 0, 100000);
+    const n = (await wipeCounts(db)).entries;
+    await wipeAllData(db, 'dev-1');
+    expect(db.raw.prepare('SELECT COUNT(*) AS n FROM adjustments').get()).toEqual({ n: 0 });
+    expect(n).toBeGreaterThan(0);
+    // the guard is back after the wipe
+    await saveAdjustment(db, w, 'cash', 0, 100);
+    expect(() => db.raw.exec('DELETE FROM adjustments')).toThrow(/append-only/);
   });
 });

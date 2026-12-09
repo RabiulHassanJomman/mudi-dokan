@@ -1,8 +1,10 @@
 /** Home "শেষ entry" list: every entry type, one line each, and what tapping it says. Pure TS. */
 import { formatQty, spokenQty, toBnDigits } from '../lib/bn';
 import type { Unit } from '../parser/types';
+import { adjustLine } from './adjust';
 
-export type RecentKind = 'sale' | 'baki' | 'joma' | 'expense' | 'owner_withdrawal' | 'purchase';
+/** cash_adjust / sales_adjust: হাতে ক্যাশ / আজ বিক্রি set by hand (domain/adjust); only in খাতা and the sales screen. */
+export type RecentKind = 'sale' | 'baki' | 'joma' | 'expense' | 'owner_withdrawal' | 'purchase' | 'cash_adjust' | 'sales_adjust';
 
 /** One row of repo.recentEntries: a sale basket or one other entry. */
 export interface RecentEntry {
@@ -21,6 +23,8 @@ export interface RecentEntry {
   customer: string | null;
   audio_path: string | null;
   created_at: number;
+  /** cash_adjust / sales_adjust: the total before; amount_poisha is then the difference (to − from). */
+  from_poisha?: number | null;
 }
 
 export interface RecentLine {
@@ -65,5 +69,10 @@ export function recentLine(e: RecentEntry): RecentLine {
         badge: 'কেনা',
         words: `কেনা: ${e.title}${sayQty ? ` ${sayQty}` : ''}, ${money}।`,
       };
+    case 'cash_adjust':
+    case 'sales_adjust': {
+      const l = adjustLine(e.kind === 'cash_adjust' ? 'cash' : 'sales', e.from_poisha ?? 0, e.amount_poisha);
+      return { title: l.title, detail: `${l.old} → ${l.now}`, badge: 'ঠিক করা', words: l.words };
+    }
   }
 }

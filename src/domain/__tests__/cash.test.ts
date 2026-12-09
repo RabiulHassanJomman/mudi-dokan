@@ -3,6 +3,7 @@ import {
   addDays,
   businessDate,
   cashRows,
+  netCash,
   cashWords,
   closeReadback,
   countedPoisha,
@@ -25,6 +26,7 @@ const flows = (f: Partial<CashFlows> = {}): CashFlows => ({
   expenses: 0,
   cashPurchases: 0,
   withdrawals: 0,
+  cashAdjust: 0,
   ...f,
 });
 
@@ -153,6 +155,28 @@ describe('day summary ("আজকের হিসাব")', () => {
     const f = flows({ cashPurchases: 120000, withdrawals: 20000 });
     expect(daySummaryWords(f, 100000)).toBe(
       'আজ বিক্রি ০ টাকা। বাকি দিলাম ০। জমা পেলাম ০। খরচ ০। মাল কেনা ১২০০। মালিক নিল ২০০। হাতে থাকার কথা ১০০০ টাকা।',
+    );
+  });
+});
+
+describe('হাতে ক্যাশ set by hand (cashAdjust)', () => {
+  it('counts in the expected cash, + or −', () => {
+    expect(expectedCash(500000, flows({ cashSales: 10000, cashAdjust: -20000 }))).toBe(490000);
+    expect(netCash(flows({ cashAdjust: 5000 }))).toBe(5000);
+  });
+
+  it('a row on the cash card only when there is one, with its sign', () => {
+    expect(cashRows(500000, 'setup', flows({ cashAdjust: -20000 })).at(-1)).toEqual({ key: 'cashAdjust', label: 'হাতে ক্যাশ ঠিক করা', sign: -1, poisha: 20000 });
+    expect(cashRows(500000, 'setup', flows({ cashAdjust: 5000 })).at(-1)).toEqual({ key: 'cashAdjust', label: 'হাতে ক্যাশ ঠিক করা', sign: 1, poisha: 5000 });
+    expect(cashRows(500000, 'setup', flows()).some((r) => r.key === 'cashAdjust')).toBe(false);
+  });
+
+  it('🔊 says how much it was lowered or raised', () => {
+    expect(cashWords(500000, 'setup', flows({ cashAdjust: -20000 }))).toBe(
+      'শুরুর ক্যাশ ৫০০০ টাকা। নগদ বিক্রি ০। বাকি জমা পেলাম ০। খরচ ০। হাতে ক্যাশ ঠিক করে ২০০ কমানো। হাতে থাকার কথা ৪৮০০ টাকা।',
+    );
+    expect(daySummaryWords(flows({ cashAdjust: 5000 }), 505000)).toBe(
+      'আজ বিক্রি ০ টাকা। বাকি দিলাম ০। জমা পেলাম ০। খরচ ০। হাতে ক্যাশ ঠিক করে ৫০ বাড়ানো। হাতে থাকার কথা ৫০৫০ টাকা।',
     );
   });
 });

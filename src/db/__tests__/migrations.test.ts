@@ -311,8 +311,8 @@ describe('v7–v9 (shared by main and exp/gemini-audio)', () => {
     expect(() => db.exec("UPDATE sales SET quantity = 1 WHERE id = 's1'")).toThrow(/append-only/);
   }
 
-  it('v7–v9 are shared by every branch (the latest is now 17)', () => {
-    expect(SCHEMA_VERSION).toBe(17);
+  it('v7–v9 are shared by every branch (the latest is now 18)', () => {
+    expect(SCHEMA_VERSION).toBe(18);
   });
 
   it('v6 shop phone (main) → v9: data kept, new columns null', async () => {
@@ -695,6 +695,34 @@ describe('v10: voided + entry_at (corrections and undo)', () => {
     expect(() => old.exec("UPDATE device_events SET action = 'admin_on'")).toThrow(/append-only/);
     expect(() => old.exec('DELETE FROM device_events')).toThrow(/append-only/);
     expect(() => insert(old, 'device_events', { ...row('e2'), device_name: 'x', target_device_id: 'd2', action: 'boss' })).toThrow(/CHECK/);
+    old.close();
+  });
+  it('v17 shop phone (ফোনগুলো, two phones) → v18: every row kept, cash and stock the same, adjustments empty and append-only', async () => {
+    const old = v9Shop();
+    for (let v = 9; v < 17; v++) old.exec(`${MIGRATIONS[v]}\nPRAGMA user_version = ${v + 1};`);
+    insert(old, 'devices', { ...row('d2'), device_id: 'd2', device_name: 'রফিক', role: 'staff' });
+    insert(old, 'device_events', { ...row('ev1'), device_name: 'আব্বু', target_device_id: 'd2', action: 'admin_on' });
+    old.exec("INSERT INTO sync_state (tbl, row_id, pushed_at) VALUES ('device_events', 'ev1', 1763000000000)");
+    const before = dumpAll(old);
+    const stock = old.prepare('SELECT * FROM v_stock ORDER BY product_id').all();
+    await expect(migrate(adapter(old))).resolves.toBe(17);
+    expect(old.prepare('PRAGMA user_version').get()).toEqual({ user_version: SCHEMA_VERSION });
+    const after = dumpAll(old);
+    for (const t of [...TABLES, 'device_events']) expect(after[t]).toEqual(before[t]);
+    expect(old.prepare('SELECT * FROM v_stock ORDER BY product_id').all()).toEqual(stock);
+    expect(old.prepare('SELECT * FROM sync_state').all()).toEqual([{ tbl: 'device_events', row_id: 'ev1', pushed_at: 1763000000000 }]);
+    // the new table: entry rules like the others
+    expect(old.prepare('SELECT COUNT(*) AS n FROM adjustments').get()).toEqual({ n: 0 });
+    insert(old, 'adjustments', { ...entry('a1'), target: 'cash', from_poisha: 500000, to_poisha: 480000, amount_poisha: -20000 });
+    insert(old, 'adjustments', { ...entry('a2'), target: 'cash', from_poisha: 500000, to_poisha: 480000, amount_poisha: -20000, corrects_id: 'a1', voided: 1 });
+    expect(old.prepare('SELECT id, root_id, rev FROM adjustments ORDER BY id').all()).toEqual([
+      { id: 'a1', root_id: 'a1', rev: 0 },
+      { id: 'a2', root_id: 'a1', rev: 1 },
+    ]);
+    expect(old.prepare('SELECT COUNT(*) AS n FROM v_adjustments').get()).toEqual({ n: 0 });
+    expect(() => old.exec('UPDATE adjustments SET amount_poisha = 1')).toThrow(/append-only/);
+    expect(() => old.exec('DELETE FROM adjustments')).toThrow(/append-only/);
+    expect(() => insert(old, 'adjustments', { ...entry('a3'), target: 'baki', from_poisha: 0, to_poisha: 1, amount_poisha: 1 })).toThrow(/CHECK/);
     old.close();
   });
 });

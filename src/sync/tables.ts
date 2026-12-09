@@ -7,7 +7,7 @@
  * - mutable tables: last write wins on updated_at (tie: the larger device_id).
  * Stock, balances and cash are never synced as numbers: they are recomputed from entries.
  */
-import { ENTRY_TABLES } from '../db/migrations';
+import { ENTRY_TABLES, LATER_ENTRY_TABLES } from '../db/migrations';
 
 export type SyncKind = 'entry' | 'mutable';
 
@@ -33,6 +33,8 @@ export const SYNC_TABLES: readonly SyncTable[] = [
   // metadata only: the audio file is on the phone that heard it (Drive upload = step 8)
   { name: 'voice_logs', kind: 'mutable', localOnly: ['audio_path'] },
   ...ENTRY_TABLES.map((name) => ({ name, kind: 'entry' as const, localOnly: ENTRY_LOCAL })),
+  // v18: হাতে ক্যাশ / আজ বিক্রি set by hand
+  ...LATER_ENTRY_TABLES.map((name) => ({ name, kind: 'entry' as const, localOnly: ENTRY_LOCAL })),
 ];
 
 export const SYNC_TABLE_NAMES: readonly string[] = SYNC_TABLES.map((t) => t.name);

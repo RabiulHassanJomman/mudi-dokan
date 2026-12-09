@@ -16,7 +16,8 @@ import type { PickProduct } from '../domain/pick';
 import type { RecentEntry } from '../domain/recent';
 import type { StockRow } from '../domain/stock';
 import type { Role, SetupDraft } from '../domain/setup';
-import { ENTRY_TABLES, noDeleteTrigger } from './migrations';
+import { ENTRY_TABLES, LATER_ENTRY_TABLES, noDeleteTrigger } from './migrations';
+import { ADJUST_LABEL, type AdjustTarget } from '../domain/adjust';
 import { enqueueClip } from '../drive/queue';
 import type { ParsedCommand, Unit } from '../parser/types';
 
@@ -697,11 +698,16 @@ export const recentEntries = (db: Db, limit = 3) =>
     limit,
   );
 
-/** Today's sales and new baki (credit sales + plain বাকি entries); the shop-local day starts at `dayStart`. */
+/**
+ * Today's sales (plus আজ বিক্রি set by hand) and new baki (credit sales + plain বাকি entries);
+ * the shop-local day starts at `dayStart`.
+ */
 export async function todayTotals(db: Db, dayStart: number): Promise<{ sales: number; baki: number }> {
   const r = await db.getFirstAsync<{ sales: number | null; baki: number | null }>(
-    `SELECT (SELECT SUM(amount_poisha) FROM v_sales WHERE at >= ?) AS sales,
+    `SELECT (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_sales WHERE at >= ?)
+              + (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_adjustments WHERE target = 'sales' AND at >= ?) AS sales,
             (SELECT SUM(amount_poisha) FROM v_ledger WHERE kind = 'baki' AND party_type = 'customer' AND at >= ?) AS baki`,
+    dayStart,
     dayStart,
     dayStart,
   );
@@ -710,19 +716,24 @@ export async function todayTotals(db: Db, dayStart: number): Promise<{ sales: nu
 
 // ── cash (আজকের ক্যাশ, নোট গুনুন) ───────────────────────────────
 
-/** Money movements of the effective entries that happened in [start, end). */
+/**
+ * Money movements of the effective entries that happened in [start, end). sales includes
+ * আজ বিক্রি set by hand (not cash); cashAdjust = হাতে ক্যাশ set by hand.
+ */
 export async function cashFlows(db: Db, start: number, end: number): Promise<CashFlows> {
   if (end <= start) return { ...ZERO_FLOWS };
   const r = await db.getFirstAsync<CashFlows>(
     `SELECT
-       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_sales WHERE at >= ? AND at < ?) AS sales,
+       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_sales WHERE at >= ? AND at < ?)
+         + (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_adjustments WHERE target = 'sales' AND at >= ? AND at < ?) AS sales,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_sales WHERE credit = 0 AND at >= ? AND at < ?) AS cashSales,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_ledger WHERE kind = 'baki' AND party_type = 'customer' AND at >= ? AND at < ?) AS bakiGiven,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_ledger WHERE kind = 'joma' AND party_type = 'customer' AND at >= ? AND at < ?) AS joma,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_expenses WHERE at >= ? AND at < ?) AS expenses,
        (SELECT COALESCE(SUM(total_poisha), 0) FROM v_purchases WHERE paid_cash = 1 AND at >= ? AND at < ?) AS cashPurchases,
-       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_owner_withdrawals WHERE at >= ? AND at < ?) AS withdrawals`,
-    ...Array.from({ length: 7 }, () => [start, end]).flat(),
+       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_owner_withdrawals WHERE at >= ? AND at < ?) AS withdrawals,
+       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_adjustments WHERE target = 'cash' AND at >= ? AND at < ?) AS cashAdjust`,
+    ...Array.from({ length: 9 }, () => [start, end]).flat(),
   );
   return r ?? { ...ZERO_FLOWS };
 }
@@ -827,16 +838,35 @@ export async function saveDayClose(
   return id;
 }
 
+/**
+ * ঠিক করুন on home: হাতে ক্যাশ or আজ বিক্রি set to `toPoisha` (the screen showed `fromPoisha`).
+ * An adjustments row with the difference; nothing else changes (domain/adjust).
+ */
+export async function saveAdjustment(db: Db, w: Writer, target: AdjustTarget, fromPoisha: number, toPoisha: number): Promise<string> {
+  const id = w.newId();
+  await insert(db, 'adjustments', {
+    id,
+    target,
+    from_poisha: fromPoisha,
+    to_poisha: toPoisha,
+    amount_poisha: toPoisha - fromPoisha,
+    device_name: w.deviceName,
+    ...rowCols(w),
+  });
+  return id;
+}
+
 /** "আজ লাভ কত?": sales, the cost of goods with a known buy price, and expenses in [start, end). */
 export async function profitInput(db: Db, start: number, end: number): Promise<ProfitInput> {
   const r = await db.getFirstAsync<ProfitInput>(
     `SELECT
-       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_sales WHERE at >= ? AND at < ?) AS salesPoisha,
+       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_sales WHERE at >= ? AND at < ?)
+         + (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_adjustments WHERE target = 'sales' AND at >= ? AND at < ?) AS salesPoisha,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_sales WHERE cost_known = 1 AND at >= ? AND at < ?) AS knownSalesPoisha,
        (SELECT COALESCE(SUM(ROUND(cost_price_poisha * quantity)), 0) FROM v_sales WHERE cost_known = 1 AND at >= ? AND at < ?) AS knownCostPoisha,
        (SELECT COUNT(*) FROM v_sales WHERE cost_known = 0 AND at >= ? AND at < ?) AS unknownLines,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_expenses WHERE at >= ? AND at < ?) AS expensesPoisha`,
-    ...Array.from({ length: 5 }, () => [start, end]).flat(),
+    ...Array.from({ length: 6 }, () => [start, end]).flat(),
   );
   return {
     salesPoisha: r?.salesPoisha ?? 0,
@@ -857,26 +887,31 @@ export const historyRows = (db: Db, start: number, end: number) =>
               NULL AS kind, s.basket_id, s.line_no, NULL AS sale_id, COALESCE(s.note, CASE WHEN s.product_id = '${GOODS_PRODUCT_ID}' THEN 'নগদ বিক্রি' ELSE p.name END) AS title,
               CASE WHEN s.product_id <> '${GOODS_PRODUCT_ID}' THEN s.quantity END AS quantity,
               CASE WHEN s.product_id <> '${GOODS_PRODUCT_ID}' THEN p.unit END AS unit,
-              s.amount_poisha, s.credit, c.name AS customer, ${CLIP_SQL} AS audio_path
+              s.amount_poisha, s.credit, c.name AS customer, ${CLIP_SQL} AS audio_path, NULL AS from_poisha
        FROM sales s JOIN products p ON p.id = s.product_id
        LEFT JOIN customers c ON c.id = s.customer_id LEFT JOIN voice_logs v ON v.id = s.voice_log_id
      UNION ALL
        SELECT 'ledger', l.id, l.corrects_id, l.voided, COALESCE(l.entry_at, l.created_at), l.created_at,
-              l.kind, l.basket_id, NULL, l.sale_id, c.name, NULL, NULL, l.amount_poisha, 0, NULL, ${CLIP_SQL}
+              l.kind, l.basket_id, NULL, l.sale_id, c.name, NULL, NULL, l.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL
        FROM ledger l JOIN customers c ON c.id = l.party_id LEFT JOIN voice_logs v ON v.id = l.voice_log_id
        WHERE l.party_type = 'customer'
      UNION ALL
        SELECT 'expenses', e.id, e.corrects_id, e.voided, COALESCE(e.entry_at, e.created_at), e.created_at,
-              NULL, NULL, NULL, NULL, e.item, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}
+              NULL, NULL, NULL, NULL, e.item, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL
        FROM expenses e LEFT JOIN voice_logs v ON v.id = e.voice_log_id
      UNION ALL
        SELECT 'owner_withdrawals', o.id, o.corrects_id, o.voided, COALESCE(o.entry_at, o.created_at), o.created_at,
-              NULL, NULL, NULL, NULL, COALESCE(o.person, 'মালিক'), NULL, NULL, o.amount_poisha, 0, NULL, ${CLIP_SQL}
+              NULL, NULL, NULL, NULL, COALESCE(o.person, 'মালিক'), NULL, NULL, o.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL
        FROM owner_withdrawals o LEFT JOIN voice_logs v ON v.id = o.voice_log_id
      UNION ALL
        SELECT 'purchases', pu.id, pu.corrects_id, pu.voided, COALESCE(pu.entry_at, pu.created_at), pu.created_at,
-              NULL, NULL, NULL, NULL, p.name, NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}
+              NULL, NULL, NULL, NULL, p.name, NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, NULL
        FROM purchases pu JOIN products p ON p.id = pu.product_id LEFT JOIN voice_logs v ON v.id = pu.voice_log_id
+     UNION ALL
+       SELECT 'adjustments', a.id, a.corrects_id, a.voided, COALESCE(a.entry_at, a.created_at), a.created_at,
+              a.target, NULL, NULL, NULL, CASE a.target WHEN 'cash' THEN '${ADJUST_LABEL.cash}' ELSE '${ADJUST_LABEL.sales}' END,
+              NULL, NULL, a.amount_poisha, 0, NULL, NULL, a.from_poisha
+       FROM adjustments a
      ) WHERE at >= ? AND at < ?`,
     start,
     end,
@@ -1157,6 +1192,8 @@ export const TABLE_OF: Record<RecentEntry['kind'], EntryTable> = {
   expense: 'expenses',
   owner_withdrawal: 'owner_withdrawals',
   purchase: 'purchases',
+  cash_adjust: 'adjustments',
+  sales_adjust: 'adjustments',
 };
 
 // ── debug log, wipe ────────────────────────────────────────────
@@ -1168,7 +1205,7 @@ export const debugLog = (db: Db, limit = DEBUG_LOG_LIMIT) =>
 
 /** Tables emptied by a wipe, children before parents (foreign keys). */
 const WIPE_ORDER = [
-  'ledger', 'sales', 'purchases', 'expenses', 'owner_withdrawals', 'day_close',
+  'ledger', 'sales', 'purchases', 'expenses', 'owner_withdrawals', 'day_close', 'adjustments',
   'product_aliases', 'products', 'customer_aliases', 'customers', 'voice_logs', 'shop',
 ] as const;
 
@@ -1182,14 +1219,14 @@ const WIPE_ORDER = [
 export async function wipeAllData(db: Db, keepDeviceId: string | null, keepMeta: readonly string[] = []): Promise<string[]> {
   const audio = await db.getAllAsync<{ audio_path: string }>('SELECT audio_path FROM voice_logs WHERE audio_path IS NOT NULL');
   await db.withTransactionAsync(async () => {
-    for (const t of ENTRY_TABLES) await db.runAsync(`DROP TRIGGER ${t}_no_delete`);
+    for (const t of [...ENTRY_TABLES, ...LATER_ENTRY_TABLES]) await db.runAsync(`DROP TRIGGER ${t}_no_delete`);
     for (const t of WIPE_ORDER) await db.runAsync(`DELETE FROM ${t}`);
     await db.runAsync('DELETE FROM devices WHERE id IS NOT ?', keepDeviceId);
     // who is অ্যাডমিন starts over too (the first phone to ask takes it again)
     await db.runAsync('DROP TRIGGER device_events_no_delete');
     await db.runAsync('DELETE FROM device_events');
     await db.runAsync(noDeleteTrigger('device_events'));
-    for (const t of ENTRY_TABLES) await db.runAsync(noDeleteTrigger(t));
+    for (const t of [...ENTRY_TABLES, ...LATER_ENTRY_TABLES]) await db.runAsync(noDeleteTrigger(t));
     for (const t of ['sync_state', 'sync_inbox', 'audio_queue', 'understand_queue']) await db.runAsync(`DELETE FROM ${t}`);
     const ph = keepMeta.map(() => '?').join(', ');
     await db.runAsync(`DELETE FROM sync_meta${keepMeta.length ? ` WHERE key NOT IN (${ph})` : ''}`, ...keepMeta);
@@ -1201,7 +1238,7 @@ export async function wipeAllData(db: Db, keepDeviceId: string | null, keepMeta:
 export async function wipeCounts(db: Db): Promise<{ entries: number; customers: number; products: number }> {
   const n = async (sql: string) => (await db.getFirstAsync<{ n: number }>(sql))?.n ?? 0;
   const entries = (
-    await Promise.all(ENTRY_TABLES.map((t) => n(`SELECT COUNT(*) AS n FROM v_${t}`)))
+    await Promise.all([...ENTRY_TABLES, ...LATER_ENTRY_TABLES].map((t) => n(`SELECT COUNT(*) AS n FROM v_${t}`)))
   ).reduce((a, b) => a + b, 0);
   return {
     entries,

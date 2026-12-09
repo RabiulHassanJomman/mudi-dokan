@@ -13,6 +13,7 @@ import { entryDeleteText, visibleHistory, voidedCount } from '../domain/delete';
 import { addDays, dayStart, today } from '../domain/cash';
 import { HISTORY_FILTERS, buildHistory, historyLine, historyWords, matchesFilter, type HistoryFilter, type HistoryItem } from '../domain/history';
 import { dayLabel, formatNumber, formatTaka } from '../lib/bn';
+import { signedTaka } from '../domain/adjust';
 import { speak, stopSpeaking } from '../lib/speak';
 import { useClipPlayer } from '../lib/useClipPlayer';
 import { colors, fontSize, productTiles, radius, size, spacing } from '../theme/tokens';
@@ -44,6 +45,9 @@ function look(i: HistoryItem): { icon: IconName; tile: string; ink: string } {
       return { icon: 'person', tile: colors.stockTint, ink: colors.stock };
     case 'purchase':
       return { icon: productIcon(i.title), tile: colors.stockTint, ink: colors.stock };
+    case 'cash_adjust':
+    case 'sales_adjust':
+      return { icon: 'edit', tile: colors.neutralTint, ink: colors.ink };
   }
 }
 
@@ -200,17 +204,22 @@ export default function HistoryScreen() {
                 )}
               </View>
               <Txt size={fontSize.label} weight="bold" color={i.voided ? colors.muted : lk.ink} style={i.voided && styles.struck}>
-                {`${isOut(i) ? '− ' : ''}${formatTaka(i.amount_poisha)}`}
+                {i.table === 'adjustments' ? signedTaka(i.amount_poisha) : `${isOut(i) ? '− ' : ''}${formatTaka(i.amount_poisha)}`}
               </Txt>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${line.title} ঠিক করুন`}
-                accessibilityState={{ disabled: i.voided }}
-                onPress={() => !i.voided && fix(i)}
-                style={[styles.edit, i.voided && styles.disabled]}
-              >
-                <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
-              </Pressable>
+              {i.table === 'adjustments' ? (
+                // set by hand from home: change it there again, or মুছুন here
+                <View style={styles.edit} />
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${line.title} ঠিক করুন`}
+                  accessibilityState={{ disabled: i.voided }}
+                  onPress={() => !i.voided && fix(i)}
+                  style={[styles.edit, i.voided && styles.disabled]}
+                >
+                  <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
+                </Pressable>
+              )}
               {!i.voided && (
                 <Pressable
                   accessibilityRole="button"

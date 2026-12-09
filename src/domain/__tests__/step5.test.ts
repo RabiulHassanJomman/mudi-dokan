@@ -172,3 +172,42 @@ describe('a new name typed or said on the confirm card (4b gap)', () => {
     });
   });
 });
+
+describe('খাতা: হাতে ক্যাশ / আজ বিক্রি set by hand', () => {
+  const items = buildHistory([
+    raw({ table: 'sales', id: 's1', title: 'চাল', amount_poisha: 12000, at: 1000 }),
+    raw({ table: 'adjustments', id: 'a1', kind: 'cash', title: 'হাতে ক্যাশ', from_poisha: 500000, amount_poisha: -20000, at: 2000 }),
+    raw({ table: 'adjustments', id: 'a2', kind: 'sales', title: 'আজ বিক্রি', from_poisha: 12000, amount_poisha: 3000, at: 3000 }),
+    raw({ table: 'adjustments', id: 'a3', kind: 'sales', title: 'আজ বিক্রি', from_poisha: 15000, amount_poisha: 5000, at: 4000 }),
+    raw({ table: 'adjustments', id: 'a3v', corrects_id: 'a3', voided: 1, kind: 'sales', title: 'আজ বিক্রি', from_poisha: 15000, amount_poisha: 5000, at: 4000 }),
+  ]);
+  const byId = (id: string) => items.find((i) => i.id === id)!;
+
+  it('one row each, with its kind and table', () => {
+    expect(items.map((i) => [i.id, i.table, i.kind, i.voided])).toEqual([
+      ['a3v', 'adjustments', 'sales_adjust', true],
+      ['a2', 'adjustments', 'sales_adjust', false],
+      ['a1', 'adjustments', 'cash_adjust', false],
+      ['s1', 'sales', 'sale', false],
+    ]);
+  });
+
+  it('shows old → new and says it', () => {
+    expect(historyLine(byId('a1'))).toMatchObject({
+      title: 'হাতে ক্যাশ ঠিক করা',
+      old: '৳ ৫,০০০',
+      now: '৳ ৪,৮০০',
+      badge: 'ঠিক করা',
+      words: 'হাতে ক্যাশ ঠিক করা: ৫০০০ টাকা থেকে ৪৮০০ টাকা।',
+    });
+    expect(historyLine(byId('a3v'))).toMatchObject({ old: null, now: null, badge: 'বাতিল', words: 'বাতিল করা: আজ বিক্রি ঠিক করা: ১৫০ টাকা থেকে ২০০ টাকা।' });
+  });
+
+  it('বিক্রি filter has the sales one; the day total adds its difference', () => {
+    expect(items.filter((i) => matchesFilter(i, 'sale')).map((i) => i.id)).toEqual(['a3v', 'a2', 's1']);
+    expect(items.filter((i) => matchesFilter(i, 'expense') || matchesFilter(i, 'baki')).map((i) => i.id)).toEqual([]);
+    expect(historyWords(items.filter((i) => !i.voided), 'আজকের খাতা')).toBe(
+      'আজকের খাতা। ৩টি লেখা। বিক্রি ১৫০ টাকা। শুনতে প্লে চাপুন, ঠিক করতে কলম চাপুন।',
+    );
+  });
+});

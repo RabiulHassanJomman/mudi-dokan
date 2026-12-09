@@ -96,3 +96,38 @@ describe('soldDayWords', () => {
     expect(soldDayWords([], 'আজ')).toBe('আজ কোনো বিক্রি হয়নি।');
   });
 });
+
+describe('আজ বিক্রি set by hand (sales_adjust)', () => {
+  const withSet = buildHistory([
+    raw({ table: 'sales', id: 's1', title: 'চাল', quantity: 2, unit: 'kg', amount_poisha: 12000, at: at(11) }),
+    // 120 shown, set to 620: +500
+    raw({ table: 'adjustments', id: 'a1', kind: 'sales', title: 'আজ বিক্রি', from_poisha: 12000, amount_poisha: 50000, at: at(18) }),
+    // cash set by hand: not a sale
+    raw({ table: 'adjustments', id: 'a2', kind: 'cash', title: 'হাতে ক্যাশ', from_poisha: 100000, amount_poisha: -5000, at: at(19) }),
+    // set, then মুছুন: not counted
+    raw({ table: 'adjustments', id: 'a3', kind: 'sales', title: 'আজ বিক্রি', from_poisha: 62000, amount_poisha: 1000, at: at(20) }),
+    raw({ table: 'adjustments', id: 'a3v', corrects_id: 'a3', voided: 1, kind: 'sales', title: 'আজ বিক্রি', from_poisha: 62000, amount_poisha: 1000, at: at(20) }),
+  ]);
+  const rows = soldRows(withSet);
+
+  it('is listed with the sales and counts in the total, so it matches the home tile', () => {
+    expect(rows.map((r) => r.id)).toEqual(['a1', 's1']);
+    expect(soldTotal(rows)).toBe(62000);
+  });
+
+  it('row: old → new, the time, the difference', () => {
+    expect(soldLine(rows[0]!)).toEqual({
+      title: 'আজ বিক্রি ঠিক করা',
+      detail: '৳ ১২০ → ৳ ৬২০ · সন্ধ্যা ৬:০০',
+      amount: '+ ৳ ৫০০',
+      badge: null,
+      words: 'আজ বিক্রি ঠিক করা: ১২০ টাকা থেকে ৬২০ টাকা। সন্ধ্যা ৬টায়।',
+    });
+  });
+
+  it('🔊 counts only real sales and says a hand-set amount is in the total', () => {
+    expect(soldDayWords(rows, 'আজ')).toBe(
+      'আজ ১টি বিক্রি, মোট ৬২০ টাকা। হাতে ঠিক করা টাকাও এর মধ্যে আছে। কোনো সারিতে চাপলে শুনবেন, প্লে চাপলে যেভাবে বলেছিলেন সেটা শুনবেন।',
+    );
+  });
+});

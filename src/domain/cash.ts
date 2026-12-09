@@ -44,12 +44,14 @@ export interface CashFlows {
   expenses: number;
   cashPurchases: number;
   withdrawals: number;
+  /** হাতে ক্যাশ set by hand (domain/adjust): the differences, + or −. */
+  cashAdjust: number;
 }
 
-export const ZERO_FLOWS: CashFlows = { sales: 0, cashSales: 0, bakiGiven: 0, joma: 0, expenses: 0, cashPurchases: 0, withdrawals: 0 };
+export const ZERO_FLOWS: CashFlows = { sales: 0, cashSales: 0, bakiGiven: 0, joma: 0, expenses: 0, cashPurchases: 0, withdrawals: 0, cashAdjust: 0 };
 
 /** Cash in minus cash out. */
-export const netCash = (f: CashFlows) => f.cashSales + f.joma - f.expenses - f.cashPurchases - f.withdrawals;
+export const netCash = (f: CashFlows) => f.cashSales + f.joma - f.expenses - f.cashPurchases - f.withdrawals + f.cashAdjust;
 
 export const expectedCash = (openingPoisha: number, f: CashFlows) => openingPoisha + netCash(f);
 
@@ -104,6 +106,7 @@ export function cashRows(openingPoisha: number, source: OpeningSource, f: CashFl
   ];
   if (f.cashPurchases) rows.push({ key: 'cashPurchases', label: 'মাল কেনা (নগদ)', sign: -1, poisha: f.cashPurchases });
   if (f.withdrawals) rows.push({ key: 'withdrawals', label: 'মালিক নিল', sign: -1, poisha: f.withdrawals });
+  if (f.cashAdjust) rows.push({ key: 'cashAdjust', label: 'হাতে ক্যাশ ঠিক করা', sign: f.cashAdjust < 0 ? -1 : 1, poisha: Math.abs(f.cashAdjust) });
   return rows;
 }
 
@@ -113,7 +116,11 @@ const say = (poisha: number) => toBnDigits(Math.round(poisha) / 100);
 /** 🔊 on the Cash screen. */
 export function cashWords(openingPoisha: number, source: OpeningSource, f: CashFlows): string {
   const parts = cashRows(openingPoisha, source, f).map((r, k) =>
-    k === 0 ? `${r.label} ${say(r.poisha)} টাকা।` : `${r.label === 'মাল কেনা (নগদ)' ? 'মাল কেনা' : r.label} ${say(r.poisha)}।`,
+    k === 0
+      ? `${r.label} ${say(r.poisha)} টাকা।`
+      : r.key === 'cashAdjust'
+        ? `হাতে ক্যাশ ঠিক করে ${say(r.poisha)} ${r.sign < 0 ? 'কমানো' : 'বাড়ানো'}।`
+        : `${r.label === 'মাল কেনা (নগদ)' ? 'মাল কেনা' : r.label} ${say(r.poisha)}।`,
   );
   return `${parts.join(' ')} হাতে থাকার কথা ${say(expectedCash(openingPoisha, f))} টাকা।`;
 }
@@ -197,5 +204,6 @@ export function daySummaryWords(f: CashFlows, expectedPoisha: number): string {
   let s = `আজ বিক্রি ${say(f.sales)} টাকা। বাকি দিলাম ${say(f.bakiGiven)}। জমা পেলাম ${say(f.joma)}। খরচ ${say(f.expenses)}।`;
   if (f.cashPurchases) s += ` মাল কেনা ${say(f.cashPurchases)}।`;
   if (f.withdrawals) s += ` মালিক নিল ${say(f.withdrawals)}।`;
+  if (f.cashAdjust) s += ` হাতে ক্যাশ ঠিক করে ${say(Math.abs(f.cashAdjust))} ${f.cashAdjust < 0 ? 'কমানো' : 'বাড়ানো'}।`;
   return `${s} হাতে থাকার কথা ${say(expectedPoisha)} টাকা।`;
 }
