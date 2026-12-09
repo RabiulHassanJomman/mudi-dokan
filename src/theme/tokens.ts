@@ -37,6 +37,11 @@ export const colors = {
   // মাল / correction (blue)
   stock: '#1A4F8C',
   stockTint: '#E4EDF8',
+
+  // সাপ্লায়ার (purple)
+  supplier: '#5B3E8C',
+  supplierInk: '#45306B',
+  supplierTint: '#EEE8F6',
 } as const;
 
 /** Product picture tile backgrounds. */

@@ -1283,6 +1283,47 @@ export async function archiveParty(db: Db, w: Writer, table: 'customers' | 'prod
   return plan;
 }
 
+// ── সাপ্লায়ার (phone numbers to call) ─────────────────────────
+
+/** A supplier on the সাপ্লায়ার tab: a customers row with party_type 'supplier'. */
+export interface Supplier {
+  id: string;
+  name: string;
+  phone: string | null;
+}
+
+/** Every supplier, by name. */
+export const supplierList = (db: Db) =>
+  db.getAllAsync<Supplier>(
+    "SELECT id, name, phone FROM customers WHERE party_type = 'supplier' AND archived = 0 AND merged_into IS NULL ORDER BY name, created_at",
+  );
+
+/** A new supplier (id null) or new name / number for one; returns its id. Synced like customers. */
+export async function saveSupplier(db: Db, w: Writer, s: { id: string | null; name: string; phone: string }): Promise<string> {
+  if (s.id) {
+    await db.runAsync(
+      "UPDATE customers SET name = ?, phone = ?, updated_at = MAX(updated_at + 1, ?) WHERE id = ? AND party_type = 'supplier'",
+      s.name,
+      s.phone,
+      w.now(),
+      s.id,
+    );
+    return s.id;
+  }
+  const id = w.newId();
+  await insert(db, 'customers', { id, name: s.name, phone: s.phone, party_type: 'supplier', ...rowCols(w) });
+  return id;
+}
+
+/** মুছুন on a supplier: hidden everywhere (archived, synced); the row stays. */
+export async function removeSupplier(db: Db, w: Writer, id: string): Promise<void> {
+  await db.runAsync(
+    "UPDATE customers SET archived = 1, updated_at = MAX(updated_at + 1, ?) WHERE id = ? AND party_type = 'supplier' AND archived = 0",
+    w.now(),
+    id,
+  );
+}
+
 // ── merge (এই দুইটা কি একই?) — step 7 ─────────────────────────
 
 /** Products and customers in use, for domain/merge.duplicatePairs. */

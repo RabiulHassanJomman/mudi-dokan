@@ -14,15 +14,18 @@ interface Props extends TextProps {
   color?: string;
   /** Allow several lines (transcripts, messages). Default: one line. */
   wrap?: boolean;
+  /** Not scaled by ⚙ › লেখার আকার (the bottom tabs: a fixed-size bar with four labels). */
+  fixed?: boolean;
 }
 
 /**
  * Text in Hind Siliguri, numbers in Noto Sans Bengali (<Num>). Android needs one font family
  * per weight, so weight picks the family instead of fontWeight. `size` is scaled by ⚙ › লেখার আকার.
  */
-export function Txt({ size: base = fontSize.body, weight = 'semibold', color = colors.ink, wrap = false, style, children, ...rest }: Props) {
+export function Txt({ size: base = fontSize.body, weight = 'semibold', color = colors.ink, wrap = false, fixed = false, style, children, ...rest }: Props) {
   // ⚙ › লেখার আকার
-  const size = scaledSize(base, useTextSize().scale);
+  const scale = useTextSize().scale;
+  const size = fixed ? base : scaledSize(base, scale);
   return (
     <Text
       // Android lays out Bangla in auto-width boxes one hair too narrow, wraps the last

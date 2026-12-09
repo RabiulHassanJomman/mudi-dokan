@@ -10,9 +10,10 @@ const TABS: Record<string, { label: string; icon: IconName; solid: string; tint:
   index: { label: 'বিক্রি', icon: 'cart', solid: colors.sale, tint: colors.saleTint, tintInk: colors.saleDark },
   stock: { label: 'মাল', icon: 'box', solid: colors.stock, tint: colors.stockTint, tintInk: colors.stock },
   baki: { label: 'বাকি', icon: 'book', solid: colors.baki, tint: colors.bakiTint, tintInk: colors.bakiInk },
+  supplier: { label: 'সাপ্লায়ার', icon: 'phone', solid: colors.supplier, tint: colors.supplierTint, tintInk: colors.supplierInk },
 };
 
-/** The three big icon tabs at the bottom (বিক্রি / মাল / বাকি). */
+/** The big icon tabs at the bottom (বিক্রি / মাল / বাকি / সাপ্লায়ার). */
 export function BottomNav({ state, emitter, navigateToTab, insets }: BottomTabBarProps) {
   return (
     <View
@@ -41,7 +42,8 @@ export function BottomNav({ state, emitter, navigateToTab, insets }: BottomTabBa
             ]}
           >
             <Icon name={tab.icon} size={size.navIcon} color={ink} />
-            <Txt size={fontSize.body} weight="bold" color={ink}>
+            {/* four tabs in a fixed bar: one size that fits সাপ্লায়ার, not grown by লেখার আকার */}
+            <Txt fixed size={fontSize.caption} weight="bold" color={ink}>
               {tab.label}
             </Txt>
           </Pressable>
@@ -68,5 +70,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
+    paddingHorizontal: 4,
   },
 });

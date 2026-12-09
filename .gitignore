@@ -44,3 +44,4 @@ eval/clips/
 # local native module build output
 modules/app-update/android/build/
 modules/app-update/android/.gradle/
+modules/phone-call/android/build/
