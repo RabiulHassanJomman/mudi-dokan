@@ -5,6 +5,7 @@ import { Icon } from './Icon';
 import { ListenButton } from './ListenButton';
 import type { ReadText } from '../lib/useReadAloud';
 import { Txt } from './Txt';
+import { useTextSize } from '../lib/textScale';
 
 interface Props {
   title: string;
@@ -16,40 +17,51 @@ interface Props {
   onHistory?: () => void;
 }
 
-/** Title + dark "শুনুন" pill, as on every tab screen in the design. */
+/**
+ * Title + dark "শুনুন" pill, as on every tab screen in the design. The title may take two
+ * lines; at বড় / অনেক বড় লেখা (⚙ › লেখার আকার) it gets a line of its own, buttons below,
+ * so a long shop name is never cut short.
+ */
 export function ScreenHeader({ title, listen, onSettings, onHistory }: Props) {
+  const stacked = useTextSize().scale > 1;
+  const heading = (
+    <Txt accessibilityRole="header" numberOfLines={2} size={fontSize.headingLg} weight="bold" style={stacked ? undefined : styles.title}>
+      {title}
+    </Txt>
+  );
   return (
-    <View style={styles.row}>
-      <Txt accessibilityRole="header" size={fontSize.headingLg} weight="bold" style={styles.title}>
-        {title}
-      </Txt>
-      {onSettings && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="সেটিংস"
-          onPress={onSettings}
-          style={({ pressed }) => [styles.settings, pressed && { opacity: 0.85 }]}
-        >
-          <Icon name="settings" size={26} color={colors.ink2} strokeWidth={2} />
-        </Pressable>
-      )}
-      {onHistory && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="আগের দিনের কেনা"
-          onPress={onHistory}
-          style={({ pressed }) => [styles.settings, pressed && { opacity: 0.85 }]}
-        >
-          <Icon name="clock" size={26} color={colors.ink2} strokeWidth={2} />
-        </Pressable>
-      )}
-      <ListenButton page text={listen} style={[styles.listen, !listen && { opacity: 0.55 }]}>
-        {(label) => (
-          <Txt size={fontSize.body} weight="semibold" color={colors.onColor}>
-            {label}
-          </Txt>
+    <View style={stacked ? styles.stacked : styles.row}>
+      {stacked && heading}
+      <View style={[styles.buttons, !stacked && styles.flex]}>
+        {!stacked && heading}
+        {onSettings && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="সেটিংস"
+            onPress={onSettings}
+            style={({ pressed }) => [styles.settings, pressed && { opacity: 0.85 }]}
+          >
+            <Icon name="settings" size={26} color={colors.ink2} strokeWidth={2} />
+          </Pressable>
         )}
-      </ListenButton>
+        {onHistory && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="আগের দিনের কেনা"
+            onPress={onHistory}
+            style={({ pressed }) => [styles.settings, pressed && { opacity: 0.85 }]}
+          >
+            <Icon name="clock" size={26} color={colors.ink2} strokeWidth={2} />
+          </Pressable>
+        )}
+        <ListenButton page text={listen} style={[styles.listen, !listen && { opacity: 0.55 }]}>
+          {(label) => (
+            <Txt size={fontSize.body} weight="semibold" color={colors.onColor}>
+              {label}
+            </Txt>
+          )}
+        </ListenButton>
+      </View>
     </View>
   );
 }
@@ -63,6 +75,15 @@ const styles = StyleSheet.create({
     paddingTop: spacing.screenTop,
     paddingBottom: spacing.sm,
   },
+  /** বড় লেখা: title line, then the buttons on the right. */
+  stacked: {
+    gap: spacing.xs,
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.screenTop,
+    paddingBottom: spacing.sm,
+  },
+  buttons: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: spacing.xs },
+  flex: { flex: 1 },
   title: { flex: 1 },
   settings: {
     width: size.iconButton,
