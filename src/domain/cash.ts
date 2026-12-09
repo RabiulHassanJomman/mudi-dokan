@@ -89,8 +89,10 @@ export type OpeningSource = 'setup' | 'close' | 'carry' | 'none';
 
 const openingLabel = (s: OpeningSource) => (s === 'setup' ? 'শুরুর ক্যাশ' : 'গতকালের ক্যাশ');
 
+export type CashRowKey = 'opening' | 'cashSales' | 'joma' | 'expenses' | 'cashPurchases' | 'withdrawals' | 'cashAdjust';
+
 export interface CashRow {
-  key: string;
+  key: CashRowKey;
   label: string;
   sign: 1 | -1;
   poisha: number;

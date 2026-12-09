@@ -8,7 +8,7 @@ import { ListenButton } from '../components/ListenButton';
 import { Icon, type IconName } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import { cashDay, historyRows, type CashDay } from '../db/repo';
-import { addDays, cashRows, cashWords, dayStart, gapOf, today } from '../domain/cash';
+import { addDays, cashRows, type CashRowKey, cashWords, dayStart, gapOf, today } from '../domain/cash';
 import { buildHistory, historyLine, matchesFilter, type HistoryItem } from '../domain/history';
 import { formatTaka } from '../lib/bn';
 import { speak, stopSpeaking } from '../lib/speak';
@@ -18,13 +18,15 @@ import { nav } from '../lib/nav';
 import { openVoice } from '../lib/voice';
 import { useDataVersion } from '../sync/app';
 
-const ROW_LOOK: Record<string, { icon: IconName; tile: string; ink: string }> = {
+const ROW_LOOK: Record<CashRowKey, { icon: IconName; tile: string; ink: string }> = {
   opening: { icon: 'wallet', tile: colors.neutralTint, ink: colors.ink },
   cashSales: { icon: 'cart', tile: colors.saleTint, ink: colors.saleDark },
   joma: { icon: 'book', tile: colors.saleTint, ink: colors.saleDark },
   expenses: { icon: 'up', tile: colors.bakiTint, ink: colors.bakiInk },
   cashPurchases: { icon: 'box', tile: colors.bakiTint, ink: colors.bakiInk },
   withdrawals: { icon: 'person', tile: colors.bakiTint, ink: colors.bakiInk },
+  // হাতে ক্যাশ set by hand on home (domain/adjust)
+  cashAdjust: { icon: 'edit', tile: colors.neutralTint, ink: colors.ink },
 };
 
 /**
@@ -87,7 +89,7 @@ export default function CashScreen() {
       <ScrollView contentContainerStyle={styles.body}>
         <View style={styles.card}>
           {rows.map((r, k) => {
-            const l = ROW_LOOK[r.key]!;
+            const l = ROW_LOOK[r.key];
             return (
               <Pressable
                 key={r.key}

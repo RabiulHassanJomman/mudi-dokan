@@ -181,7 +181,7 @@ export default function SaleScreen() {
           >
             <Icon name="cash" size={30} color={colors.onColor} />
             <View style={styles.flex}>
-              <Txt numberOfLines={1} size={fontSize.listAmount} weight="bold" color={colors.onColor}>
+              <Txt numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} size={fontSize.listAmount} weight="bold" color={colors.onColor}>
                 {formatTaka(today.sales)}
               </Txt>
               <Txt numberOfLines={1} size={fontSize.captionLg} weight="medium" color={colors.onColor}>
