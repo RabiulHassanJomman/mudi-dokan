@@ -438,9 +438,9 @@ export default function SayScreen() {
           <View style={styles.flex}>
             <ScreenHeader
               title={customer ? `${customer}` : 'বলুন'}
-              onListen={() => {
+              listen={() => {
                 stopListening();
-                void speak(intro);
+                return intro;
               }}
             />
           </View>

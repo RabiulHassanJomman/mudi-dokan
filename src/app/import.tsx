@@ -7,6 +7,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 
 import { ConfirmSheet } from '../components/ConfirmSheet';
+import { ListenButton } from '../components/ListenButton';
 import { Icon } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import { customerCandidates, importCustomers, type Db } from '../db/repo';
@@ -147,9 +148,7 @@ export default function ImportScreen() {
         <Txt accessibilityRole="header" size={fontSize.heading} weight="bold" style={styles.flex}>
           {kind.title}
         </Txt>
-        <Pressable accessibilityRole="button" accessibilityLabel="শুনুন" onPress={() => void speak(summary())} style={styles.speaker}>
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+        <ListenButton page text={summary} style={styles.speaker} />
       </View>
 
       {!rows ? (

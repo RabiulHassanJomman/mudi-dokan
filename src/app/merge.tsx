@@ -5,6 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { ConfirmSheet } from '../components/ConfirmSheet';
+import { ListenButton } from '../components/ListenButton';
 import { Icon } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import { dismissMerge, mergeRecords } from '../db/repo';
@@ -68,10 +69,8 @@ export default function MergeScreen() {
     }
   };
 
-  const readAll = () => {
-    if (!pairs?.length) return void speak('একই নাম দুইবার নেই।');
-    void speak(`${formatNumber(pairs.length)}টা। ${pairs.map(mergeQuestion).join(' ')}`);
-  };
+  const readAll = () =>
+    pairs?.length ? `${formatNumber(pairs.length)}টা। ${pairs.map(mergeQuestion).join(' ')}` : 'একই নাম দুইবার নেই।';
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -82,9 +81,7 @@ export default function MergeScreen() {
         <Txt accessibilityRole="header" size={fontSize.headingLg} weight="bold" style={styles.flex}>
           এই দুইটা কি একই?
         </Txt>
-        <Pressable accessibilityRole="button" accessibilityLabel="শুনুন" onPress={readAll} style={styles.listen}>
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+        <ListenButton page text={readAll} style={styles.listen} />
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>

@@ -11,6 +11,7 @@ import { NameSheet } from '../components/NameSheet';
 import { ProductSuggest } from '../components/ProductSuggest';
 import { EntryForm } from '../components/EntryForm';
 import { Avatar } from '../components/Avatar';
+import { ListenButton } from '../components/ListenButton';
 import { Icon, productIcon, type IconName } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import {
@@ -203,12 +204,13 @@ export default function ConfirmScreen() {
 
   /** Read the card aloud (হ্যাঁ / না by the buttons). */
   const readAloud = () => {
-    if (state.kind === 'answer') void speak(state.answer.text ?? answerPrompt(state.answer));
-    else if (state.kind === 'undo') void speak(undoWords(state.target));
-    else if (fixing && entry) void speak(`ঠিক করুন। ${entryReadback(entry).replace(/ ঠিক আছে\?$/, '')} বদলে হ্যাঁ চাপুন।`);
-    else if (fixing && basket) void speak(`ঠিক করুন। ${readback(basket).replace(/ ঠিক আছে\?$/, '')} বদলে হ্যাঁ চাপুন।`);
-    else if (entry) void speak(entryReadback(entry));
-    else if (basket) void speak(readback(basket));
+    if (state.kind === 'answer') return state.answer.text ?? answerPrompt(state.answer);
+    if (state.kind === 'undo') return undoWords(state.target);
+    if (fixing && entry) return `ঠিক করুন। ${entryReadback(entry).replace(/ ঠিক আছে\?$/, '')} বদলে হ্যাঁ চাপুন।`;
+    if (fixing && basket) return `ঠিক করুন। ${readback(basket).replace(/ ঠিক আছে\?$/, '')} বদলে হ্যাঁ চাপুন।`;
+    if (entry) return entryReadback(entry);
+    if (basket) return readback(basket);
+    return null;
   };
 
   // ── load: log row → parse → products → basket ──────────────────
@@ -780,16 +782,13 @@ export default function ConfirmScreen() {
           </Txt>
         )}
         {(basket || entry || state.kind === 'answer' || state.kind === 'undo') && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={readAloud}
-            style={({ pressed }) => [styles.listen, pressed && styles.pressed]}
-          >
-            <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-            <Txt size={fontSize.body} weight="semibold" color={colors.onColor}>
-              আবার শুনুন
-            </Txt>
-          </Pressable>
+          <ListenButton page text={readAloud} style={styles.listen}>
+            {(label) => (
+              <Txt size={fontSize.body} weight="semibold" color={colors.onColor}>
+                {label === 'শুনুন' ? 'আবার শুনুন' : label}
+              </Txt>
+            )}
+          </ListenButton>
         )}
       </View>
 

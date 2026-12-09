@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 
 import { AccountCard } from '../components/AccountCard';
+import { ListenButton } from '../components/ListenButton';
 import { Icon } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import { driveUsage, enableDrive, kick, setWifiOnly, useDriveStatus } from '../drive/app';
@@ -77,9 +78,7 @@ export default function DriveScreen() {
         <Txt accessibilityRole="header" size={fontSize.headingLg} weight="bold" style={styles.flex}>
           Drive
         </Txt>
-        <Pressable accessibilityRole="button" accessibilityLabel="শুনুন" onPress={() => void speak(driveWords(words))} style={styles.listen}>
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+        <ListenButton page text={() => driveWords(words)} style={styles.listen} />
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>

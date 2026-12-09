@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
+import { ListenButton } from '../components/ListenButton';
 import { Icon, type IconName } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import { cashDay, historyRows, type CashDay } from '../db/repo';
@@ -60,11 +61,11 @@ export default function CashScreen() {
   const rows = day ? cashRows(day.openingPoisha, day.source, day.flows) : [];
   const gap = day?.close ? gapOf(day.close.counted_cash_poisha, day.expectedPoisha) : null;
   const readScreen = () => {
-    if (!day) return;
+    if (!day) return null;
     let s = cashWords(day.openingPoisha, day.source, day.flows);
     if (day.close) s += ` দিন শেষ করা হয়েছে, গুনে পেলাম ${formatTaka(day.close.counted_cash_poisha).replace('৳ ', '')} টাকা।`;
     if (day.closedOnTwoPhones) s += ' দুইটা ফোন থেকে দিন শেষ করা হয়েছে।';
-    void speak(`${s} খরচ বলতে বা নোট গুনে মিলাতে নিচের বোতাম চাপুন।`);
+    return `${s} খরচ বলতে বা নোট গুনে মিলাতে নিচের বোতাম চাপুন।`;
   };
   const go = (to: () => void) => {
     stopSpeaking();
@@ -80,9 +81,7 @@ export default function CashScreen() {
         <Txt accessibilityRole="header" size={fontSize.heading} weight="bold" style={styles.flex}>
           আজকের ক্যাশ
         </Txt>
-        <Pressable accessibilityRole="button" accessibilityLabel="হিসাব শুনুন" onPress={readScreen} style={styles.listen}>
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+<ListenButton page name="হিসাব" text={readScreen} style={styles.listen} />
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>

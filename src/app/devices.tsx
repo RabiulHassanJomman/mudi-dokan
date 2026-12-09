@@ -5,6 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { ConfirmSheet } from '../components/ConfirmSheet';
+import { ListenButton } from '../components/ListenButton';
 import { Icon } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import { addDeviceEvent, deviceEvents, deviceRows } from '../db/devices';
@@ -110,9 +111,8 @@ export default function DevicesScreen() {
     }
   };
 
-  const readScreen = () => {
-    void speak(devicesReadout(cards, meAdmin, claimable) + (signedIn ? '' : ' এই ফোন Google অ্যাকাউন্টে ঢোকা নেই, তাই অন্য ফোনের খবর আসবে না।'));
-  };
+  const readScreen = () =>
+    devicesReadout(cards, meAdmin, claimable) + (signedIn ? '' : ' এই ফোন Google অ্যাকাউন্টে ঢোকা নেই, তাই অন্য ফোনের খবর আসবে না।');
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -123,9 +123,7 @@ export default function DevicesScreen() {
         <Txt accessibilityRole="header" size={fontSize.headingLg} weight="bold" style={styles.flex}>
           ফোনগুলো
         </Txt>
-        <Pressable accessibilityRole="button" accessibilityLabel="শুনুন" onPress={readScreen} style={styles.listen}>
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+        <ListenButton page text={readScreen} style={styles.listen} />
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>

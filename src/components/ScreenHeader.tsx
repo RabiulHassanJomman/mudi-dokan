@@ -2,12 +2,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { colors, fontSize, radius, size, spacing } from '../theme/tokens';
 import { Icon } from './Icon';
+import { ListenButton } from './ListenButton';
+import type { ReadText } from '../lib/useReadAloud';
 import { Txt } from './Txt';
 
 interface Props {
   title: string;
-  /** "শুনুন" reads the screen aloud. */
-  onListen?: () => void;
+  /** "শুনুন" reads this aloud; ⏸ / ▶️ while it reads (ListenButton). */
+  listen?: ReadText;
   /** ⚙ (home only): সেটিংস. */
   onSettings?: () => void;
   /** 🕘 (মাল only): past days. */
@@ -15,7 +17,7 @@ interface Props {
 }
 
 /** Title + dark "শুনুন" pill, as on every tab screen in the design. */
-export function ScreenHeader({ title, onListen, onSettings, onHistory }: Props) {
+export function ScreenHeader({ title, listen, onSettings, onHistory }: Props) {
   return (
     <View style={styles.row}>
       <Txt accessibilityRole="header" size={fontSize.headingLg} weight="bold" style={styles.title}>
@@ -41,18 +43,13 @@ export function ScreenHeader({ title, onListen, onSettings, onHistory }: Props) 
           <Icon name="clock" size={26} color={colors.ink2} strokeWidth={2} />
         </Pressable>
       )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="শুনুন"
-        accessibilityState={{ disabled: !onListen }}
-        onPress={onListen}
-        style={({ pressed }) => [styles.listen, { opacity: !onListen ? 0.55 : pressed ? 0.85 : 1 }]}
-      >
-        <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        <Txt size={fontSize.body} weight="semibold" color={colors.onColor}>
-          শুনুন
-        </Txt>
-      </Pressable>
+      <ListenButton page text={listen} style={[styles.listen, !listen && { opacity: 0.55 }]}>
+        {(label) => (
+          <Txt size={fontSize.body} weight="semibold" color={colors.onColor}>
+            {label}
+          </Txt>
+        )}
+      </ListenButton>
     </View>
   );
 }

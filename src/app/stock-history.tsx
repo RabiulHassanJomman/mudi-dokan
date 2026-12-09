@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BoughtList, useBoughtDay } from '../components/BoughtList';
+import { ListenButton } from '../components/ListenButton';
 import { Icon } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import { boughtDayWords } from '../domain/bought';
@@ -35,9 +36,7 @@ export default function StockHistoryScreen() {
         <Txt accessibilityRole="header" size={fontSize.heading} weight="bold" style={styles.flex}>
           আগের দিনের কেনা
         </Txt>
-        <Pressable accessibilityRole="button" accessibilityLabel="শুনুন" onPress={() => void speak(boughtDayWords(rows, label))} style={styles.listen}>
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+        <ListenButton page text={() => boughtDayWords(rows, label)} style={styles.listen} />
       </View>
 
       <View style={styles.dayRow}>

@@ -5,6 +5,7 @@ import { nav } from '../lib/nav';
 import { speak } from '../lib/speak';
 import { useRemoteLogout } from '../sync/app';
 import { colors, fontSize, radius, spacing } from '../theme/tokens';
+import { ListenButton } from './ListenButton';
 import { Icon } from './Icon';
 import { Txt } from './Txt';
 
@@ -30,9 +31,7 @@ export function RemoteLogoutNotice() {
             <Txt size={fontSize.label} weight="bold" color={colors.bakiInk} style={styles.flex}>
               লগ আউট হয়েছে
             </Txt>
-            <Pressable accessibilityRole="button" accessibilityLabel="শুনুন" onPress={() => void speak(TEXT)} style={styles.listen}>
-              <Icon name="speaker" size={24} color={colors.onColor} />
-            </Pressable>
+            <ListenButton page text={TEXT} size={24} strokeWidth={1.8} style={styles.listen} />
           </View>
           <Txt wrap size={fontSize.body} weight="semibold">
             {TEXT}

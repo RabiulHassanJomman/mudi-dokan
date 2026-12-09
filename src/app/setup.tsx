@@ -6,6 +6,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 
 import { AccountCard } from '../components/AccountCard';
 import { ConfirmSheet } from '../components/ConfirmSheet';
+import { ListenButton } from '../components/ListenButton';
 import { Icon } from '../components/Icon';
 import { NumberPadSheet } from '../components/NumberPadSheet';
 import { Txt } from '../components/Txt';
@@ -159,8 +160,7 @@ export default function SetupScreen() {
 
   const readScreen = () => {
     if (!showForm) {
-      void speak(fetching ? 'দোকানের হিসাব আনা হচ্ছে, একটু অপেক্ষা করুন।' : 'দোকান চালু করুন। প্রথমে দোকানের Google অ্যাকাউন্টে ঢুকুন। ইন্টারনেট না থাকলে পরে ঢুকব চাপুন।');
-      return;
+      return fetching ? 'দোকানের হিসাব আনা হচ্ছে, একটু অপেক্ষা করুন।' : 'দোকান চালু করুন। প্রথমে দোকানের Google অ্যাকাউন্টে ঢুকুন। ইন্টারনেট না থাকলে পরে ঢুকব চাপুন।';
     }
     const parts = editing
       ? [
@@ -180,7 +180,7 @@ export default function SetupScreen() {
       ...(joined ? [] : [`চার, এখন ক্যাশে কত টাকা? ${draft.openingCashPoisha === null ? 'মাইক চেপে বলুন।' : `${formatNumber(draft.openingCashPoisha / 100)} টাকা।`}`]),
       'শেষে শুরু করুন চাপুন।',
     ];
-    void speak(parts.join(' '));
+    return parts.join(' ');
   };
 
   const submit = () => {
@@ -231,9 +231,7 @@ export default function SetupScreen() {
         <Txt accessibilityRole="header" size={fontSize.headingLg} weight="bold" style={styles.flex}>
           {editing ? 'দোকান ও আমার তথ্য' : 'দোকান চালু করুন'}
         </Txt>
-        <Pressable accessibilityRole="button" accessibilityLabel="শুনুন" onPress={readScreen} style={styles.listen}>
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+        <ListenButton page text={readScreen} style={styles.listen} />
       </View>
 
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">

@@ -5,6 +5,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { Avatar } from '../../components/Avatar';
+import { ListenButton } from '../../components/ListenButton';
 import { Icon } from '../../components/Icon';
 import { PhoneSheet } from '../../components/PhoneSheet';
 import { Txt } from '../../components/Txt';
@@ -16,6 +17,7 @@ import { bakiSummary, bakiSummaryWords, balanceWords } from '../../domain/custom
 import { dayLabel, formatNumber, formatTaka, toBnDigits } from '../../lib/bn';
 import { speak } from '../../lib/speak';
 import { useClipPlayer } from '../../lib/useClipPlayer';
+import { useReadAloud } from '../../lib/useReadAloud';
 import { colors, fontSize, radius, size, spacing } from '../../theme/tokens';
 import { nav } from '../../lib/nav';
 import { openVoice } from '../../lib/voice';
@@ -32,6 +34,7 @@ export default function CustomerScreen() {
   /** Rows from another phone came in: reload. */
   const synced = useDataVersion();
   const clip = useClipPlayer();
+  const sumRead = useReadAloud();
   /** summary=1: opened by saying the name in the বাকি tab: read the summary once it loads. */
   const { id, summary } = useLocalSearchParams<{ id: string; summary?: string }>();
   const toRead = useRef(summary === '1');
@@ -63,15 +66,14 @@ export default function CustomerScreen() {
   if (!c) return <SafeAreaView style={styles.screen} />;
   const owed = c.balance_poisha;
   const sum = bakiSummary(rows);
-  const sayHisab = () => void speak(bakiSummaryWords(c.name, sum));
 
   const readScreen = () =>
-    void speak(
+    (
       `${bakiSummaryWords(c.name, sum)}${c.note ? ` ${c.note}।` : ''} ` +
         rows
           .slice(0, 3)
           .map((r) => `${dayLabel(r.created_at)}, ${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।`)
-          .join(' '),
+          .join(' ')
     );
 
   const say = (kind: 'joma' | 'baki') =>
@@ -109,9 +111,7 @@ export default function CustomerScreen() {
         >
           <Icon name="phone" size={24} color={colors.saleDark} strokeWidth={2} />
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="হিসাব শুনুন" onPress={readScreen} style={[styles.round, { backgroundColor: colors.dark }]}>
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+        <ListenButton page name="হিসাব" text={readScreen} style={[styles.round, { backgroundColor: colors.dark }]} />
       </View>
 
       <Pressable
@@ -143,8 +143,8 @@ export default function CustomerScreen() {
       {rows.length > 0 && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${c.name} এর হিসাবের সারাংশ শুনুন`}
-          onPress={sayHisab}
+          accessibilityLabel={`${c.name} এর হিসাবের সারাংশ, ${sumRead.label}`}
+          onPress={() => void sumRead.tap(bakiSummaryWords(c.name, sum))}
           style={({ pressed }) => [styles.summary, pressed && styles.pressed]}
         >
           <View style={styles.sumRow}>
@@ -182,7 +182,7 @@ export default function CustomerScreen() {
                 {sum.lastJoma ? `${dayLabel(sum.lastJoma.at)} · ${formatTaka(sum.lastJoma.poisha)}` : 'এখনো নেই'}
               </Txt>
             </View>
-            <Icon name="speaker" size={22} color={colors.sale} strokeWidth={2} />
+            <Icon name={sumRead.icon} size={22} color={colors.sale} strokeWidth={2} />
           </View>
         </Pressable>
       )}

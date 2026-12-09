@@ -6,6 +6,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 
 import { AccountCard } from '../components/AccountCard';
 import { ConfirmSheet } from '../components/ConfirmSheet';
+import { ListenButton } from '../components/ListenButton';
 import { Icon } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import { formatNumber } from '../lib/bn';
@@ -69,14 +70,11 @@ export default function SyncScreen() {
         <Txt accessibilityRole="header" size={fontSize.headingLg} weight="bold" style={styles.flex}>
           সিঙ্ক
         </Txt>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="শুনুন"
-          onPress={() => status && void speak(syncWords(status) + (dupes ? ` ${formatNumber(dupes)}টা নাম দুইবার আছে।` : ''))}
+        <ListenButton
+          page
+          text={() => status && syncWords(status) + (dupes ? ` ${formatNumber(dupes)}টা নাম দুইবার আছে।` : '')}
           style={styles.listen}
-        >
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+        />
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>

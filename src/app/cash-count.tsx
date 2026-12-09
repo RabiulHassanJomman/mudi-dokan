@@ -5,6 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { ConfirmSheet } from '../components/ConfirmSheet';
+import { ListenButton } from '../components/ListenButton';
 import { Icon } from '../components/Icon';
 import { NumberPadSheet } from '../components/NumberPadSheet';
 import { Txt } from '../components/Txt';
@@ -61,10 +62,10 @@ export default function CashCountScreen() {
     void speak(`${toBnDigits(face)} টাকার নোট ${toBnDigits(next[face] ?? 0)}টা`);
   };
   const readScreen = () =>
-    void speak(
+    (
       `নোট গুনুন। থাকার কথা ${say(expected)} টাকা। গুনে পেলাম ${say(counted)} টাকা। ` +
         (anyCounted ? gap.words : 'প্রতিটা নোটের পাশে যোগ চাপুন, বা সংখ্যায় চেপে লিখুন।') +
-        ' শেষে দিন শেষ করুন চাপুন।',
+        ' শেষে দিন শেষ করুন চাপুন।'
     );
 
   async function close() {
@@ -93,9 +94,7 @@ export default function CashCountScreen() {
         <Txt accessibilityRole="header" size={fontSize.heading} weight="bold" style={styles.flex}>
           নোট গুনুন
         </Txt>
-        <Pressable accessibilityRole="button" accessibilityLabel="শুনুন" onPress={readScreen} style={styles.listen}>
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+        <ListenButton page text={readScreen} style={styles.listen} />
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>

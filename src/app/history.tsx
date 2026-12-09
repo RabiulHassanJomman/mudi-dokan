@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
+import { ListenButton } from '../components/ListenButton';
 import { Icon, productIcon, type IconName } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import { historyRows } from '../db/repo';
@@ -105,9 +106,7 @@ export default function HistoryScreen() {
         <Txt accessibilityRole="header" size={fontSize.heading} weight="bold" style={styles.flex}>
           {title}
         </Txt>
-        <Pressable accessibilityRole="button" accessibilityLabel="খাতা শুনুন" onPress={() => void speak(historyWords(shown, title))} style={styles.listen}>
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+        <ListenButton page name="খাতা" text={() => historyWords(shown, title)} style={styles.listen} />
       </View>
 
       <View style={styles.dayRow}>

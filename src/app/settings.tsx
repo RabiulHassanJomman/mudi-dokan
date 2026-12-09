@@ -5,6 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { AccountCard } from '../components/AccountCard';
+import { ListenButton } from '../components/ListenButton';
 import { Icon, type IconName } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import { deviceEvents, deviceRows } from '../db/devices';
@@ -15,7 +16,7 @@ import { ROLE_BN } from '../domain/setup';
 import { buildLabel } from '../lib/buildInfo';
 import { toBnDigits } from '../lib/bn';
 import { nav } from '../lib/nav';
-import { speak, stopSpeaking } from '../lib/speak';
+import { stopSpeaking } from '../lib/speak';
 import { useDataVersion, useSyncStatus } from '../sync/app';
 import { useAppUpdate } from '../update/app';
 import { colors, fontSize, radius, size, spacing } from '../theme/tokens';
@@ -69,7 +70,7 @@ export default function SettingsScreen() {
 
   const readScreen = () => {
     const email = status?.email;
-    void speak(
+    return (
       [
         'সেটিংস।',
         email ? `Google অ্যাকাউন্ট ${email}, ঢোকা আছে।` : 'Google অ্যাকাউন্টে ঢোকা নেই।',
@@ -77,7 +78,7 @@ export default function SettingsScreen() {
         `ফোনগুলো: ${phonesLine.replace(' · ', ', ')}। এখানে সব ফোন দেখা, অ্যাডমিন বানানো আর লগ আউট করানো যায়।`,
         'তারপর ব্যাকআপ, ভয়েস রেকর্ড, ক্রেতার তালিকা আনুন, অ্যাপ আপডেট, অ্যাপ শেখা। সবার নিচে সব তথ্য মুছুন।',
         update.available ? 'নতুন আপডেট আছে।' : '',
-      ].join(' '),
+      ].join(' ')
     );
   };
 
@@ -90,9 +91,7 @@ export default function SettingsScreen() {
         <Txt accessibilityRole="header" size={fontSize.headingLg} weight="bold" style={styles.flex}>
           সেটিংস
         </Txt>
-        <Pressable accessibilityRole="button" accessibilityLabel="শুনুন" onPress={readScreen} style={styles.listen}>
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+        <ListenButton page text={readScreen} style={styles.listen} />
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>

@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
+import { ListenButton } from '../../components/ListenButton';
 import { Icon, productIcon, type IconName } from '../../components/Icon';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { Txt } from '../../components/Txt';
@@ -117,13 +118,13 @@ export default function SaleScreen() {
 
   const readScreen = () => {
     const last = recent[0];
-    void speak(
+    return (
       (cash !== null ? `হাতে ক্যাশ ${formatNumber(cash / 100).replace(/,/g, '')} টাকা। ` : '') +
         `আজ বিক্রি ${formatNumber(today.sales / 100)} টাকা। আজ বাকি ${formatNumber(today.baki / 100)} টাকা। ` +
         (last ? `শেষ: ${recentLine(last).words} ` : '') +
         (queued ? `${waitingSpeech(queue)} ` : '') +
         (update.available ? 'নতুন আপডেট আছে, আপডেট করতে উপরের কমলা কার্ড চাপুন। ' : '') +
-        'বিক্রি বলতে মাইক চাপুন। ছবি দেখে বেছে নিতে লিখুন চাপুন।',
+        'বিক্রি বলতে মাইক চাপুন। ছবি দেখে বেছে নিতে লিখুন চাপুন।'
     );
   };
 
@@ -131,7 +132,7 @@ export default function SaleScreen() {
     <SafeAreaView edges={['top']} style={styles.screen}>
       <ScreenHeader
         title={shopName ?? 'আমার দোকান'}
-        onListen={readScreen}
+        listen={readScreen}
         onSettings={() => nav.push('/settings')}
       />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
@@ -332,17 +333,19 @@ export default function SaleScreen() {
                 </View>
               ))}
             <View style={styles.sheetButtons}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="আবার শুনুন"
-                onPress={() => detail && void speak(recentLine(detail).words)}
+              <ListenButton
+                text={() => detail && recentLine(detail).words}
+                size={24}
+                color={colors.sale}
+                strokeWidth={1.8}
                 style={[styles.sheetButton, { backgroundColor: colors.saleTint }]}
               >
-                <Icon name="play" size={24} color={colors.sale} />
-                <Txt size={fontSize.button} weight="bold" color={colors.sale}>
-                  শুনুন
-                </Txt>
-              </Pressable>
+                {(label) => (
+                  <Txt size={fontSize.button} weight="bold" color={colors.sale}>
+                    {label}
+                  </Txt>
+                )}
+              </ListenButton>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="বন্ধ করুন"

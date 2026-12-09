@@ -5,6 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { ConfirmSheet } from '../components/ConfirmSheet';
+import { ListenButton } from '../components/ListenButton';
 import { Icon } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import type { Db } from '../db/repo';
@@ -148,14 +149,7 @@ export default function BackupScreen() {
         <Txt accessibilityRole="header" size={fontSize.headingLg} weight="bold" style={styles.flex}>
           ব্যাকআপ
         </Txt>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="শুনুন"
-          onPress={() => void speak(backupWords(s.lastBackupAt, s.signedIn))}
-          style={styles.listen}
-        >
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+        <ListenButton page text={() => backupWords(s.lastBackupAt, s.signedIn)} style={styles.listen} />
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>

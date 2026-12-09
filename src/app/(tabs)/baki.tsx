@@ -5,6 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { Avatar } from '../../components/Avatar';
+import { ListenButton } from '../../components/ListenButton';
 import { Icon } from '../../components/Icon';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { Txt } from '../../components/Txt';
@@ -39,15 +40,15 @@ export default function BakiScreen() {
   const owing = list.filter((c) => c.balance_poisha > 0);
 
   const readScreen = () =>
-    void speak(
+    (
       `বাকি খাতা। মোট পাবো ${formatNumber(total / 100)} টাকা। ` +
         (owing.length ? owing.slice(0, 5).map(balanceWords).join(' ') : 'কারো কাছে বাকি নেই।') +
-        ' নামে চাপলে শুনবেন আর হিসাব খুলবে। বাকি বা জমা বলতে নিচের বোতাম চাপুন।',
+        ' নামে চাপলে শুনবেন আর হিসাব খুলবে। বাকি বা জমা বলতে নিচের বোতাম চাপুন।'
     );
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
-      <ScreenHeader title="বাকি" onListen={readScreen} />
+      <ScreenHeader title="বাকি" listen={readScreen} />
       <View style={styles.totalCard}>
         <Icon name="book" size={36} color={colors.onColor} />
         <Txt size={fontSize.body} weight="semibold" color={colors.onColor} style={styles.flex}>
@@ -87,14 +88,7 @@ export default function BakiScreen() {
                 {c.balance_poisha < 0 ? `অগ্রিম ${formatTaka(-c.balance_poisha)}` : formatTaka(c.balance_poisha)}
               </Txt>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${c.name} এর হিসাব শুনুন`}
-              onPress={() => void speak(balanceWords(c))}
-              style={styles.play}
-            >
-              <Icon name="speaker" size={24} color={colors.sale} strokeWidth={2} />
-            </Pressable>
+            <ListenButton name={`${c.name} এর হিসাব`} text={balanceWords(c)} size={24} color={colors.sale} style={styles.play} />
           </Pressable>
         )}
       />

@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
+import { ListenButton } from '../components/ListenButton';
 import { Icon, productIcon } from '../components/Icon';
 import { NumberPad } from '../components/NumberPad';
 import { Txt } from '../components/Txt';
@@ -105,9 +106,8 @@ export default function PickScreen() {
   const pick: PickedItem | null =
     chosen && value ? { product: chosen.name, value, mode, ...(buying ? { purchase: { totalTaka: price } } : {}) } : null;
 
-  const readScreen = useCallback(() => {
-    void speak(pick ? `${pickWords(pick)}। ঠিক থাকলে ঠিক আছে চাপুন।` : chosen ? `${chosen.name}। এবার নম্বর চাপুন।` : buying ? HINT_BUY : HINT);
-  }, [pick, chosen, buying]);
+  const readScreen = () =>
+    pick ? `${pickWords(pick)}। ঠিক থাকলে ঠিক আছে চাপুন।` : chosen ? `${chosen.name}। এবার নম্বর চাপুন।` : buying ? HINT_BUY : HINT;
 
   const done = () => {
     if (!chosen) return void speak('আগে মাল বেছে নিন।');
@@ -142,9 +142,7 @@ export default function PickScreen() {
           placeholderTextColor={colors.muted}
           style={styles.input}
         />
-        <Pressable accessibilityRole="button" accessibilityLabel="শুনুন" onPress={readScreen} style={styles.listen}>
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+        <ListenButton page text={readScreen} style={styles.listen} />
       </View>
 
       <ScrollView style={styles.gridBox} contentContainerStyle={styles.grid} keyboardShouldPersistTaps="handled">

@@ -9,7 +9,7 @@ import { boughtDayWords } from '../../domain/bought';
 import { today } from '../../domain/cash';
 import { EXAMPLE_BN } from '../../domain/keyboard';
 import { nav } from '../../lib/nav';
-import { speak, stopSpeaking } from '../../lib/speak';
+import { stopSpeaking } from '../../lib/speak';
 import { openVoice } from '../../lib/voice';
 import { colors, fontSize, radius, spacing } from '../../theme/tokens';
 
@@ -25,7 +25,7 @@ export default function StockScreen() {
     <SafeAreaView edges={['top']} style={styles.screen}>
       <ScreenHeader
         title="আজ কেনা মাল"
-        onListen={() => void speak(boughtDayWords(rows, 'আজ'))}
+        listen={() => boughtDayWords(rows, 'আজ')}
         onHistory={() => {
           stopSpeaking();
           nav.push('/stock-history');

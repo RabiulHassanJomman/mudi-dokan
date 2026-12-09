@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 
+import { ListenButton } from '../components/ListenButton';
 import { Icon } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import { markTutorialSeen } from '../device';
@@ -53,9 +54,7 @@ export default function TutorialScreen() {
             </Txt>
           </Pressable>
         )}
-        <Pressable accessibilityRole="button" accessibilityLabel="আবার শুনুন" onPress={() => void speak(tutorialSpeech(page))} style={styles.listen}>
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+        <ListenButton page text={tutorialSpeech(page)} style={styles.listen} />
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>

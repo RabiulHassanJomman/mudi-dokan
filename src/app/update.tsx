@@ -6,6 +6,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 
 import { openInstallSettings } from '../../modules/app-update';
 import { ConfirmSheet } from '../components/ConfirmSheet';
+import { ListenButton } from '../components/ListenButton';
 import { Icon } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import { deviceEvents } from '../db/devices';
@@ -66,16 +67,13 @@ export default function UpdateScreen() {
     void speak(r.ok ? UPDATE_WORDS.published : r.reason === 'no_access' ? UPDATE_WORDS.noDrive : UPDATE_WORDS.publishFailed);
   };
 
-  const readScreen = () => {
-    void speak(
-      [
+  const readScreen = () =>
+    [
         `অ্যাপ আপডেট। এই ফোনে ভার্সন ${versionBn(BUILD.version)}।`,
         u.available ? UPDATE_WORDS.available : UPDATE_WORDS.upToDate,
         u.phase === 'needs_permission' ? UPDATE_WORDS.needsPermission : '',
-        admin ? (check === 'ok' ? 'আপনি অ্যাডমিন: এই ফোনের ভার্সন সব ফোনে পাঠাতে নিচের বোতাম চাপুন।' : PUBLISH_BLOCKED_BN[check]) : '',
-      ].join(' '),
-    );
-  };
+      admin ? (check === 'ok' ? 'আপনি অ্যাডমিন: এই ফোনের ভার্সন সব ফোনে পাঠাতে নিচের বোতাম চাপুন।' : PUBLISH_BLOCKED_BN[check]) : '',
+    ].join(' ');
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -86,9 +84,7 @@ export default function UpdateScreen() {
         <Txt accessibilityRole="header" size={fontSize.headingLg} weight="bold" style={styles.flex}>
           অ্যাপ আপডেট
         </Txt>
-        <Pressable accessibilityRole="button" accessibilityLabel="শুনুন" onPress={readScreen} style={styles.listen}>
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+        <ListenButton page text={readScreen} style={styles.listen} />
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>

@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { ConfirmSheet } from '../components/ConfirmSheet';
+import { ListenButton } from '../components/ListenButton';
 import { Icon } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import { getSetup, wipeCounts } from '../db/repo';
@@ -127,14 +128,11 @@ export default function WipeScreen() {
         <Txt accessibilityRole="header" size={fontSize.heading} weight="bold" color={DANGER} style={styles.flex}>
           সব তথ্য মুছুন
         </Txt>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="শুনুন"
-          onPress={() => void speak('এখানে দোকানের সব হিসাব চিরদিনের জন্য মুছে যায়। আগে ব্যাকআপ ফাইল রাখতে হবে, তারপর দোকানের নাম লিখতে হবে, তারপর পাঁচ সেকেন্ড চেপে ধরতে হবে।')}
+        <ListenButton
+          page
+          text="এখানে দোকানের সব হিসাব চিরদিনের জন্য মুছে যায়। আগে ব্যাকআপ ফাইল রাখতে হবে, তারপর দোকানের নাম লিখতে হবে, তারপর পাঁচ সেকেন্ড চেপে ধরতে হবে।"
           style={styles.listen}
-        >
-          <Icon name="speaker" size={26} color={colors.onColor} strokeWidth={2} />
-        </Pressable>
+        />
       </View>
 
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
