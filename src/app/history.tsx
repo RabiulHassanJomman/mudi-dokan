@@ -52,7 +52,7 @@ const isOut = (i: HistoryItem) => i.kind === 'expense' || i.kind === 'owner_with
 /**
  * আজকের খাতা (History.dc.html): every entry of a day, ▶️ its clip, ✏️ fix it (a correction,
  * never an edit). Filters সব / বিক্রি / বাকি / খরচ; ◀ ▶ for past days. Opens from the Cash
- * screen and the home "আজ বিক্রি" tile (filter বিক্রি).
+ * screen. (The home "আজ বিক্রি" tile opens the sales screen, app/sales.tsx.)
  */
 export default function HistoryScreen() {
   const db = useSQLiteContext();

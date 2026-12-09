@@ -158,8 +158,8 @@ export default function SaleScreen() {
         <View style={styles.tiles}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`আজ বিক্রি ${formatTaka(today.sales)}, আজকের খাতা দেখুন`}
-            onPress={() => nav.push({ pathname: '/history', params: { filter: 'sale' } })}
+            accessibilityLabel={`আজ বিক্রি ${formatTaka(today.sales)}, আজকের সব বিক্রি দেখুন`}
+            onPress={() => nav.push('/sales')}
             style={({ pressed }) => [styles.tile, { backgroundColor: colors.sale }, pressed && styles.pressed]}
           >
             <Icon name="cash" size={30} color={colors.onColor} />
@@ -310,6 +310,20 @@ export default function SaleScreen() {
             </Pressable>
           );
         })}
+
+        {recent.length > 0 && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => nav.push('/sales')}
+            style={({ pressed }) => [styles.allSales, pressed && styles.pressed]}
+          >
+            <Icon name="cash" size={26} color={colors.saleDark} />
+            <Txt size={fontSize.label} weight="bold" color={colors.saleDark} style={styles.flex}>
+              আজকের সব বিক্রি দেখুন
+            </Txt>
+            <Icon name="forward" size={24} color={colors.saleDark} strokeWidth={2.2} />
+          </Pressable>
+        )}
 
         {__DEV__ && (
           <Txt size={fontSize.caption} weight="medium" color={colors.muted} style={styles.build}>
@@ -466,5 +480,6 @@ const styles = StyleSheet.create({
   sheetButtons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
   sheetButton: { flex: 1, height: 56, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
   build: { textAlign: 'center' },
+  allSales: { minHeight: 56, borderRadius: radius.card, backgroundColor: colors.saleTint, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
   trash: { width: 44, height: 52, alignItems: 'center', justifyContent: 'center' },
 });
