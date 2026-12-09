@@ -7,6 +7,7 @@ import { saveAdjustment } from '../db/repo';
 import { writer } from '../device';
 import { adjustDraft, adjustReadback, adjustSameWords, adjustSavedWords, adjustTitle, type AdjustTarget } from '../domain/adjust';
 import { speak } from '../lib/speak';
+import { syncAfterSave } from '../sync/app';
 
 /**
  * ⚙ › হিসাব ঠিক করা (হাতে ক্যাশ / আজ বিক্রি): big number pad → "… থেকে … করবো?" হ্যাঁ / না → an
@@ -39,6 +40,7 @@ export function useAdjustTotal(onSaved: () => void) {
     setSaving(true);
     try {
       await saveAdjustment(db, writer(), ask.target, ask.fromPoisha, ask.toPoisha);
+      syncAfterSave();
       void speak(adjustSavedWords(ask.target, ask.toPoisha));
       onSaved();
     } finally {

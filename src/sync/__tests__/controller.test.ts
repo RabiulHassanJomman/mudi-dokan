@@ -75,6 +75,43 @@ describe('SyncController', () => {
     a.ctl.dispose();
   });
 
+  it('a saved entry is pushed at once (no debounce), and the change events of its rows do not push it twice', async () => {
+    jest.useFakeTimers();
+    const cloud = new FakeCloud();
+    const a = await phone(cloud, 'A');
+    await a.signIn();
+    await a.ctl.syncNow();
+    const batches = cloud.batches;
+    await createVoiceLog(a.db, a.w, { transcript: 'চাল ২ কেজি', source: 'typed', contextTab: 'sale' });
+    a.ctl.localChange(); // the DB change event for the row
+    a.ctl.entrySaved(); // the screen: saved after হ্যাঁ
+    await flush();
+    expect(cloud.batches).toBe(batches + 1);
+    expect(cloud.docs('uid', 'voice_logs')).toHaveLength(1);
+    // the debounced push it replaced does not come later
+    jest.advanceTimersByTime(SAVE_DEBOUNCE_MS);
+    await flush();
+    expect(cloud.batches).toBe(batches + 1);
+    a.ctl.dispose();
+  });
+
+  it('entrySaved signed out or offline: nothing runs; it goes up when back online', async () => {
+    const cloud = new FakeCloud();
+    const a = await phone(cloud, 'A');
+    a.ctl.entrySaved();
+    await flush();
+    expect(cloud.writes).toBe(0);
+    a.ctl.setOnline(false);
+    await a.signIn();
+    a.ctl.entrySaved();
+    await flush();
+    expect(cloud.writes).toBe(0);
+    a.ctl.setOnline(true);
+    await a.ctl.syncNow();
+    expect(cloud.writes).toBe(1);
+    a.ctl.dispose();
+  });
+
   it('offline: waits; network back → pushes', async () => {
     const cloud = new FakeCloud();
     const a = await phone(cloud, 'A');

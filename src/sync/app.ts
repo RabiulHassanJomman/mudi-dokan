@@ -95,6 +95,9 @@ async function boot(): Promise<SyncController> {
 
 export const syncController = () => controller;
 
+/** An entry was saved on this phone: push it now, in the background (never waits, never throws). */
+export const syncAfterSave = (): void => controller?.entrySaved();
+
 // ── ফোনগুলো: remote logout, last seen ─────────────────────────
 
 let checking = false;

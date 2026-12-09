@@ -7,6 +7,7 @@ import { blockedText, customerPlan, partyDeleteText, productPlan } from '../doma
 import type { EntryTable } from '../domain/history';
 import { speak } from '../lib/speak';
 import { ConfirmSheet } from './ConfirmSheet';
+import { syncAfterSave } from '../sync/app';
 
 /**
  * 🗑 মুছুন for one entry (a sale basket or any other): a confirm card that reads the entry
@@ -23,6 +24,7 @@ export function useDeleteEntry(onDone: () => void): { ask: (t: { table: EntryTab
     setBusy(true);
     try {
       await voidEntry(db, writer(), target.table, target.id);
+      syncAfterSave();
       setTarget(null);
       void speak('মুছে ফেলা হয়েছে।');
       onDone();

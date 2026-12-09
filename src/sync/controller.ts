@@ -174,6 +174,20 @@ export class SyncController {
     }, SAVE_DEBOUNCE_MS);
   }
 
+  /**
+   * An entry was saved (হ্যাঁ on a card, ✏️ fix, মুছুন, দিন শেষ, হিসাব ঠিক করা): push it now,
+   * in the background, instead of after the debounce, so the other phones see it at once.
+   * The debounced push its own row changes asked for is no longer needed.
+   */
+  entrySaved(): void {
+    if (!this.remote) return;
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    void this.syncNow();
+  }
+
   // ── run ──────────────────────────────────────────────────────
 
   /** "এখন সিঙ্ক করুন" and every trigger. Resolves when this run (and any queued one) is done. */

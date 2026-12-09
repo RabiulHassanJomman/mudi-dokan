@@ -99,6 +99,7 @@ import { useClipPlayer } from '../lib/useClipPlayer';
 import { openNextQueued, queueChanged } from '../lib/understand';
 import { leaveQueue, queuedClip } from '../db/understand';
 import { saidAtWords } from '../domain/offline';
+import { syncAfterSave } from '../sync/app';
 
 type How = 'voice' | 'typed' | 'pick';
 
@@ -498,6 +499,7 @@ export default function ConfirmScreen() {
     decided.current = true;
     try {
       const changed = b ? await saveBasketFix(db, writer(), f.id, b) : await saveEntryFix(db, writer(), f.stored!, e!);
+      if (changed) syncAfterSave();
       void speak(changed ? 'ঠিক করা হয়েছে।' : 'কিছু বদলায়নি।');
       leave();
     } catch (err) {
@@ -513,6 +515,7 @@ export default function ConfirmScreen() {
     try {
       const ids = await voidEntry(db, writer(), table, id);
       if (logId.current) await setOutcome(db, writer(), logId.current, 'saved', { entryTable: table, entryId: ids[0], intent: 'undo', final: { undo: table, id } });
+      syncAfterSave();
       return true;
     } catch (err) {
       console.warn('voidEntry failed', err);
@@ -668,6 +671,7 @@ export default function ConfirmScreen() {
     try {
       await saveBasket(db, writer(), b, logId.current, first.current ? diffBaskets(first.current, b) : []);
       await learnCustomerAlias(heardCustomer.current, b.customerName);
+      syncAfterSave();
       void speak('রাখা হয়েছে।');
       leave();
     } catch (e) {
@@ -690,6 +694,7 @@ export default function ConfirmScreen() {
       await saveEntry(db, writer(), e, logId.current, firstEntry.current ? diffEntries(firstEntry.current, e) : [], queuedAt.current);
       await learnCustomerAlias(heardCustomer.current, e.customerName);
       await doneQueued();
+      syncAfterSave();
       void speak('রাখা হয়েছে।');
       leaveNext();
     } catch (err) {

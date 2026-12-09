@@ -17,6 +17,7 @@ import { formatNumber, formatTaka, toBnDigits } from '../lib/bn';
 import { speak, stopSpeaking } from '../lib/speak';
 import { colors, fontSize, noteChips, radius, size, spacing } from '../theme/tokens';
 import { nav } from '../lib/nav';
+import { syncAfterSave } from '../sync/app';
 
 const CHIP = new Map(noteChips.map(([face, bg, edge]) => [face, { bg, edge }]));
 const say = (poisha: number) => toBnDigits(Math.round(poisha) / 100);
@@ -73,6 +74,7 @@ export default function CashCountScreen() {
     setSaving(true);
     try {
       await saveDayClose(db, writer(), day, counts, counted);
+      syncAfterSave();
       // step 8: back the whole shop up to Drive now (or as soon as it can be reached)
       void backupAfterDayClose();
       setAsking(false);
