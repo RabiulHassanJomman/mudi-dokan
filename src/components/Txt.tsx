@@ -3,6 +3,8 @@ import { StyleSheet, Text, type TextProps } from 'react-native';
 
 import { colors, fonts, fontSize } from '../theme/tokens';
 import { Num } from './Num';
+import { scaledSize } from '../domain/textSize';
+import { useTextSize } from '../lib/textScale';
 
 type Weight = keyof typeof fonts;
 
@@ -16,9 +18,11 @@ interface Props extends TextProps {
 
 /**
  * Text in Hind Siliguri, numbers in Noto Sans Bengali (<Num>). Android needs one font family
- * per weight, so weight picks the family instead of fontWeight.
+ * per weight, so weight picks the family instead of fontWeight. `size` is scaled by ⚙ › লেখার আকার.
  */
-export function Txt({ size = fontSize.body, weight = 'semibold', color = colors.ink, wrap = false, style, children, ...rest }: Props) {
+export function Txt({ size: base = fontSize.body, weight = 'semibold', color = colors.ink, wrap = false, style, children, ...rest }: Props) {
+  // ⚙ › লেখার আকার
+  const size = scaledSize(base, useTextSize().scale);
   return (
     <Text
       // Android lays out Bangla in auto-width boxes one hair too narrow, wraps the last

@@ -1,5 +1,5 @@
 /**
- * ঠিক করুন on home (Dec 9): the shopkeeper sets হাতে ক্যাশ or আজ বিক্রি to the number they
+ * ⚙ › হিসাব ঠিক করা (Dec 9; first on home): the shopkeeper sets হাতে ক্যাশ or আজ বিক্রি to the number they
  * know is right. Nothing is overwritten: an adjustments row keeps the total shown before,
  * the total wanted and the difference, which the totals add (db v18). Pure TS.
  * cash → expected cash in hand, today and every later day; sales → that day's sales only.

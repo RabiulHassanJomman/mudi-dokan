@@ -206,7 +206,7 @@ export default function HistoryScreen() {
               <Txt size={fontSize.label} weight="bold" color={i.voided ? colors.muted : lk.ink} style={i.voided && styles.struck}>
                 {i.table === 'adjustments' ? signedTaka(i.amount_poisha) : `${isOut(i) ? '− ' : ''}${formatTaka(i.amount_poisha)}`}
               </Txt>
-              {/* set by hand from home: no ✏️ here (set it again there, or মুছুন), so the long title has room */}
+              {/* set by hand in ⚙ › হিসাব ঠিক করা: no ✏️ here (set it again there, or মুছুন), so the long title has room */}
               {i.table !== 'adjustments' && (
                 <Pressable
                   accessibilityRole="button"

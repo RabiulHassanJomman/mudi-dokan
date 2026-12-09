@@ -9,14 +9,18 @@ import { ListenButton } from '../components/ListenButton';
 import { Icon, type IconName } from '../components/Icon';
 import { Txt } from '../components/Txt';
 import { deviceEvents, deviceRows } from '../db/devices';
-import { getSetup } from '../db/repo';
+import { cashDay, getSetup, todayTotals } from '../db/repo';
+import { useAdjustTotal } from '../components/AdjustTotal';
+import { dayStart, today } from '../domain/cash';
+import { TEXT_SIZES, textSizeWords } from '../domain/textSize';
+import { setTextSize, useTextSize } from '../lib/textScale';
 import { getDevice } from '../device';
 import { adminIds } from '../domain/devices';
 import { ROLE_BN } from '../domain/setup';
 import { buildLabel } from '../lib/buildInfo';
-import { toBnDigits } from '../lib/bn';
+import { formatTaka, toBnDigits } from '../lib/bn';
 import { nav } from '../lib/nav';
-import { stopSpeaking } from '../lib/speak';
+import { speak, stopSpeaking } from '../lib/speak';
 import { useDataVersion, useSyncStatus } from '../sync/app';
 import { useAppUpdate } from '../update/app';
 import { colors, fontSize, radius, size, spacing } from '../theme/tokens';
@@ -32,7 +36,8 @@ interface Summary {
 }
 
 /**
- * ⚙ সেটিংস: one list of big rows, grouped. দোকান (account, shop & my info, ফোনগুলো),
+ * ⚙ সেটিংস: one list of big rows, grouped. দোকান (account, shop & my info, ফোনগুলো), হিসাব ঠিক করা
+ * (হাতে ক্যাশ / আজ বিক্রি set by hand, domain/adjust), লেখার আকার (lib/textScale),
  * হিসাব রাখা (backup, Drive, customer import), সাহায্য (অ্যাপ শেখা), then সব তথ্য মুছুন on
  * its own at the bottom. Long-press the version = debug log.
  */
@@ -42,6 +47,11 @@ export default function SettingsScreen() {
   const status = useSyncStatus();
   const [sum, setSum] = useState<Summary | null>(null);
   const update = useAppUpdate();
+  /** হাতে ক্যাশ / আজ বিক্রি now (null while loading), for হিসাব ঠিক করা. */
+  const [totals, setTotals] = useState<{ cash: number; sales: number } | null>(null);
+  const [reload, setReload] = useState(0);
+  const adjust = useAdjustTotal(() => setReload((n) => n + 1));
+  const textSize = useTextSize();
 
   useFocusEffect(
     useCallback(() => {
@@ -51,7 +61,11 @@ export default function SettingsScreen() {
         const s = await getSetup(db, me.id);
         const rows = await deviceRows(db);
         const admins = adminIds(await deviceEvents(db));
+        const d = today();
+        const cash = (await cashDay(db, d)).expectedPoisha;
+        const sales = (await todayTotals(db, dayStart(d))).sales;
         if (!alive) return;
+        setTotals({ cash, sales });
         setSum({
           shop: s.shopName?.trim() || 'নাম নেই',
           me: `${s.deviceName?.trim() || me.name}${s.role ? `, ${ROLE_BN[s.role]}` : ''}`,
@@ -63,7 +77,7 @@ export default function SettingsScreen() {
         alive = false;
         stopSpeaking();
       };
-    }, [db, version]),
+    }, [db, version, reload]),
   );
 
   const phonesLine = sum ? `${toBnDigits(sum.phones)}টা ফোন${sum.admin ? ' · আপনি অ্যাডমিন' : ''}` : '';
@@ -76,6 +90,8 @@ export default function SettingsScreen() {
         email ? `Google অ্যাকাউন্ট ${email}, ঢোকা আছে।` : 'Google অ্যাকাউন্টে ঢোকা নেই।',
         sum ? `দোকান ও আমার তথ্য: ${sum.shop}, ${sum.me}।` : '',
         `ফোনগুলো: ${phonesLine.replace(' · ', ', ')}। এখানে সব ফোন দেখা, অ্যাডমিন বানানো আর লগ আউট করানো যায়।`,
+        totals ? `হিসাব ঠিক করা: হাতে ক্যাশ ${toBnDigits(totals.cash / 100)} টাকা, আজ বিক্রি ${toBnDigits(totals.sales / 100)} টাকা। ভুল হলে চেপে ঠিক করুন।` : '',
+        `${textSizeWords(textSize)} ছোট, স্বাভাবিক, বড় বা অনেক বড় বেছে নিন।`,
         'তারপর ব্যাকআপ, ভয়েস রেকর্ড, ক্রেতার তালিকা আনুন, অ্যাপ আপডেট, অ্যাপ শেখা। সবার নিচে সব তথ্য মুছুন।',
         update.available ? 'নতুন আপডেট আছে।' : '',
       ].join(' ')
@@ -106,6 +122,52 @@ export default function SettingsScreen() {
           <Row icon="phone" tone="stock" title="ফোনগুলো" sub={phonesLine} onPress={() => nav.push('/devices')} />
         </Group>
 
+        <Group title="হিসাব ঠিক করা">
+          <Row
+            icon="wallet"
+            tone="sale"
+            title="হাতে ক্যাশ ঠিক করুন"
+            sub={totals ? `এখন ${formatTaka(totals.cash)} · খাতায় লেখা থাকবে` : ''}
+            onPress={() => totals && adjust.start('cash', totals.cash)}
+          />
+          <Row
+            icon="cash"
+            tone="sale"
+            title="আজ বিক্রি ঠিক করুন"
+            sub={totals ? `এখন ${formatTaka(totals.sales)} · খাতায় লেখা থাকবে` : ''}
+            onPress={() => totals && adjust.start('sales', totals.sales)}
+          />
+        </Group>
+
+        <Group title="লেখার আকার">
+          <View accessibilityRole="radiogroup" accessibilityLabel="লেখার আকার" style={styles.sizes}>
+            {TEXT_SIZES.map((t) => {
+              const on = t.key === textSize.key;
+              return (
+                <Pressable
+                  key={t.key}
+                  accessibilityRole="radio"
+                  accessibilityLabel={t.label}
+                  accessibilityState={{ checked: on }}
+                  onPress={() => {
+                    setTextSize(t.key);
+                    void speak(textSizeWords(t));
+                  }}
+                  style={({ pressed }) => [styles.size, on && styles.sizeOn, pressed && styles.pressed]}
+                >
+                  {/* each button shows its own size, whatever is chosen now */}
+                  <Txt size={Math.round(24 * t.scale / textSize.scale)} weight="bold" color={on ? colors.onColor : colors.ink}>
+                    অ
+                  </Txt>
+                  <Txt size={Math.round(fontSize.caption / textSize.scale)} weight="bold" color={on ? colors.onColor : colors.ink2}>
+                    {t.label}
+                  </Txt>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Group>
+
         <Group title="হিসাব রাখা">
           <Row icon="up" tone="sale" title="ব্যাকআপ" sub="Google Drive-এ হিসাবের কপি" onPress={() => nav.push('/backup')} />
           <Row icon="play" tone="sale" title="ভয়েস রেকর্ড (Drive)" sub="বলা কথাগুলো Drive-এ" onPress={() => nav.push('/drive')} />
@@ -134,6 +196,7 @@ export default function SettingsScreen() {
           </Txt>
         </Pressable>
       </ScrollView>
+      {adjust.sheets}
     </SafeAreaView>
   );
 }
@@ -207,6 +270,17 @@ const styles = StyleSheet.create({
   },
   rowDanger: { backgroundColor: DANGER_TINT, borderWidth: 2, borderColor: DANGER_INK },
   badge: { width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  sizes: { flexDirection: 'row', gap: spacing.sm },
+  size: {
+    flex: 1,
+    minHeight: 76,
+    borderRadius: radius.card,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: spacing.xs,
+  },
+  sizeOn: { backgroundColor: colors.dark },
   versionBox: { alignItems: 'center', justifyContent: 'center', minHeight: size.minTouch },
   pressed: { opacity: 0.85 },
 });

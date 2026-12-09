@@ -26,7 +26,7 @@ import { useDataVersion } from '../../sync/app';
 import { openNextQueued, useQueueCounts } from '../../lib/understand';
 import { waitingNote, waitingSpeech, waitingTitle } from '../../domain/offline';
 import { useAppUpdate } from '../../update/app';
-import { useAdjustTotal } from '../../components/AdjustTotal';
+import { useTextSize } from '../../lib/textScale';
 
 /** Tile picture and colours per entry type (sale lines keep their product picture). */
 function entryLook(e: RecentEntry): { icon: IconName; tile: string; ink: string; border: string } {
@@ -95,8 +95,6 @@ export default function SaleScreen() {
   const clip = useClipPlayer();
   const [reload, setReload] = useState(0);
   const del = useDeleteEntry(() => setReload((n) => n + 1));
-  /** ✏️ on হাতে ক্যাশ / আজ বিক্রি: set by hand, kept in খাতা. */
-  const adjust = useAdjustTotal(() => setReload((n) => n + 1));
   const [shopName, setShopName] = useState<string | null>(null);
   const [today, setToday] = useState({ sales: 0, baki: 0 });
   const [recent, setRecent] = useState<RecentEntry[]>([]);
@@ -107,6 +105,7 @@ export default function SaleScreen() {
   const queue = useQueueCounts(db);
   const queued = queue.ready + queue.waiting;
   const update = useAppUpdate();
+  const textSize = useTextSize();
   const openQueue = () => {
     void openNextQueued(db, 'push').then((opened) => {
       if (!opened) void speak(waitingSpeech(queue));
@@ -132,7 +131,7 @@ export default function SaleScreen() {
         (last ? `শেষ: ${recentLine(last).words} ` : '') +
         (queued ? `${waitingSpeech(queue)} ` : '') +
         (update.available ? 'নতুন আপডেট আছে, আপডেট করতে উপরের কমলা কার্ড চাপুন। ' : '') +
-        'বিক্রি বলতে মাইক চাপুন। ছবি দেখে বেছে নিতে লিখুন চাপুন। ক্যাশ বা বিক্রির টাকা ভুল হলে পাশের কলম চেপে ঠিক করুন।'
+        'বিক্রি বলতে মাইক চাপুন। ছবি দেখে বেছে নিতে লিখুন চাপুন। ক্যাশ বা বিক্রির টাকা ভুল হলে সেটিংসে গিয়ে ঠিক করুন।'
     );
   };
 
@@ -161,43 +160,27 @@ export default function SaleScreen() {
               {cash !== null ? formatTaka(cash) : '৳ …'}
             </Txt>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="হাতে ক্যাশ ঠিক করুন"
-            accessibilityState={{ disabled: cash === null }}
-            onPress={() => cash !== null && adjust.start('cash', cash)}
-            style={({ pressed }) => [styles.editDark, pressed && styles.pressed]}
-          >
-            <Icon name="edit" size={24} color={colors.onColor} strokeWidth={2} />
-          </Pressable>
           <Icon name="forward" size={26} color={colors.onColor} strokeWidth={2.2} />
         </Pressable>
-        <View style={styles.tiles}>
+        {/* বড় / অনেক বড় লেখা: one tile per line, so the numbers are never cut short */}
+        <View style={[styles.tiles, textSize.scale > 1 && styles.tilesStacked]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`আজ বিক্রি ${formatTaka(today.sales)}, আজকের সব বিক্রি দেখুন`}
             onPress={() => nav.push('/sales')}
-            style={({ pressed }) => [styles.tile, { backgroundColor: colors.sale }, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.tile, textSize.scale > 1 && styles.tileStacked, { backgroundColor: colors.sale }, pressed && styles.pressed]}
           >
             <Icon name="cash" size={30} color={colors.onColor} />
             <View style={styles.flex}>
-              <Txt numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} size={fontSize.listAmount} weight="bold" color={colors.onColor}>
+              <Txt numberOfLines={1} size={fontSize.listAmount} weight="bold" color={colors.onColor}>
                 {formatTaka(today.sales)}
               </Txt>
               <Txt numberOfLines={1} size={fontSize.captionLg} weight="medium" color={colors.onColor}>
                 আজ বিক্রি
               </Txt>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="আজ বিক্রি ঠিক করুন"
-              onPress={() => adjust.start('sales', today.sales)}
-              style={({ pressed }) => [styles.editOnSale, pressed && styles.pressed]}
-            >
-              <Icon name="edit" size={22} color={colors.onColor} strokeWidth={2} />
-            </Pressable>
           </Pressable>
-          <View style={[styles.tile, { backgroundColor: colors.bakiTint }]}>
+          <View style={[styles.tile, textSize.scale > 1 && styles.tileStacked, { backgroundColor: colors.bakiTint }]}>
             <Icon name="book" size={30} color={colors.bakiInk} />
             <View style={styles.flex}>
               <Txt numberOfLines={1} size={fontSize.listAmount} weight="bold" color={colors.bakiInk}>
@@ -293,21 +276,24 @@ export default function SaleScreen() {
               <View style={[styles.entryTile, { backgroundColor: look.tile }]}>
                 <Icon name={look.icon} size={30} color={r.kind === 'sale' || r.kind === 'purchase' ? colors.ink : look.ink} strokeWidth={1.6} />
               </View>
+              {/* title on its own (up to 2 lines), then ৳ and the detail: nothing is cut short */}
               <View style={styles.flex}>
-                <Txt size={21} weight="bold">
+                <Txt numberOfLines={2} size={21} weight="bold">
                   {line.title}
                 </Txt>
-                <Txt size={fontSize.bodyLg} weight="medium" color={colors.ink2}>
-                  {line.detail}
-                </Txt>
-              </View>
-              <View style={styles.entryRight}>
-                <Txt size={fontSize.button} weight="bold">
-                  {formatTaka(r.amount_poisha)}
-                </Txt>
-                {line.badge && line.badge !== line.detail && (
-                  <Txt size={fontSize.caption} weight="bold" color={look.ink}>
-                    {line.badge}
+                <View style={styles.entryMoney}>
+                  <Txt size={fontSize.button} weight="bold">
+                    {formatTaka(r.amount_poisha)}
+                  </Txt>
+                  {line.badge && line.badge !== line.detail && (
+                    <Txt size={fontSize.caption} weight="bold" color={look.ink}>
+                      {line.badge}
+                    </Txt>
+                  )}
+                </View>
+                {line.detail !== '' && line.detail !== line.title && (
+                  <Txt numberOfLines={2} size={fontSize.bodyLg} weight="medium" color={colors.ink2}>
+                    {line.detail}
                   </Txt>
                 )}
               </View>
@@ -357,7 +343,6 @@ export default function SaleScreen() {
         )}
       </ScrollView>
       {del.sheet}
-      {adjust.sheets}
       <Modal visible={!!detail} transparent animationType="slide" onRequestClose={() => setDetail(null)}>
         <Pressable style={styles.backdrop} onPress={() => setDetail(null)} accessibilityLabel="বন্ধ করুন">
           <Pressable style={styles.sheet} onPress={() => {}}>
@@ -409,6 +394,9 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: spacing.screen, paddingBottom: spacing.xl, gap: spacing.sm },
   flex: { flex: 1 },
   tiles: { flexDirection: 'row', gap: spacing.sm },
+  tilesStacked: { flexDirection: 'column' },
+  /** in a column, flex: 1 would size from 0: size to the content instead */
+  tileStacked: { flex: 0 },
   tile: {
     flex: 1,
     borderRadius: radius.card,
@@ -427,24 +415,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.lg,
-  },
-  /** ✏️ on the dark cash card and on the green sales tile (≥ 52 px). */
-  editDark: {
-    width: size.iconButton,
-    height: size.iconButton,
-    borderRadius: radius.icon,
-    backgroundColor: colors.darkTile,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  editOnSale: {
-    width: size.iconButton,
-    height: size.iconButton,
-    marginRight: -spacing.xs,
-    borderRadius: radius.icon,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   cashTile: {
     width: size.iconButton,
@@ -506,7 +476,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  entryRight: { alignItems: 'flex-end' },
+  entryMoney: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   play: {
     width: size.iconButton,
     height: size.iconButton,

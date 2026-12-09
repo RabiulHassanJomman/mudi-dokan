@@ -9,7 +9,7 @@ import { adjustDraft, adjustReadback, adjustSameWords, adjustSavedWords, adjustT
 import { speak } from '../lib/speak';
 
 /**
- * ✏️ on হাতে ক্যাশ / আজ বিক্রি (home): big number pad → "… থেকে … করবো?" হ্যাঁ / না → an
+ * ⚙ › হিসাব ঠিক করা (হাতে ক্যাশ / আজ বিক্রি): big number pad → "… থেকে … করবো?" হ্যাঁ / না → an
  * adjustments row (db v18). Nothing is saved without হ্যাঁ. Render `sheets` once on the screen.
  */
 export function useAdjustTotal(onSaved: () => void) {
