@@ -1,8 +1,11 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { colors, fontSize, radius, size, spacing } from '../theme/tokens';
+import { useSyncStatus } from '../sync/app';
+import { unsentWords } from '../sync/words';
 import { Icon } from './Icon';
 import { ListenButton } from './ListenButton';
+import { SyncBadge, useShownBadge } from './SyncBadge';
 import type { ReadText } from '../lib/useReadAloud';
 import { Txt } from './Txt';
 import { useTextSize } from '../lib/textScale';
@@ -24,6 +27,17 @@ interface Props {
  */
 export function ScreenHeader({ title, listen, onSettings, onHistory }: Props) {
   const stacked = useTextSize().scale > 1;
+  const sync = useSyncStatus();
+  const badge = useShownBadge(sync);
+  /** Home with the cloud showing: 🔊 without its word, so the shop name still fits. */
+  const compact = !stacked && !!onSettings && badge !== null;
+  /** The screen's own words, plus what is still unsent. */
+  const read =
+    listen &&
+    (async () => {
+      const text = typeof listen === 'function' ? await listen() : listen;
+      return text && [text, unsentWords(sync)].filter(Boolean).join(' ');
+    });
   const heading = (
     <Txt accessibilityRole="header" numberOfLines={2} size={fontSize.headingLg} weight="bold" style={stacked ? undefined : styles.title}>
       {title}
@@ -34,6 +48,7 @@ export function ScreenHeader({ title, listen, onSettings, onHistory }: Props) {
       {stacked && heading}
       <View style={[styles.buttons, !stacked && styles.flex]}>
         {!stacked && heading}
+        <SyncBadge status={sync} shown={badge} />
         {onSettings && (
           <Pressable
             accessibilityRole="button"
@@ -54,12 +69,14 @@ export function ScreenHeader({ title, listen, onSettings, onHistory }: Props) {
             <Icon name="clock" size={26} color={colors.ink2} strokeWidth={2} />
           </Pressable>
         )}
-        <ListenButton page text={listen} style={[styles.listen, !listen && { opacity: 0.55 }]}>
-          {(label) => (
-            <Txt size={fontSize.body} weight="semibold" color={colors.onColor}>
-              {label}
-            </Txt>
-          )}
+        <ListenButton page text={read} style={[styles.listen, compact && styles.listenCompact, !listen && { opacity: 0.55 }]}>
+          {(label) =>
+            !compact && (
+              <Txt size={fontSize.body} weight="semibold" color={colors.onColor}>
+                {label}
+              </Txt>
+            )
+          }
         </ListenButton>
       </View>
     </View>
@@ -102,4 +119,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
   },
+  listenCompact: { width: size.iconButton, paddingHorizontal: 0, justifyContent: 'center' },
 });

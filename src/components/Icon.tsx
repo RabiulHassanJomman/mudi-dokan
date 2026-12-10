@@ -11,6 +11,8 @@ export type IconName =
   | 'trash'
   // মাল tab: past days
   | 'clock'
+  // header sync status
+  | 'cloud' | 'cloudSync' | 'cloudCheck' | 'cloudAlert'
   // product pictures (Pick.dc.html)
   | 'rice' | 'dal' | 'oil' | 'sugar' | 'egg' | 'soap';
 
@@ -28,6 +30,14 @@ const PRODUCT_PATHS: Partial<Record<IconName, string>> = {
   sugar: 'M4 11h7v7H4z M13 11h7v7h-7z M8.5 4h7v7h-7z',
   egg: 'M12 3c4 0 7 6 7 11a7 7 0 0 1-14 0c0-5 3-11 7-11z',
   soap: 'M7 9h10a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-2a4 4 0 0 1 4-4z M6.5 5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0 M12 4a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
+};
+
+const CLOUD = 'M7 19a5 5 0 0 1-.5-10A6 6 0 0 1 18 9.5a4.8 4.8 0 0 1-.5 9.5z';
+const CLOUD_PATHS: Partial<Record<IconName, string>> = {
+  cloud: CLOUD,
+  cloudSync: `${CLOUD} M12 16v-5 M9.5 13.5L12 11l2.5 2.5`,
+  cloudCheck: `${CLOUD} M9 14l2 2 4-4`,
+  cloudAlert: `${CLOUD} M12 10v4 M12 16.5h.01`,
 };
 
 interface Props {
@@ -102,6 +112,7 @@ export function Icon({ name, size = 24, color, strokeWidth = 1.8 }: Props) {
           <Path {...p} d="M12 7v5l3 2" />
         </>
       )}
+      {CLOUD_PATHS[name] && <Path {...p} d={CLOUD_PATHS[name]} />}
       {PRODUCT_PATHS[name] && <Path {...p} d={PRODUCT_PATHS[name]} />}
       {name === 'settings' && (
         <>

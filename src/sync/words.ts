@@ -43,3 +43,20 @@ export function syncWords(s: SyncStatus, now = Date.now()): string {
 /** After another phone erased the shop. */
 export const CLOUD_WIPED_BN = 'দোকানের সব তথ্য মোছা হয়েছে — এই ফোনেও মুছবেন?';
 export const CLOUD_WIPED_KEEP_BN = 'ঠিক আছে, এই ফোনের তথ্য রাখা হলো। আর কিছু পাঠাবে না।';
+
+/** The cloud in the header. null = nothing to tell (all sent, or no account). */
+export type SyncBadge = { kind: 'sending' } | { kind: 'unsent'; count: number } | { kind: 'problem' };
+
+export function syncBadge(s: SyncStatus | null): SyncBadge | null {
+  if (!s || s.phase === 'signed_out' || s.phase === 'wiped') return null;
+  if (s.phase === 'syncing') return { kind: 'sending' };
+  if (s.phase === 'error' || s.phase === 'budget') return { kind: 'problem' };
+  const count = s.stats?.pending ?? 0;
+  return count ? { kind: 'unsent', count } : null;
+}
+
+/** What a screen's 🔊 adds: only when something has not been sent. */
+export function unsentWords(s: SyncStatus | null): string {
+  const count = s && s.phase !== 'signed_out' && s.phase !== 'wiped' ? (s.stats?.pending ?? 0) : 0;
+  return count ? `${formatNumber(count)}টা হিসাব পাঠানো বাকি।` : '';
+}
