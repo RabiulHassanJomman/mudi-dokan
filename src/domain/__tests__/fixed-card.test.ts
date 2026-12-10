@@ -1,6 +1,6 @@
 /** Android parsing on the screens: what the confirm card, lists and মাল show. */
 import { parseFixed } from '../../parser/fixed';
-import { addEntryGood, entryFromFixed, entryGoods, entryReadback, fixedAsParsed, removeEntryGood, renameEntryGood, setEntryNote } from '../entry';
+import { addEntryGood, addEntryGoods, entryFromFixed, entryGoods, entryReadback, fixedAsParsed, removeEntryGood, renameEntryGood, setEntryNote } from '../entry';
 import { recentLine, type RecentEntry } from '../recent';
 import { stockQtyText, type StockView } from '../stock';
 
@@ -89,5 +89,13 @@ describe('goods one by one on the card', () => {
   it('a typed note with extra commas and spaces reads as clean goods', () => {
     expect(entryGoods(setEntryNote(draft('নগদ বিক্রি ১০০ টাকা'), 'চাল,, ডাল ,'))).toEqual(['চাল', 'ডাল']);
     expect(entryGoods(draft('নগদ বিক্রি ১০০ টাকা'))).toEqual([]);
+  });
+});
+
+describe('➕ several goods at once', () => {
+  it('adds each as its own row, in order; nothing to add leaves the card', () => {
+    const d = addEntryGoods(draft('নগদ বিক্রি চাল ১০০ টাকা'), ['ডাল', ' সয়াবিন তেল ', '']);
+    expect(entryGoods(d)).toEqual(['চাল', 'ডাল', 'সয়াবিন তেল']);
+    expect(addEntryGoods(d, [' '])).toBe(d);
   });
 });

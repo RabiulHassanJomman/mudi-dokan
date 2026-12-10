@@ -43,7 +43,7 @@ import {
   entryFromParse,
   entryReadback,
   fixedAsParsed,
-  addEntryGood,
+  addEntryGoods,
   entryGoods,
   renameEntryGood,
   renamePurchaseProduct,
@@ -92,7 +92,7 @@ import { getDevice, writer } from '../device';
 import { UNIT_BN, formatNumber, formatQty, formatTaka, parseTakaInput, toBnDigits } from '../lib/bn';
 import { speak, stopSpeaking } from '../lib/speak';
 import { pickedCommand, pickText, type PickedItem } from '../domain/pick';
-import { parseCommand } from '../parser';
+import { parseCommand, splitGoods } from '../parser';
 import { leaveTo, readKeyboardText, readSaid } from '../domain/keyboard';
 import { voiceTarget } from '../lib/voice';
 import type { Intent, ParseContext, ParsedCommand } from '../parser/types';
@@ -574,11 +574,20 @@ export default function ConfirmScreen() {
   /** A product typed or said for a বাকি / নগদ goods line: kept whole, a known one by its name. */
   async function editGood(at: number | null, name: string) {
     setGoodSheet(null);
-    const known = await findProduct(db, name);
+    // ➕ may be several at once ("চাল ডাল"); ✏️ is always one name, kept whole
+    const said = at === null
+      ? splitGoods(name, { knownProducts: catalog.map((p) => p.name), productAliases: await productAliasMap(db) })
+      : [name];
+    const names: string[] = [];
+    const heard: string[] = [];
+    for (const n of said) {
+      const known = await findProduct(db, n);
+      names.push(known?.name ?? n);
+      heard.push(known ? known.name : `${n}, নতুন মাল`);
+    }
     const e = latestEntry.current;
-    const n = known?.name ?? name;
-    if (e) setEntry(at === null ? addEntryGood(e, n) : renameEntryGood(e, at, n));
-    void speak(known ? known.name : `${name}, নতুন মাল`);
+    if (e && names.length) setEntry(at === null ? addEntryGoods(e, names) : renameEntryGood(e, at, names[0]!));
+    if (heard.length) void speak(heard.join('। '));
   }
   const nameSuggestions = (t: string) => {
     const close = suggestProducts(t, catalog).map((p) => p.name);

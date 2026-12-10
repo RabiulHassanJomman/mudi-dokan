@@ -233,6 +233,15 @@ function goodsList(ws: readonly Word[], ctx: FixedContext): string[] {
   return out;
 }
 
+/**
+ * ➕ on the card: one or more goods typed or said at once ("চাল ডাল", "চাল আর ডাল", "চাল, ডাল").
+ * Split as in a sentence: known names and aliases (longest first) and commas / আর / ও split;
+ * unknown words between them stay one product ("লাল শাক").
+ */
+export function splitGoods(text: string, ctx: FixedContext = {}): string[] {
+  return goodsList(words(text), ctx);
+}
+
 export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
   const all = words(text);
   const base = { raw: text, normalized: all.map((w) => w.text).join(' ') };

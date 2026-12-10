@@ -237,6 +237,11 @@ const withGoods = (d: EntryDraft, goods: readonly string[]): EntryDraft => setEn
 /** ➕ one product, kept whole ("সয়াবিন তেল"). */
 export const addEntryGood = (d: EntryDraft, name: string): EntryDraft =>
   name.trim() ? withGoods(d, [...entryGoods(d), name.trim()]) : d;
+/** ➕ several at once (split by the parser), each its own row. */
+export function addEntryGoods(d: EntryDraft, names: readonly string[]): EntryDraft {
+  const add = names.map((n) => n.trim()).filter(Boolean);
+  return add.length ? withGoods(d, [...entryGoods(d), ...add]) : d;
+}
 export const removeEntryGood = (d: EntryDraft, at: number): EntryDraft => withGoods(d, entryGoods(d).filter((_, n) => n !== at));
 export const renameEntryGood = (d: EntryDraft, at: number, name: string): EntryDraft =>
   name.trim() ? withGoods(d, entryGoods(d).map((g, n) => (n === at ? name.trim() : g))) : d;

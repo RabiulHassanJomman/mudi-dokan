@@ -1,4 +1,4 @@
-import { parseFixed, type FixedCommand, type FixedContext } from '../fixed';
+import { parseFixed, splitGoods, type FixedCommand, type FixedContext } from '../fixed';
 
 const nfc = <T>(v: T): T => JSON.parse(JSON.stringify(v).normalize('NFC')) as T;
 
@@ -230,5 +230,22 @@ describe('more mishearings from the debug log (Pixel 7, Nov 27–28)', () => {
     expect(parseFixed('২০০ টাকা টুথপেস্ট কেন হয়েছে', ctx)).toMatchObject({ kind: 'purchase', goods: ['টুথপেস্ট'], amount: 200, problems: [] });
     // no money: "কেন হয়েছে" (why did it happen) stays
     expect(parseFixed('চাল শেষ কেন হয়েছে', ctx).kind).toBeNull();
+  });
+});
+
+describe('splitGoods: ➕ on the card, several goods said at once', () => {
+  const ctx: FixedContext = { knownProducts: ['চাল', 'ডাল', 'তেল', 'সয়াবিন তেল', 'মসুর ডাল'], productAliases: { আটা: 'ময়দা' } };
+  it.each([
+    ['চাল ডাল', ['চাল', 'ডাল']],
+    ['চাল আর ডাল', ['চাল', 'ডাল']],
+    ['চাল, ডাল, তেল', ['চাল', 'ডাল', 'তেল']],
+    ['সয়াবিন তেল মসুর ডাল', ['সয়াবিন তেল', 'মসুর ডাল']],
+    ['সয়াবিন তেল', ['সয়াবিন তেল']],
+    ['আটা চাল', ['ময়দা', 'চাল']],
+    ['লাল শাক, চাল', ['লাল শাক', 'চাল']],
+    ['লাল শাক', ['লাল শাক']],
+    ['  ', []],
+  ])('%s', (said, goods) => {
+    expect(splitGoods(said, ctx)).toEqual(nfc(goods));
   });
 });
