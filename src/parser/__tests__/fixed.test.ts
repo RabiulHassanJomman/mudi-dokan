@@ -249,3 +249,25 @@ describe('splitGoods: ➕ on the card, several goods said at once', () => {
     expect(splitGoods(said, ctx)).toEqual(nfc(goods));
   });
 });
+
+describe('a -র / -ের word before a product belongs to it ("পোলাওর চাল")', () => {
+  const ctx: FixedContext = { knownProducts: ['চাল', 'তেল', 'ডিম', 'ডাল', 'কাপ নুডুলস'] };
+  it.each([
+    ['পোলাওর চাল কাপ নুডুলস', ['পোলাওর চাল', 'কাপ নুডুলস']],
+    ['সরিষার তেল আর মুরগির ডিম', ['সরিষার তেল', 'মুরগির ডিম']],
+    ['ডাল পোলাওর চাল', ['ডাল', 'পোলাওর চাল']],
+    ['বাসমতি পোলাওর চাল', ['বাসমতি পোলাওর চাল']],
+    // a comma or আর between: two goods
+    ['পোলাওর, চাল', ['পোলাওর', 'চাল']],
+    ['পোলাওর আর চাল', ['পোলাওর', 'চাল']],
+    // no -র: as before
+    ['লাল শাক চাল', ['লাল শাক', 'চাল']],
+  ])('%s', (said, goods) => {
+    expect(splitGoods(said, ctx)).toEqual(nfc(goods));
+  });
+
+  it('in a whole sentence too; the customer keeps its -র', () => {
+    ok('সাজু বাকি নিয়েছে সরিষার তেল, চাল ২০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: ['সরিষার তেল', 'চাল'], amount: 200 }, ctx);
+    ok('২০০০ টাকার পোলাওর চাল কেনা হয়েছে', { kind: 'purchase', goods: ['পোলাওর চাল'], amount: 2000 }, ctx);
+  });
+});

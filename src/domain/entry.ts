@@ -242,6 +242,13 @@ export function addEntryGoods(d: EntryDraft, names: readonly string[]): EntryDra
   const add = names.map((n) => n.trim()).filter(Boolean);
   return add.length ? withGoods(d, [...entryGoods(d), ...add]) : d;
 }
+/** Goods rows matching no saved name (product, alias or learned): the card offers the closest products. */
+export function unknownGoods(d: EntryDraft, known: readonly string[]): { at: number; name: string }[] {
+  const names = new Set(known.map((k) => k.normalize('NFC').replace(/\s+/g, ' ').trim()));
+  return entryGoods(d)
+    .map((name, at) => ({ at, name }))
+    .filter((g) => !names.has(g.name.normalize('NFC')));
+}
 export const removeEntryGood = (d: EntryDraft, at: number): EntryDraft => withGoods(d, entryGoods(d).filter((_, n) => n !== at));
 export const renameEntryGood = (d: EntryDraft, at: number, name: string): EntryDraft =>
   name.trim() ? withGoods(d, entryGoods(d).map((g, n) => (n === at ? name.trim() : g))) : d;

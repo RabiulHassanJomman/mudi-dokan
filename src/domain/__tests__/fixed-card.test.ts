@@ -1,6 +1,6 @@
 /** Android parsing on the screens: what the confirm card, lists and মাল show. */
 import { parseFixed } from '../../parser/fixed';
-import { addEntryGood, addEntryGoods, entryFromFixed, entryGoods, entryReadback, fixedAsParsed, removeEntryGood, renameEntryGood, setEntryNote } from '../entry';
+import { addEntryGood, addEntryGoods, unknownGoods, entryFromFixed, entryGoods, entryReadback, fixedAsParsed, removeEntryGood, renameEntryGood, setEntryNote } from '../entry';
 import { recentLine, type RecentEntry } from '../recent';
 import { stockQtyText, type StockView } from '../stock';
 
@@ -97,5 +97,16 @@ describe('➕ several goods at once', () => {
     const d = addEntryGoods(draft('নগদ বিক্রি চাল ১০০ টাকা'), ['ডাল', ' সয়াবিন তেল ', '']);
     expect(entryGoods(d)).toEqual(['চাল', 'ডাল', 'সয়াবিন তেল']);
     expect(addEntryGoods(d, [' '])).toBe(d);
+  });
+});
+
+describe('goods rows that match no saved name (the card offers the closest ones)', () => {
+  it('lists them with their row number; known names, aliases and learned names are left out', () => {
+    const d = addEntryGoods(draft('নগদ বিক্রি ১০০ টাকা'), ['পোলাওর', 'চাল', 'কাব নুডুলস', 'চাউল']);
+    expect(unknownGoods(d, ['চাল', 'চাউল'])).toEqual([
+      { at: 0, name: 'পোলাওর' },
+      { at: 2, name: 'কাব নুডুলস' },
+    ]);
+    expect(unknownGoods(d, ['চাল', 'চাউল', 'কাব নুডুলস'])).toEqual([{ at: 0, name: 'পোলাওর' }]);
   });
 });

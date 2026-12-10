@@ -69,6 +69,9 @@ const VERBS = wordSet([
 /** Between two goods. */
 const SEPARATORS = wordSet(['আর', 'এবং', 'ও']);
 
+/** The genitive ending (-র, -ের). */
+const OF = nfc('র');
+
 const CASE_SUFFIXES = ['কে', 'ের', 'র'].map(nfc);
 
 interface Word {
@@ -221,8 +224,14 @@ function goodsList(ws: readonly Word[], ctx: FixedContext): string[] {
     }
     const hit = known.find((k) => k.tokens.every((t, o) => ws[i + o]?.text === t && (o === 0 || !ws[i + o]!.starts)));
     if (hit) {
+      // "পোলাওর চাল", "সরিষার তেল": a -র / -ের word right before a product is part of its name
+      const last = run[run.length - 1];
+      if (last !== undefined && last.endsWith(OF) && !K.MONEY.has(last)) run.push(hit.name);
+      else {
+        flush();
+        out.push(hit.name);
+      }
       flush();
-      out.push(hit.name);
       i += hit.tokens.length;
       continue;
     }

@@ -205,8 +205,9 @@ export function heardErrorWords(code: string): string {
 export const clipUri = (dir: string, name: string): string => `file://${dir.replace(/^file:\/\//, '').replace(/\/+$/, '')}/${name}`;
 
 /** The text of one listen: its final pieces in order, then the piece still being heard. */
+/** Google sends a piece at each pause; a pause is a comma, so goods said with a pause are split. */
 export const joinPieces = (finals: readonly string[], current = ''): string =>
-  [...finals, current].map((p) => p.trim()).filter(Boolean).join(' ');
+  [...finals, current].map((p) => p.trim().replace(/[,،]$/, '').trim()).filter(Boolean).join(', ');
 
 /** Words around a name that ask for that customer's হিসাব: "সাজুর বাকি কত", "করিমের কাছে কত পাবো". */
 const LOOKUP_WORDS = [HISTORY, SHOW, BAKI, BAKI_OF, HOW_MUCH, OWED, HONORIFIC_SET, MONEY];

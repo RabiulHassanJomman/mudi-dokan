@@ -97,11 +97,26 @@ describe('the clip file of a listen', () => {
 });
 
 describe('a sentence heard in pieces (recording mode sends each pause as its own final piece)', () => {
-  it('pieces join in order, with the piece still being heard last', () => {
-    expect(joinPieces(['শোয়েব ভাই বাকি নিল'], 'দেড় হাজার টাকা')).toBe('শোয়েব ভাই বাকি নিল দেড় হাজার টাকা');
-    expect(joinPieces(['শোয়েব ভাই বাকি নিল', 'দেড় হাজার টাকা'])).toBe('শোয়েব ভাই বাকি নিল দেড় হাজার টাকা');
+  it('pieces join in order, a pause as a comma, with the piece still being heard last', () => {
+    expect(joinPieces(['শোয়েব ভাই বাকি নিল'], 'দেড় হাজার টাকা')).toBe('শোয়েব ভাই বাকি নিল, দেড় হাজার টাকা');
+    expect(joinPieces(['শোয়েব ভাই বাকি নিল', 'দেড় হাজার টাকা'])).toBe('শোয়েব ভাই বাকি নিল, দেড় হাজার টাকা');
+    expect(joinPieces(['চাল,', 'ডাল'])).toBe('চাল, ডাল');
     expect(joinPieces([], ' সাজু ')).toBe('সাজু');
     expect(joinPieces(['', ' '], '')).toBe('');
+  });
+
+  it('a pause splits goods; a pause inside the name, number or customer changes nothing', () => {
+    const ctx = { knownProducts: ['চাল', 'ডাল'], knownCustomers: ['সাজু'] };
+    const read = (pieces: string[]) => {
+      const r = parseFixed(joinPieces(pieces), ctx);
+      return { kind: r.kind, customer: r.customer, goods: r.goods, amount: r.amount, problems: r.problems };
+    };
+    expect(read(['সাজু বাকি নিয়েছে পোলাওর', 'চাল ডাল', 'দেড় হাজার টাকা'])).toEqual({
+      kind: 'baki', customer: 'সাজু', goods: ['পোলাওর', 'চাল', 'ডাল'], amount: 1500, problems: [],
+    });
+    expect(read(['শোয়েব ভাই', 'বাকি নিল চাল দেড়', 'হাজার টাকা'])).toMatchObject({ kind: 'baki', customer: 'শোয়েব', goods: ['চাল'], amount: 1500, problems: [] });
+    expect(read(['নগদ বিক্রি চাল', '১০০০', '২০০ টাকা'])).toMatchObject({ kind: 'cash_sale', goods: ['চাল'], amount: 1200, problems: [] });
+    expect(read(['সাজু', '৫০ টাকা জমা দিয়েছে'])).toMatchObject({ kind: 'joma', customer: 'সাজু', amount: 50, problems: [] });
   });
 });
 

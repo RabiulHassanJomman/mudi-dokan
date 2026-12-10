@@ -1341,6 +1341,29 @@ export async function mergeItems(db: Db): Promise<{ products: MergeItem[]; custo
   return { products, customers };
 }
 
+const LEARNED_GOODS = 'learned_goods';
+const LEARNED_MAX = 300;
+
+/**
+ * Goods names the user typed or said with ✏️ / ➕ on a saved বাকি / নগদ card ("পোলাওর চাল").
+ * Known to the goods splitter so they stay whole next time. Kept on this phone (sync_meta).
+ */
+export async function learnedGoods(db: Db): Promise<string[]> {
+  const r = await db.getFirstAsync<{ value: string | null }>('SELECT value FROM sync_meta WHERE key = ?', LEARNED_GOODS);
+  return r?.value ? (JSON.parse(r.value) as string[]) : [];
+}
+
+export async function learnGoods(db: Db, names: readonly string[]): Promise<void> {
+  const add = names.map((n) => n.normalize('NFC').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (!add.length) return;
+  const all = [...new Set([...(await learnedGoods(db)), ...add])].slice(-LEARNED_MAX);
+  await db.runAsync(
+    'INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    LEARNED_GOODS,
+    JSON.stringify(all),
+  );
+}
+
 const MERGE_NO = 'merge_no';
 
 /** Pairs the user said "না" to (kept on this phone). */

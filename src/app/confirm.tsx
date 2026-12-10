@@ -44,6 +44,7 @@ import {
   entryReadback,
   fixedAsParsed,
   addEntryGoods,
+  unknownGoods,
   entryGoods,
   renameEntryGood,
   renamePurchaseProduct,
@@ -68,6 +69,8 @@ import {
   getVoiceLog,
   goodsSaleForFix,
   knownNames,
+  learnGoods,
+  learnedGoods,
   ownerNames,
   pickProducts,
   productAliasMap,
@@ -188,6 +191,11 @@ export default function ConfirmScreen() {
   const [renaming, setRenaming] = useState<{ key: string | null; name: string } | null>(null);
   /** বাকি / নগদ goods line in the name sheet: an index, or null for ➕ a new one. */
   const [goodSheet, setGoodSheet] = useState<{ at: number | null; name: string } | null>(null);
+  /** Products, aliases and learned goods names: a goods row with none of these gets the closest-products chip. */
+  const [goodsKnown, setGoodsKnown] = useState<string[]>([]);
+  /** Goods names given with ✏️ / ➕ (learned on save), and rows fixed from the chip (heard → product id, alias on save). */
+  const givenGoods = useRef(new Set<string>());
+  const chosenGoods = useRef(new Map<string, { heard: string; productId: string }>());
   /** ✏️ fix: "এটা বাতিল করবো?" */
   const [askVoid, setAskVoid] = useState(false);
   /** ✏️ fix: what is being fixed. */
@@ -228,6 +236,9 @@ export default function ConfirmScreen() {
       let transcript = '';
       let parsed;
       const names = await knownNames(db);
+      // goods names fixed on earlier cards ("পোলাওর চাল") split whole, like products
+      const learned = await learnedGoods(db);
+      setGoodsKnown([...names.products, ...learned]);
       const aliasesNow = await customerAliasMap(db);
       customersBefore.current = names.customers;
       custAliases.current = aliasesNow;
@@ -266,7 +277,7 @@ export default function ConfirmScreen() {
         if (heardByPhone) {
           // from a customer screen the name need not be said
           const ctx = {
-            knownProducts: names.products,
+            knownProducts: [...names.products, ...learned],
             knownCustomers: [...names.customers, ...Object.keys(aliasesNow)],
             productAliases: await productAliasMap(db),
           };
@@ -576,18 +587,38 @@ export default function ConfirmScreen() {
     setGoodSheet(null);
     // ➕ may be several at once ("চাল ডাল"); ✏️ is always one name, kept whole
     const said = at === null
-      ? splitGoods(name, { knownProducts: catalog.map((p) => p.name), productAliases: await productAliasMap(db) })
+      ? splitGoods(name, { knownProducts: goodsKnown, productAliases: await productAliasMap(db) })
       : [name];
     const names: string[] = [];
     const heard: string[] = [];
     for (const n of said) {
       const known = await findProduct(db, n);
       names.push(known?.name ?? n);
+      if (!known) givenGoods.current.add(n);
       heard.push(known ? known.name : `${n}, নতুন মাল`);
     }
     const e = latestEntry.current;
     if (e && names.length) setEntry(at === null ? addEntryGoods(e, names) : renameEntryGood(e, at, names[0]!));
     if (heard.length) void speak(heard.join('। '));
+  }
+  /** The chip under an unknown goods row: the row becomes that product; the heard name its alias on save. */
+  async function chooseGood(at: number, heard: string, name: string) {
+    const p = await findProduct(db, name);
+    const e = latestEntry.current;
+    if (!p || !e) return;
+    setEntry(renameEntryGood(e, at, p.name));
+    chosenGoods.current.set(p.name, { heard, productId: p.id });
+    void speak(p.name);
+  }
+  /** On save: names given with ✏️ / ➕ are learned; a chip choice teaches its heard name. */
+  async function learnFromGoods(e: EntryDraft) {
+    const goods = entryGoods(e);
+    const known = new Set(goodsKnown);
+    await learnGoods(db, goods.filter((g) => givenGoods.current.has(g) && !known.has(g)));
+    for (const g of goods) {
+      const c = chosenGoods.current.get(g);
+      if (c) await addProductAlias(db, writer(), c.heard, c.productId);
+    }
   }
   const nameSuggestions = (t: string) => {
     const close = suggestProducts(t, catalog).map((p) => p.name);
@@ -715,6 +746,7 @@ export default function ConfirmScreen() {
     decided.current = true;
     try {
       await saveEntry(db, writer(), e, logId.current, firstEntry.current ? diffEntries(firstEntry.current, e) : [], queuedAt.current);
+      await learnFromGoods(e);
       await learnCustomerAlias(heardCustomer.current, e.customerName);
       await doneQueued();
       syncAfterSave();
@@ -1095,6 +1127,17 @@ export default function ConfirmScreen() {
                 onChoose={(n) => void chooseLineProduct(null, n)}
               />
             )}
+            {(entry.kind === 'baki' || entry.kind === 'goods_sale') &&
+              unknownGoods(entry, goodsKnown)
+                .filter((g) => !givenGoods.current.has(g.name))
+                .map((g) => (
+                <ProductSuggest
+                  key={`${g.at}-${g.name}`}
+                  spoken={g.name}
+                  choices={productChoices(g.name)}
+                  onChoose={(n) => void chooseGood(g.at, g.name, n)}
+                />
+              ))}
             <EntryForm
               entry={entry}
               known={known}
