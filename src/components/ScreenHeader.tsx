@@ -12,7 +12,7 @@ import { useTextSize } from '../lib/textScale';
 
 interface Props {
   title: string;
-  /** "শুনুন" reads this aloud; ⏸ / ▶️ while it reads (ListenButton). */
+  /** "শুনুন" reads this aloud; ⏸ / ▶️ while it reads (ListenButton). Not passed = no button (home). */
   listen?: ReadText;
   /** ⚙ (home only): সেটিংস. */
   onSettings?: () => void;
@@ -21,7 +21,7 @@ interface Props {
 }
 
 /**
- * Title + dark "শুনুন" pill, as on every tab screen in the design. The title may take two
+ * Title + dark "শুনুন" pill (every tab screen but home). The title may take two
  * lines; at বড় / অনেক বড় লেখা (⚙ › লেখার আকার) it gets a line of its own, buttons below,
  * so a long shop name is never cut short.
  */
@@ -29,8 +29,6 @@ export function ScreenHeader({ title, listen, onSettings, onHistory }: Props) {
   const stacked = useTextSize().scale > 1;
   const sync = useSyncStatus();
   const badge = useShownBadge(sync);
-  /** Home with the cloud showing: 🔊 without its word, so the shop name still fits. */
-  const compact = !stacked && !!onSettings && badge !== null;
   /** The screen's own words, plus what is still unsent. */
   const read =
     listen &&
@@ -69,15 +67,15 @@ export function ScreenHeader({ title, listen, onSettings, onHistory }: Props) {
             <Icon name="clock" size={26} color={colors.ink2} strokeWidth={2} />
           </Pressable>
         )}
-        <ListenButton page text={read} style={[styles.listen, compact && styles.listenCompact, !listen && { opacity: 0.55 }]}>
-          {(label) =>
-            !compact && (
+        {listen !== undefined && (
+          <ListenButton page text={read} style={[styles.listen, !listen && { opacity: 0.55 }]}>
+            {(label) => (
               <Txt size={fontSize.body} weight="semibold" color={colors.onColor}>
                 {label}
               </Txt>
-            )
-          }
-        </ListenButton>
+            )}
+          </ListenButton>
+        )}
       </View>
     </View>
   );
@@ -119,5 +117,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
   },
-  listenCompact: { width: size.iconButton, paddingHorizontal: 0, justifyContent: 'center' },
 });

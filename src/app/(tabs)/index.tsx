@@ -123,23 +123,10 @@ export default function SaleScreen() {
     }, [db, synced, reload]),
   );
 
-  const readScreen = () => {
-    const last = recent[0];
-    return (
-      (cash !== null ? `হাতে ক্যাশ ${formatNumber(cash / 100).replace(/,/g, '')} টাকা। ` : '') +
-        `আজ বিক্রি ${formatNumber(today.sales / 100)} টাকা। আজ বাকি ${formatNumber(today.baki / 100)} টাকা। ` +
-        (last ? `শেষ: ${recentLine(last).words} ` : '') +
-        (queued ? `${waitingSpeech(queue)} ` : '') +
-        (update.available ? 'নতুন আপডেট আছে, আপডেট করতে উপরের কমলা কার্ড চাপুন। ' : '') +
-        'বিক্রি বলতে মাইক চাপুন। ছবি দেখে বেছে নিতে লিখুন চাপুন। ক্যাশ বা বিক্রির টাকা ভুল হলে সেটিংসে গিয়ে ঠিক করুন।'
-    );
-  };
-
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       <ScreenHeader
         title={shopName ?? 'আমার দোকান'}
-        listen={readScreen}
         onSettings={() => nav.push('/settings')}
       />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
