@@ -230,7 +230,17 @@ export const setEntryAmount = (d: EntryDraft, amountPoisha: number | null): Entr
 export const setEntryItem = (d: EntryDraft, item: string): EntryDraft => finalize({ ...d, item: item.trim() || null });
 /** The goods said with one total (নগদ বিক্রি, বাকি). */
 export const setEntryNote = (d: EntryDraft, note: string): EntryDraft => finalize({ ...d, note: note.trim() || null });
-export const setEntryPerson = (d: EntryDraft, person: string): EntryDraft => finalize({ ...d, person: person.trim() || null });
+/** The goods (বাকি / নগদ) one by one, as the card lists them: the note split on commas. */
+export const entryGoods = (d: EntryDraft): string[] =>
+  (d.note ?? '').split(/[,،]/).map((g) => g.trim()).filter(Boolean);
+const withGoods = (d: EntryDraft, goods: readonly string[]): EntryDraft => setEntryNote(d, goods.join(', '));
+/** ➕ one product, kept whole ("সয়াবিন তেল"). */
+export const addEntryGood = (d: EntryDraft, name: string): EntryDraft =>
+  name.trim() ? withGoods(d, [...entryGoods(d), name.trim()]) : d;
+export const removeEntryGood = (d: EntryDraft, at: number): EntryDraft => withGoods(d, entryGoods(d).filter((_, n) => n !== at));
+export const renameEntryGood = (d: EntryDraft, at: number, name: string): EntryDraft =>
+  name.trim() ? withGoods(d, entryGoods(d).map((g, n) => (n === at ? name.trim() : g))) : d;
+export const setEntryPerson =(d: EntryDraft, person: string): EntryDraft => finalize({ ...d, person: person.trim() || null });
 
 const purchaseTotal = (l: PurchaseLine) => (l.quantity && l.buyPricePoisha !== null ? Math.round(l.quantity * l.buyPricePoisha) : null);
 

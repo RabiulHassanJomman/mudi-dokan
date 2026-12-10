@@ -43,6 +43,9 @@ import {
   entryFromParse,
   entryReadback,
   fixedAsParsed,
+  addEntryGood,
+  entryGoods,
+  renameEntryGood,
   renamePurchaseProduct,
   type EntryDraft,
   type LedgerKind,
@@ -183,6 +186,8 @@ export default function ConfirmScreen() {
   const [saving, setSaving] = useState(false);
   /** The product name sheet: a basket line's key, or null for the purchase. */
   const [renaming, setRenaming] = useState<{ key: string | null; name: string } | null>(null);
+  /** বাকি / নগদ goods line in the name sheet: an index, or null for ➕ a new one. */
+  const [goodSheet, setGoodSheet] = useState<{ at: number | null; name: string } | null>(null);
   /** ✏️ fix: "এটা বাতিল করবো?" */
   const [askVoid, setAskVoid] = useState(false);
   /** ✏️ fix: what is being fixed. */
@@ -564,6 +569,15 @@ export default function ConfirmScreen() {
       const b = latest.current;
       if (b) setBasket(renameItem(b, key, name, known));
     }
+    void speak(known ? known.name : `${name}, নতুন মাল`);
+  }
+  /** A product typed or said for a বাকি / নগদ goods line: kept whole, a known one by its name. */
+  async function editGood(at: number | null, name: string) {
+    setGoodSheet(null);
+    const known = await findProduct(db, name);
+    const e = latestEntry.current;
+    const n = known?.name ?? name;
+    if (e) setEntry(at === null ? addEntryGood(e, n) : renameEntryGood(e, at, n));
     void speak(known ? known.name : `${name}, নতুন মাল`);
   }
   const nameSuggestions = (t: string) => {
@@ -1072,7 +1086,13 @@ export default function ConfirmScreen() {
                 onChoose={(n) => void chooseLineProduct(null, n)}
               />
             )}
-            <EntryForm entry={entry} known={known} onChange={editEntry} onRenameProduct={() => openRename(null, entry.purchase?.productName ?? null)} />
+            <EntryForm
+              entry={entry}
+              known={known}
+              onChange={editEntry}
+              onRenameProduct={() => openRename(null, entry.purchase?.productName ?? null)}
+              onEditGood={(at) => setGoodSheet({ at, name: at === null ? '' : (entryGoods(entry)[at] ?? '') })}
+            />
             {fixing && <VoidButton onPress={() => setAskVoid(true)} />}
           </ScrollView>
           {decideBar}
@@ -1086,6 +1106,14 @@ export default function ConfirmScreen() {
         suggest={nameSuggestions}
         onDone={(n) => void renameLine(renaming?.key ?? null, n)}
         onClose={() => setRenaming(null)}
+      />
+      <NameSheet
+        visible={goodSheet !== null}
+        title={goodSheet?.at === null ? 'কোন মাল? — লিখুন বা বলুন' : 'মালের নাম — লিখুন বা বলুন'}
+        initial={goodSheet?.name ?? ''}
+        suggest={nameSuggestions}
+        onDone={(n) => void editGood(goodSheet?.at ?? null, n)}
+        onClose={() => setGoodSheet(null)}
       />
       <ConfirmSheet
         visible={askVoid}
