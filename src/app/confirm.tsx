@@ -90,7 +90,7 @@ import { UNIT_BN, formatNumber, formatQty, formatTaka, parseTakaInput, toBnDigit
 import { speak, stopSpeaking } from '../lib/speak';
 import { pickedCommand, pickText, type PickedItem } from '../domain/pick';
 import { parseCommand } from '../parser';
-import { readKeyboardText, readSaid } from '../domain/keyboard';
+import { leaveTo, readKeyboardText, readSaid } from '../domain/keyboard';
 import { voiceTarget } from '../lib/voice';
 import type { Intent, ParseContext, ParsedCommand } from '../parser/types';
 import { colors, fonts, fontSize, productTiles, radius, size, spacing } from '../theme/tokens';
@@ -652,7 +652,7 @@ export default function ConfirmScreen() {
   // ── actions ────────────────────────────────────────────────────
   const leave = () => {
     if (nav.canGoBack()) nav.back();
-    else nav.replace('/');
+    else nav.replace(leaveTo(params.tab));
   };
 
   async function onYes() {

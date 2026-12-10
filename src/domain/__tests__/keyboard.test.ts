@@ -1,5 +1,5 @@
 /** Android mode: said with the Ridmik keyboard's voice typing, read by the fixed formats. */
-import { EXAMPLE_BN, clipUri, examplesSpeech, readSaid, sayExamples, fixedProblemWords, joinPieces, heardErrorWords, readKeyboardText, voiceRoute } from '../keyboard';
+import { EXAMPLE_BN, clipUri, examplesSpeech, readSaid, sayExamples, fixedProblemWords, joinPieces, heardErrorWords, readKeyboardText, voiceRoute, leaveTo } from '../keyboard';
 import { parseFixed } from '../../parser/fixed';
 
 describe('which screen the 🎤 opens', () => {
@@ -12,6 +12,13 @@ describe('which screen the 🎤 opens', () => {
 
   it('no খরচ sentence: the number pad', () => {
     expect(voiceRoute('expense')).toEqual({ pathname: '/confirm', params: { text: '', tab: 'expense' } });
+  });
+
+  it('with nothing to go back to: মাল কেনা returns to the মাল tab, the rest to home', () => {
+    expect(leaveTo('purchase')).toBe('/stock');
+    expect(leaveTo('sale')).toBe('/');
+    expect(leaveTo('ledger')).toBe('/');
+    expect(leaveTo(undefined)).toBe('/');
   });
 });
 

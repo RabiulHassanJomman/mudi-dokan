@@ -27,6 +27,12 @@ export function voiceRoute(tab: VoiceTab, carry: Carry = {}): VoiceRoute {
 }
 
 /**
+ * Where the বলুন / confirm screens go when there is nothing to go back to (say → confirm is a
+ * replace): মাল কেনা stays on the মাল tab, everything else goes home.
+ */
+export const leaveTo = (tab: string | undefined): '/stock' | '/' => (tab === 'purchase' ? '/stock' : '/');
+
+/**
  * Shown (and read by 🔊) above the text box: only the tab's own types, each in the exact
  * format the parser reads (tests check every one parses complete). Other types still work.
  */

@@ -15,7 +15,7 @@ import { writer } from '../device';
 import { fixedAsParsed } from '../domain/entry';
 import { joinWav } from '../domain/wav';
 import { within } from '../domain/within';
-import { EXAMPLE_BN, clipUri, examplesSpeech, sayExamples, customerLookup, fixedProblemWords, heardErrorWords, joinPieces, readKeyboardText } from '../domain/keyboard';
+import { EXAMPLE_BN, clipUri, examplesSpeech, sayExamples, customerLookup, fixedProblemWords, heardErrorWords, joinPieces, leaveTo, readKeyboardText } from '../domain/keyboard';
 import { OFFLINE_NOTHING_WORDS, OFFLINE_SAVED_WORDS, OFFLINE_START_WORDS, OFFLINE_UNSUPPORTED_WORDS, RECORD_LIMITS, isNetworkError } from '../domain/offline';
 import { queueClip } from '../db/understand';
 import { canRecordWav, recordWav, stopWav } from '../../modules/audio-compress';
@@ -407,7 +407,7 @@ export default function SayScreen() {
       keepSpeaking.current = true;
       void speak(OFFLINE_SAVED_WORDS);
       if (nav.canGoBack()) nav.back();
-      else nav.replace('/');
+      else nav.replace(leaveTo(tabParam));
     } catch (e) {
       console.warn('offline recording failed', e);
       if (!leaving.current) showProblem('রেকর্ড করা গেল না। আবার চাপুন।');
