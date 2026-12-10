@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet } from 'react-native';
 
 import { formatNumber } from '../lib/bn';
 import { nav } from '../lib/nav';
@@ -48,8 +48,40 @@ export function useShownBadge(status: SyncStatus | null): Shown {
   return shown;
 }
 
+/** Sending: the cloud bobs up and down. ✓: it pops in. Everything else stays still. */
+function useBadgeMotion(kind: NonNullable<Shown>['kind'] | null) {
+  const lift = useRef(new Animated.Value(0)).current;
+  const scale = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (kind === 'sending') {
+      const step = (toValue: number) =>
+        Animated.timing(lift, { toValue, duration: 350, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
+      const bob = Animated.loop(Animated.sequence([step(-4), step(0)]));
+      bob.start();
+      return () => {
+        bob.stop();
+        lift.setValue(0);
+      };
+    }
+    if (kind === 'done') {
+      scale.setValue(0.5);
+      const pop = Animated.spring(scale, { toValue: 1, friction: 4, tension: 120, useNativeDriver: true });
+      pop.start();
+      return () => {
+        pop.stop();
+        scale.setValue(1);
+      };
+    }
+    return undefined;
+  }, [kind, lift, scale]);
+
+  return { transform: [{ translateY: lift }, { scale }] };
+}
+
 /** The small cloud beside 🔊: never pops up or speaks by itself; tap → সিঙ্ক screen. */
 export function SyncBadge({ status, shown }: { status: SyncStatus | null; shown: Shown }) {
+  const motion = useBadgeMotion(shown?.kind ?? null);
   if (!shown || !status) return null;
   const look = {
     sending: { icon: 'cloudSync', color: colors.ink2, label: PHASE_BN.syncing },
@@ -65,7 +97,9 @@ export function SyncBadge({ status, shown }: { status: SyncStatus | null; shown:
       onPress={() => nav.push('/sync')}
       style={({ pressed }) => [styles.button, pressed && { opacity: 0.85 }]}
     >
-      <Icon name={icon} size={28} color={color} strokeWidth={2} />
+      <Animated.View style={motion}>
+        <Icon name={icon} size={28} color={color} strokeWidth={2} />
+      </Animated.View>
       {shown.kind === 'unsent' && (
         <Txt size={fontSize.captionLg} weight="bold" color={color}>
           {formatNumber(shown.count)}
