@@ -81,7 +81,7 @@ describe('boughtLine', () => {
 describe('boughtDayWords (🔊)', () => {
   it('reads the count and total, then how to use the screen', () => {
     expect(boughtDayWords(boughtRows(day), 'আজ')).toBe(
-      'আজ কেনা মাল। ৩টি কেনা, মোট ৩৫০০ টাকা। কোনো সারিতে চাপলে শুনবেন।',
+      'আজ কেনা মাল। ৩টি কেনা, মোট ৩৫০০ টাকা। কোনো সারিতে চাপলে শুনবেন। প্লে বোতাম চাপলে বলা কথা শুনবেন, মুছতে ময়লার ঝুড়ি চাপুন।',
     );
   });
 

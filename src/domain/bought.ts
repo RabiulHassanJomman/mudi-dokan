@@ -36,5 +36,5 @@ export function boughtLine(i: HistoryItem): BoughtLine {
 /** 🔊 on the মাল tab and its history screen. `day`: "আজ", "গতকাল", "৫ ডিসে". */
 export function boughtDayWords(rows: readonly HistoryItem[], day: string): string {
   if (!rows.length) return `${day} কোনো মাল কেনা হয়নি।`;
-  return `${day} কেনা মাল। ${toBnDigits(rows.length)}টি কেনা, মোট ${taka(boughtTotal(rows))}। কোনো সারিতে চাপলে শুনবেন।`;
+  return `${day} কেনা মাল। ${toBnDigits(rows.length)}টি কেনা, মোট ${taka(boughtTotal(rows))}। কোনো সারিতে চাপলে শুনবেন। প্লে বোতাম চাপলে বলা কথা শুনবেন, মুছতে ময়লার ঝুড়ি চাপুন।`;
 }

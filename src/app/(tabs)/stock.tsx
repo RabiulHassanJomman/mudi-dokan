@@ -19,7 +19,7 @@ import { colors, fontSize, radius, spacing } from '../../theme/tokens';
  * the বলুন screen on the purchase tab.
  */
 export default function StockScreen() {
-  const rows = useBoughtDay(today());
+  const { rows, reload } = useBoughtDay(today());
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
@@ -31,7 +31,7 @@ export default function StockScreen() {
           nav.push('/stock-history');
         }}
       />
-      <BoughtList rows={rows} empty={`আজ এখনো কোনো মাল কেনা হয়নি। নিচের বোতাম চেপে বলুন, যেমন “${EXAMPLE_BN.purchase[0]}”।`} />
+      <BoughtList rows={rows} onDeleted={reload} empty={`আজ এখনো কোনো মাল কেনা হয়নি। নিচের বোতাম চেপে বলুন, যেমন “${EXAMPLE_BN.purchase[0]}”।`} />
       <View style={styles.bottom}>
         <Pressable
           accessibilityRole="button"

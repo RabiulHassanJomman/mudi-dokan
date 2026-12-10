@@ -16,7 +16,7 @@ import { colors, fontSize, radius, size, spacing } from '../theme/tokens';
 /** আগের দিনের কেনা: the মাল tab's list for a past day, ◀ ▶ to move (opens on গতকাল). */
 export default function StockHistoryScreen() {
   const [date, setDate] = useState(addDays(today(), -1));
-  const rows = useBoughtDay(date);
+  const { rows, reload } = useBoughtDay(date);
   const label = dayLabel(dayStart(date));
   const isToday = date === today();
 
@@ -59,7 +59,7 @@ export default function StockHistoryScreen() {
         </Pressable>
       </View>
 
-      <BoughtList rows={rows} empty="এই দিনে কোনো মাল কেনা হয়নি।" />
+      <BoughtList rows={rows} onDeleted={reload} empty="এই দিনে কোনো মাল কেনা হয়নি।" />
     </SafeAreaView>
   );
 }

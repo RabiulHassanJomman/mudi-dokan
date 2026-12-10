@@ -4,6 +4,9 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { historyRows } from '../db/repo';
+import { entryDeleteText } from '../domain/delete';
+import { useClipPlayer } from '../lib/useClipPlayer';
+import { useDeleteEntry } from './DeleteEntry';
 import { boughtLine, boughtRows, boughtTotal } from '../domain/bought';
 import { addDays, dayStart } from '../domain/cash';
 import { buildHistory, type HistoryItem } from '../domain/history';
@@ -14,11 +17,12 @@ import { colors, fontSize, productTiles, radius, size, spacing } from '../theme/
 import { Icon, productIcon } from './Icon';
 import { Txt } from './Txt';
 
-/** The purchases (কেনা) of one business day, reloaded on focus and when another phone's rows come in. */
-export function useBoughtDay(date: string): HistoryItem[] {
+/** The purchases (কেনা) of one business day, reloaded on focus, after মুছুন and when another phone's rows come in. */
+export function useBoughtDay(date: string): { rows: HistoryItem[]; reload: () => void } {
   const db = useSQLiteContext();
   const synced = useDataVersion();
   const [rows, setRows] = useState<HistoryItem[]>([]);
+  const [reload, setReload] = useState(0);
   useFocusEffect(
     useCallback(() => {
       let alive = true;
@@ -30,13 +34,18 @@ export function useBoughtDay(date: string): HistoryItem[] {
         alive = false;
         stopSpeaking();
       };
-    }, [db, date, synced]),
+    }, [db, date, synced, reload]),
   );
-  return rows;
+  return { rows, reload: () => setReload((n) => n + 1) };
 }
 
-/** One row per purchase (name | taka paid), newest first; the day's total stays under the list. */
-export function BoughtList({ rows, empty }: { rows: readonly HistoryItem[]; empty: string }) {
+/**
+ * One row per purchase, newest first, like the home rows: tap = hear it, ▶️ = the spoken
+ * clip (when there is one), 🗑 = মুছুন (হ্যাঁ / না first). The day's total stays under the list.
+ */
+export function BoughtList({ rows, empty, onDeleted }: { rows: readonly HistoryItem[]; empty: string; onDeleted: () => void }) {
+  const clip = useClipPlayer();
+  const del = useDeleteEntry(onDeleted);
   return (
     <View style={styles.flex}>
       <View style={styles.head}>
@@ -56,7 +65,13 @@ export function BoughtList({ rows, empty }: { rows: readonly HistoryItem[]; empt
             {empty}
           </Txt>
         }
-        renderItem={({ item }) => <Row i={item} />}
+        renderItem={({ item }) => (
+          <Row
+            i={item}
+            clip={clip}
+            onDelete={() => del.ask({ table: item.table, id: item.id, text: entryDeleteText(item) })}
+          />
+        )}
       />
       <View style={styles.total}>
         <Txt size={fontSize.label} weight="bold" style={styles.flex}>
@@ -66,11 +81,12 @@ export function BoughtList({ rows, empty }: { rows: readonly HistoryItem[]; empt
           {formatTaka(boughtTotal(rows))}
         </Txt>
       </View>
+      {del.sheet}
     </View>
   );
 }
 
-function Row({ i }: { i: HistoryItem }) {
+function Row({ i, clip, onDelete }: { i: HistoryItem; clip: ReturnType<typeof useClipPlayer>; onDelete: () => void }) {
   const line = boughtLine(i);
   return (
     <Pressable
@@ -80,19 +96,36 @@ function Row({ i }: { i: HistoryItem }) {
       style={({ pressed }) => [styles.row, i.fixed && styles.rowFixed, pressed && styles.pressed]}
     >
       <View style={[styles.tile, { backgroundColor: productTiles[i.title] ?? colors.stockTint }]}>
-        <Icon name={productIcon(i.title)} size={26} color={colors.ink} strokeWidth={1.6} />
+        <Icon name={productIcon(i.title)} size={30} color={colors.ink} strokeWidth={1.6} />
       </View>
+      {/* name (up to 2 lines), then ৳, then quantity and time: nothing is cut short */}
       <View style={styles.flex}>
-        <Txt size={fontSize.bodyLg} weight="bold">
+        <Txt numberOfLines={2} size={21} weight="bold">
           {line.title}
         </Txt>
-        <Txt size={fontSize.captionLg} weight="medium" color={colors.ink2}>
+        <Txt size={fontSize.button} weight="bold">
+          {line.amount}
+        </Txt>
+        <Txt numberOfLines={2} size={fontSize.bodyLg} weight="medium" color={colors.ink2}>
           {line.detail}
         </Txt>
       </View>
-      <Txt size={fontSize.label} weight="bold">
-        {line.amount}
-      </Txt>
+      {i.audio_path ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${line.title}, রেকর্ড শুনুন`}
+          onPress={() => clip.toggle(i.audio_path)}
+          style={styles.play}
+        >
+          <Icon name={clip.icon(i.audio_path)} size={22} color={colors.stock} />
+        </Pressable>
+      ) : (
+        // no clip (typed, Pick, or past 30 days): ▶️ hidden, the row keeps its shape
+        <View style={[styles.play, styles.noClip]} />
+      )}
+      <Pressable accessibilityRole="button" accessibilityLabel={`${line.title}, মুছুন`} onPress={onDelete} style={styles.trash}>
+        <Icon name="trash" size={22} color={colors.bakiInk} />
+      </Pressable>
     </Pressable>
   );
 }
@@ -103,19 +136,27 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: spacing.screen, gap: spacing.xs, paddingBottom: spacing.sm },
   empty: { textAlign: 'center', padding: spacing.lg },
   row: {
-    minHeight: 64,
     backgroundColor: colors.surface,
     borderRadius: radius.card,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.sm,
+    padding: spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.md,
     borderWidth: 3,
     borderColor: 'transparent',
   },
   rowFixed: { borderColor: colors.stock },
-  tile: { width: 44, height: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: size.listTile, height: size.listTile, borderRadius: radius.icon, alignItems: 'center', justifyContent: 'center' },
+  play: {
+    width: size.iconButton,
+    height: size.iconButton,
+    borderRadius: radius.pill,
+    backgroundColor: colors.stockTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  noClip: { opacity: 0 },
+  trash: { width: 44, height: 52, alignItems: 'center', justifyContent: 'center' },
   total: {
     minHeight: size.iconButton,
     marginHorizontal: spacing.screen,
