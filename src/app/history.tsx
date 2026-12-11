@@ -13,7 +13,7 @@ import { getDevice } from '../device';
 import { useDeleteEntry, useRestoreEntry } from '../components/DeleteEntry';
 import { emptyDayText, entryDeleteText, entryRestoreText, visibleHistory, voidedCount } from '../domain/delete';
 import { addDays, dayStart, today } from '../domain/cash';
-import { HISTORY_FILTERS, buildHistory, historyLine, historyWords, matchesFilter, voidedByText, type HistoryFilter, type HistoryItem } from '../domain/history';
+import { HISTORY_FILTERS, buildHistory, daySummary, daySummaryWords, historyLine, historyWords, matchesFilter, voidedByText, type HistoryFilter, type HistoryItem } from '../domain/history';
 import { dayLabel, formatNumber, formatTaka } from '../lib/bn';
 import { signedTaka } from '../domain/adjust';
 import { speak, stopSpeaking } from '../lib/speak';
@@ -95,6 +95,13 @@ export default function HistoryScreen() {
   );
 
   const matching = items.filter((i) => matchesFilter(i, filter));
+  const sum = daySummary(items);
+  const SUM_TILES: { key: HistoryFilter; label: string; poisha: number; bg: string; ink: string }[] = [
+    { key: 'sale', label: 'বিক্রি', poisha: sum.salesPoisha, bg: colors.saleTint, ink: colors.saleDark },
+    { key: 'baki', label: 'বাকি দিল', poisha: sum.bakiPoisha, bg: colors.bakiTint, ink: colors.bakiInk },
+    { key: 'baki', label: 'জমা পেল', poisha: sum.jomaPoisha, bg: colors.saleTint, ink: colors.saleDark },
+    { key: 'expense', label: 'খরচ', poisha: sum.outPoisha, bg: colors.neutralTint, ink: colors.ink },
+  ];
   const shown = visibleHistory(matching, showVoided);
   const nVoided = voidedCount(matching);
   const goDay = (n: number) => {
@@ -161,6 +168,28 @@ export default function HistoryScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.list}>
+        {/* the day at a glance (cancelled ones left out); a tile shows its entries */}
+        <View accessibilityLabel={`সারাংশ: ${daySummaryWords(sum)}`} style={styles.summary}>
+          {SUM_TILES.map((t) => (
+            <Pressable
+              key={t.label}
+              accessibilityRole="button"
+              accessibilityLabel={`${t.label} ${formatTaka(t.poisha)}, দেখুন`}
+              onPress={() => {
+                setFilter(t.key);
+                void speak(`${t.label} ${formatNumber(Math.round(t.poisha / 100))} টাকা`);
+              }}
+              style={({ pressed }) => [styles.sumTile, { backgroundColor: t.bg }, pressed && styles.pressed]}
+            >
+              <Txt numberOfLines={1} size={fontSize.caption} weight="medium" color={t.ink}>
+                {t.label}
+              </Txt>
+              <Txt numberOfLines={1} size={fontSize.label} weight="bold" color={t.ink}>
+                {formatTaka(t.poisha)}
+              </Txt>
+            </Pressable>
+          ))}
+        </View>
         {!shown.length && (
           <Txt wrap size={fontSize.body} weight="medium" color={colors.muted} style={styles.empty}>
             {emptyDayText(nVoided, showVoided)}
@@ -293,6 +322,8 @@ const styles = StyleSheet.create({
   filters: { flexDirection: 'row', gap: spacing.xxs },
   filter: { flex: 1, height: size.iconButton, borderRadius: radius.icon, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
   list: { gap: spacing.xs, paddingBottom: spacing.md },
+  summary: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  sumTile: { flexGrow: 1, flexBasis: '45%', minHeight: 64, borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, justifyContent: 'center' },
   empty: { textAlign: 'center', padding: spacing.xl },
   row: {
     backgroundColor: colors.surface,

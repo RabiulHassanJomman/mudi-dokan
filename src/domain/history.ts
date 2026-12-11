@@ -257,13 +257,40 @@ export function historyLine(i: HistoryItem): HistoryLine {
 }
 
 /** 🔊 on the History screen. `title`: "আজকের খাতা", "১১ নভে-এর খাতা". */
+/** The day at a glance (খাতা summary card): cancelled entries left out. */
+export interface DaySummary {
+  /** নগদ + বাকিতে বিক্রি, with আজ বিক্রি set by hand. */
+  salesPoisha: number;
+  /** বাকি given: baki entries + credit sales. */
+  bakiPoisha: number;
+  jomaPoisha: number;
+  /** খরচ + মালিক নিল + মাল কেনা (the খরচ filter). */
+  outPoisha: number;
+}
+
+export function daySummary(items: readonly HistoryItem[]): DaySummary {
+  const s: DaySummary = { salesPoisha: 0, bakiPoisha: 0, jomaPoisha: 0, outPoisha: 0 };
+  for (const i of items) {
+    if (i.voided) continue;
+    s.salesPoisha += salesPart(i);
+    if (i.kind === 'baki' || (i.kind === 'sale' && i.credit)) s.bakiPoisha += i.amount_poisha;
+    if (i.kind === 'joma') s.jomaPoisha += i.amount_poisha;
+    if (i.kind === 'expense' || i.kind === 'owner_withdrawal' || i.kind === 'purchase') s.outPoisha += i.amount_poisha;
+  }
+  return s;
+}
+
+const taka = (p: number) => `${toBnDigits(Math.round(p / 100))} টাকা`;
+
+export const daySummaryWords = (s: DaySummary): string =>
+  `বিক্রি ${taka(s.salesPoisha)}। বাকি দিল ${taka(s.bakiPoisha)}। জমা পেল ${taka(s.jomaPoisha)}। খরচ ${taka(s.outPoisha)}।`;
+
 export function historyWords(items: readonly HistoryItem[], title: string): string {
   const live = items.filter((i) => !i.voided);
   if (!live.length) return `${title}। কোনো লেখা নেই।`;
-  const sales = live.reduce((s, i) => s + salesPart(i), 0);
   const fixed = live.filter((i) => i.fixed).length;
   return (
-    `${title}। ${toBnDigits(live.length)}টি লেখা। বিক্রি ${toBnDigits(sales / 100)} টাকা।` +
+    `${title}। ${toBnDigits(live.length)}টি লেখা। ${daySummaryWords(daySummary(live))}` +
     (fixed ? ` ${toBnDigits(fixed)}টি ঠিক করা হয়েছে।` : '') +
     ' শুনতে প্লে চাপুন, ঠিক করতে কলম চাপুন।'
   );

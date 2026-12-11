@@ -111,7 +111,7 @@ describe('buildHistory', () => {
   it('TTS', () => {
     expect(historyWords([], 'আজকের খাতা')).toBe('আজকের খাতা। কোনো লেখা নেই।');
     const items = buildHistory([raw({ table: 'sales', id: 's1', basket_id: 'b1', amount_poisha: 12000 })]);
-    expect(historyWords(items, 'আজকের খাতা')).toBe('আজকের খাতা। ১টি লেখা। বিক্রি ১২০ টাকা। শুনতে প্লে চাপুন, ঠিক করতে কলম চাপুন।');
+    expect(historyWords(items, 'আজকের খাতা')).toBe('আজকের খাতা। ১টি লেখা। বিক্রি ১২০ টাকা। বাকি দিল ০ টাকা। জমা পেল ০ টাকা। খরচ ০ টাকা। শুনতে প্লে চাপুন, ঠিক করতে কলম চাপুন।');
   });
 });
 
@@ -208,7 +208,7 @@ describe('খাতা: হাতে ক্যাশ / আজ বিক্রি
     expect(items.filter((i) => matchesFilter(i, 'sale')).map((i) => i.id)).toEqual(['a3v', 'a2', 's1']);
     expect(items.filter((i) => matchesFilter(i, 'expense') || matchesFilter(i, 'baki')).map((i) => i.id)).toEqual([]);
     expect(historyWords(items.filter((i) => !i.voided), 'আজকের খাতা')).toBe(
-      'আজকের খাতা। ৩টি লেখা। বিক্রি ১৫০ টাকা। শুনতে প্লে চাপুন, ঠিক করতে কলম চাপুন।',
+      'আজকের খাতা। ৩টি লেখা। বিক্রি ১৫০ টাকা। বাকি দিল ০ টাকা। জমা পেল ০ টাকা। খরচ ০ টাকা। শুনতে প্লে চাপুন, ঠিক করতে কলম চাপুন।',
     );
   });
 });
