@@ -168,7 +168,12 @@ export default function SaleScreen() {
               </Txt>
             </View>
           </Pressable>
-          <View style={[styles.tile, textSize.scale > 1 && styles.tileStacked, { backgroundColor: colors.bakiTint }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`আজ বাকি ${formatTaka(today.baki)}, আজকের বাকির খাতা দেখুন`}
+            onPress={() => nav.push({ pathname: '/history', params: { filter: 'baki' } })}
+            style={({ pressed }) => [styles.tile, textSize.scale > 1 && styles.tileStacked, { backgroundColor: colors.bakiTint }, pressed && styles.pressed]}
+          >
             <Icon name="book" size={30} color={colors.bakiInk} />
             <View style={styles.flex}>
               <Txt numberOfLines={1} size={fontSize.listAmount} weight="bold" color={colors.bakiInk}>
@@ -178,7 +183,7 @@ export default function SaleScreen() {
                 আজ বাকি
               </Txt>
             </View>
-          </View>
+          </Pressable>
         </View>
 
         {update.available && (
@@ -313,12 +318,13 @@ export default function SaleScreen() {
         {recent.length > 0 && (
           <Pressable
             accessibilityRole="button"
-            onPress={() => nav.push('/sales')}
+            accessibilityLabel="আজকের খাতা: বিক্রি, বাকি, খরচ, আগের দিনও"
+            onPress={() => nav.push('/history')}
             style={({ pressed }) => [styles.allSales, pressed && styles.pressed]}
           >
-            <Icon name="cash" size={26} color={colors.saleDark} />
+            <Icon name="book" size={26} color={colors.saleDark} />
             <Txt size={fontSize.label} weight="bold" color={colors.saleDark} style={styles.flex}>
-              আজকের সব বিক্রি দেখুন
+              আজকের খাতা
             </Txt>
             <Icon name="forward" size={24} color={colors.saleDark} strokeWidth={2.2} />
           </Pressable>

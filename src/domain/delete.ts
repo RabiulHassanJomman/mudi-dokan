@@ -11,7 +11,7 @@
 import type { HistoryItem } from './history';
 import type { RecentEntry } from './recent';
 import { recentLine } from './recent';
-import { formatTaka } from '../lib/bn';
+import { formatTaka, toBnDigits } from '../lib/bn';
 
 /** The live (not voided) entries that point at a customer or product, and the customer's baki. */
 export interface DeleteCheck {
@@ -59,3 +59,7 @@ export const visibleHistory = <T extends { voided: boolean }>(items: readonly T[
 
 /** "মোছা গুলো দেখুন" shows how many there are; null when there are none (no toggle). */
 export const voidedCount = (items: readonly { voided: boolean }[]): number => items.filter((i) => i.voided).length;
+
+/** খাতা with nothing to show: says when the day's only entries are cancelled (মোছা). */
+export const emptyDayText = (nVoided: number, showVoided: boolean): string =>
+  nVoided > 0 && !showVoided ? `সব লেখা মোছা হয়েছে (${toBnDigits(nVoided)}টা)। নিচে "মোছা গুলো দেখুন" চাপুন।` : 'এই দিনে কোনো লেখা নেই।';

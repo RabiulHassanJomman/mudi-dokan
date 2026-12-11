@@ -11,7 +11,7 @@ import { Txt } from '../components/Txt';
 import { historyRows, phoneNames } from '../db/repo';
 import { getDevice } from '../device';
 import { useDeleteEntry, useRestoreEntry } from '../components/DeleteEntry';
-import { entryDeleteText, entryRestoreText, visibleHistory, voidedCount } from '../domain/delete';
+import { emptyDayText, entryDeleteText, entryRestoreText, visibleHistory, voidedCount } from '../domain/delete';
 import { addDays, dayStart, today } from '../domain/cash';
 import { HISTORY_FILTERS, buildHistory, historyLine, historyWords, matchesFilter, voidedByText, type HistoryFilter, type HistoryItem } from '../domain/history';
 import { dayLabel, formatNumber, formatTaka } from '../lib/bn';
@@ -163,7 +163,7 @@ export default function HistoryScreen() {
       <ScrollView contentContainerStyle={styles.list}>
         {!shown.length && (
           <Txt wrap size={fontSize.body} weight="medium" color={colors.muted} style={styles.empty}>
-            এই দিনে কোনো লেখা নেই।
+            {emptyDayText(nVoided, showVoided)}
           </Txt>
         )}
         {shown.map((i) => {

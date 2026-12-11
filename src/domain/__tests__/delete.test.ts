@@ -1,4 +1,4 @@
-import { blockedText, customerPlan, entryDeleteText, restoreWords, partyDeleteText, productPlan, visibleHistory, voidedCount } from '../delete';
+import { blockedText, customerPlan, emptyDayText, entryDeleteText, restoreWords, partyDeleteText, productPlan, visibleHistory, voidedCount } from '../delete';
 import type { HistoryItem } from '../history';
 
 const item = (over: Partial<HistoryItem>): HistoryItem => ({
@@ -43,5 +43,15 @@ describe('History: মোছা গুলো দেখুন', () => {
 describe('ফেরত আনুন words', () => {
   it('asks before bringing a cancelled entry back', () => {
     expect(restoreWords('সাজু ৪৫০ টাকা বাকি।')).toBe('ফেরত আনবেন? সাজু ৪৫০ টাকা বাকি। হ্যাঁ বললে আবার খাতায় আর হিসাবে যোগ হবে।');
+  });
+});
+
+describe('empty খাতা day', () => {
+  it('says the entries are cancelled and where to see them', () => {
+    expect(emptyDayText(3, false)).toBe('সব লেখা মোছা হয়েছে (৩টা)। নিচে "মোছা গুলো দেখুন" চাপুন।');
+  });
+  it('nothing at all, or already showing them: the plain words', () => {
+    expect(emptyDayText(0, false)).toBe('এই দিনে কোনো লেখা নেই।');
+    expect(emptyDayText(3, true)).toBe('এই দিনে কোনো লেখা নেই।');
   });
 });
