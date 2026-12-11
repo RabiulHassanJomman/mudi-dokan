@@ -103,7 +103,7 @@ describe('buildHistory', () => {
     ]);
     const ids = (f: Parameters<typeof matchesFilter>[1]) => items.filter((i) => matchesFilter(i, f)).map((i) => i.id).sort();
     expect(ids('all')).toHaveLength(6);
-    expect(ids('sale')).toEqual(['b1', 'b2']);
+    expect(ids('sale')).toEqual(['b1', 'b2', 'l1']); // জমা counts in বিক্রি
     expect(ids('baki')).toEqual(['b2', 'l1']);
     expect(ids('expense')).toEqual(['e1', 'o1', 'p1']);
   });

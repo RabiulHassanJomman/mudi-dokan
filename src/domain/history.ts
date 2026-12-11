@@ -210,13 +210,13 @@ export const HISTORY_FILTERS: readonly { key: HistoryFilter; label: string }[] =
   { key: 'expense', label: 'খরচ' },
 ];
 
-/** বাকি = বাকি, জমা and credit sales; খরচ = খরচ, মালিক নিল and মাল কেনা (cash out). */
+/** বিক্রি = sales, আজ বিক্রি set by hand and জমা (it counts in বিক্রি); বাকি = বাকি, জমা and credit sales; খরচ = খরচ, মালিক নিল and মাল কেনা (cash out). */
 export function matchesFilter(i: HistoryItem, f: HistoryFilter): boolean {
   switch (f) {
     case 'all':
       return true;
     case 'sale':
-      return i.kind === 'sale' || i.kind === 'sales_adjust';
+      return i.kind === 'sale' || i.kind === 'sales_adjust' || i.kind === 'joma';
     case 'baki':
       return i.kind === 'baki' || i.kind === 'joma' || (i.kind === 'sale' && !!i.credit);
     case 'expense':

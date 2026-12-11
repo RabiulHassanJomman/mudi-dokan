@@ -1,6 +1,6 @@
 /** জমা in আজ বিক্রি; বাকি paid back the same day comes off আজ বাকি. */
 import { daySummaryWords, settleDay, ZERO_FLOWS } from '../cash';
-import { buildHistory, daySummary, type RawEntry } from '../history';
+import { buildHistory, daySummary, matchesFilter, type RawEntry } from '../history';
 
 const T = 1_763_100_000_000;
 const raw = (r: Partial<RawEntry> & Pick<RawEntry, 'table' | 'id'>): RawEntry => ({
@@ -75,5 +75,13 @@ describe('আজকের হিসাব (spoken)', () => {
     expect(daySummaryWords(f, 0, { sales: 30000, baki: 0 })).toBe(
       'আজ বিক্রি ৩০০ টাকা। বাকি দিলাম ০। জমা পেলাম ৩০০। খরচ ০। হাতে থাকার কথা ০ টাকা।',
     );
+  });
+});
+
+describe('খাতা বিক্রি filter', () => {
+  it('shows জমা too, since it counts in বিক্রি', () => {
+    const [j] = buildHistory([raw({ table: 'ledger', id: 'j1', kind: 'joma', title: 'রহিম', amount_poisha: 100 })]);
+    expect(matchesFilter(j!, 'sale')).toBe(true);
+    expect(matchesFilter(j!, 'baki')).toBe(true);
   });
 });

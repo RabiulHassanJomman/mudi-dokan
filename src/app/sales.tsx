@@ -12,7 +12,7 @@ import { historyRows } from '../db/repo';
 import { addDays, dayStart, today } from '../domain/cash';
 import { buildHistory, type HistoryItem } from '../domain/history';
 import { EXAMPLE_BN } from '../domain/keyboard';
-import { soldDayWords, soldLine, soldRows, soldTotal } from '../domain/sold';
+import { jomaCounted, soldDayWords, soldLine, soldRows, soldTotal } from '../domain/sold';
 import { formatTaka } from '../lib/bn';
 import { nav } from '../lib/nav';
 import { speak, stopSpeaking } from '../lib/speak';
@@ -22,7 +22,7 @@ import { useDataVersion } from '../sync/app';
 import { colors, fontSize, productTiles, radius, size, spacing } from '../theme/tokens';
 
 /**
- * আজকের বিক্রি: every sale of today (নগদ and বাকিতে), newest first. Tap a row = hear it;
+ * আজকের বিক্রি: every sale of today (নগদ and বাকিতে) and every জমা (it counts in আজ বিক্রি), newest first. Tap a row = hear it;
  * ▶️ = hear the voice it was said with. Day total below. Opens from the home "আজ বিক্রি" tile
  * and "আজকের সব বিক্রি" under the recent rows.
  */
@@ -32,6 +32,7 @@ export default function SalesScreen() {
   const clip = useClipPlayer();
   const [rows, setRows] = useState<HistoryItem[]>([]);
   const date = today();
+  const counted = jomaCounted(rows);
 
   useFocusEffect(
     useCallback(() => {
@@ -69,7 +70,8 @@ export default function SalesScreen() {
           </Txt>
         }
         renderItem={({ item: i }) => {
-          const line = soldLine(i);
+          const line = soldLine(i, counted.get(i.id));
+          const joma = i.kind === 'joma';
           return (
             <Pressable
               accessibilityRole="button"
@@ -90,8 +92,8 @@ export default function SalesScreen() {
                 // no clip (typed, or Android < 13): ▶️ hidden, the row keeps its shape
                 <View style={[styles.play, styles.noClip]} />
               )}
-              <View style={[styles.tile, { backgroundColor: i.kind === 'sales_adjust' ? colors.neutralTint : (i.lines === 1 && productTiles[i.title]) || colors.saleTint }]}>
-                <Icon name={i.kind === 'sales_adjust' ? 'edit' : i.lines === 1 ? productIcon(i.title) : 'box'} size={26} color={colors.ink} strokeWidth={1.6} />
+              <View style={[styles.tile, { backgroundColor: i.kind === 'sales_adjust' ? colors.neutralTint : joma ? colors.saleTint : (i.lines === 1 && productTiles[i.title]) || colors.saleTint }]}>
+                <Icon name={i.kind === 'sales_adjust' ? 'edit' : joma ? 'book' : i.lines === 1 ? productIcon(i.title) : 'box'} size={26} color={colors.ink} strokeWidth={1.6} />
               </View>
               <View style={styles.flex}>
                 <Txt wrap size={fontSize.bodyLg} weight="bold">
@@ -102,11 +104,11 @@ export default function SalesScreen() {
                 </Txt>
               </View>
               <View style={styles.right}>
-                <Txt size={fontSize.label} weight="bold" color={i.credit ? colors.bakiInk : colors.ink}>
+                <Txt size={fontSize.label} weight="bold" color={joma ? colors.saleDark : i.credit ? colors.bakiInk : colors.ink}>
                   {line.amount}
                 </Txt>
                 {line.badge && (
-                  <Txt size={fontSize.caption} weight="bold" color={colors.bakiInk}>
+                  <Txt size={fontSize.caption} weight="bold" color={joma ? colors.saleDark : colors.bakiInk}>
                     {line.badge}
                   </Txt>
                 )}
