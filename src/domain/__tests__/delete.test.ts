@@ -3,7 +3,7 @@ import type { HistoryItem } from '../history';
 
 const item = (over: Partial<HistoryItem>): HistoryItem => ({
   table: 'sales', kind: 'sale', id: 'b1', title: 'চাল', lines: 1, quantity: 2, unit: 'kg', amount_poisha: 12000, credit: 0,
-  customer: null, audio_path: null, created_at: 1, voided: false, fixed: false, oldQuantity: null, oldAmountPoisha: null, ...over,
+  customer: null, audio_path: null, created_at: 1, voided: false, fixed: false, oldQuantity: null, oldAmountPoisha: null, voidedBy: null, ...over,
 });
 
 describe('delete plans', () => {

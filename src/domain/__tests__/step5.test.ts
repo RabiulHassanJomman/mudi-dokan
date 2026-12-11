@@ -7,6 +7,7 @@ import { parseCommand } from '../../parser';
 
 const T = 1_763_100_000_000;
 const raw = (r: Partial<RawEntry> & Pick<RawEntry, 'table' | 'id'>): RawEntry => ({
+  device_id: 'dev',
   corrects_id: null,
   voided: 0,
   at: T,

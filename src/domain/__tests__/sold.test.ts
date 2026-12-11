@@ -4,6 +4,7 @@ import { soldDayWords, soldLine, soldOnCredit, soldRows, soldTotal } from '../so
 
 const at = (h: number, m = 0) => new Date(2026, 11, 9, h, m).getTime();
 const raw = (r: Partial<RawEntry> & Pick<RawEntry, 'table' | 'id'>): RawEntry => ({
+  device_id: 'dev',
   corrects_id: null,
   voided: 0,
   at: at(9),

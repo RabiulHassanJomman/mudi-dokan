@@ -8,11 +8,12 @@ import { ListenButton } from '../components/ListenButton';
 import { Icon, productIcon, type IconName } from '../components/Icon';
 import { ClipIcon } from '../components/ClipIcon';
 import { Txt } from '../components/Txt';
-import { historyRows } from '../db/repo';
+import { historyRows, phoneNames } from '../db/repo';
+import { getDevice } from '../device';
 import { useDeleteEntry } from '../components/DeleteEntry';
 import { entryDeleteText, visibleHistory, voidedCount } from '../domain/delete';
 import { addDays, dayStart, today } from '../domain/cash';
-import { HISTORY_FILTERS, buildHistory, historyLine, historyWords, matchesFilter, type HistoryFilter, type HistoryItem } from '../domain/history';
+import { HISTORY_FILTERS, buildHistory, historyLine, historyWords, matchesFilter, voidedByText, type HistoryFilter, type HistoryItem } from '../domain/history';
 import { dayLabel, formatNumber, formatTaka } from '../lib/bn';
 import { signedTaka } from '../domain/adjust';
 import { speak, stopSpeaking } from '../lib/speak';
@@ -68,6 +69,8 @@ export default function HistoryScreen() {
   const [date, setDate] = useState(params.date ?? today());
   const [filter, setFilter] = useState<HistoryFilter>(HISTORY_FILTERS.some((f) => f.key === params.filter) ? (params.filter as HistoryFilter) : 'all');
   const [items, setItems] = useState<HistoryItem[]>([]);
+  /** Phone names by device id: a cancelled row says which phone cancelled it. */
+  const [phones, setPhones] = useState<Awaited<ReturnType<typeof phoneNames>>>(new Map());
   const [showVoided, setShowVoided] = useState(false);
   const [reload, setReload] = useState(0);
   const del = useDeleteEntry(() => setReload((n) => n + 1));
@@ -78,8 +81,10 @@ export default function HistoryScreen() {
     useCallback(() => {
       let alive = true;
       void (async () => {
-        const rows = await historyRows(db, dayStart(date), dayStart(addDays(date, 1)));
-        if (alive) setItems(buildHistory(rows));
+        const [rows, names] = await Promise.all([historyRows(db, dayStart(date), dayStart(addDays(date, 1))), phoneNames(db)]);
+        if (!alive) return;
+        setItems(buildHistory(rows));
+        setPhones(names);
       })();
       return () => {
         alive = false;
@@ -204,7 +209,7 @@ export default function HistoryScreen() {
                   </Txt>
                 ) : (i.voided || line.detail !== '') && (
                   <Txt numberOfLines={2} size={fontSize.captionLg} weight="medium" color={colors.ink2}>
-                    {i.voided ? 'বাতিল করা' : line.detail}
+                    {i.voided ? voidedByText(i.voidedBy, phones, getDevice().id, i.created_at) : line.detail}
                   </Txt>
                 )}
               </View>

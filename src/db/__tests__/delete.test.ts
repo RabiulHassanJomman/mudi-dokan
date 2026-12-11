@@ -9,6 +9,7 @@ import {
   customerByName,
   customerDeleteCheck,
   historyRows,
+  phoneNames,
   productDeleteCheck,
   recentEntries,
   stockList,
@@ -85,6 +86,23 @@ describe('void an entry (মুছুন)', () => {
     expect(visibleHistory(items, false).filter((i) => i.kind === 'sale').map((i) => i.id)).toEqual([keep]);
     const all = visibleHistory(items, true).filter((i) => i.kind === 'sale');
     expect(all.map((i) => [i.id, i.voided])).toEqual(expect.arrayContaining([[keep, false], [gone, true]]));
+  });
+
+  it('History says which phone cancelled it, also after sync', async () => {
+    const cloud = new FakeCloud();
+    const a = await shopA(cloud);
+    const b = await phoneOf('B', cloud, 'shop-uid', DAY0 + 5000);
+    const baki = await enter(a.db, a.w, 'করিম ৩০০ টাকা বাকি', 'ledger', asNewCustomer);
+    await syncPhone(a);
+    await syncPhone(b);
+    await voidEntry(b.db, b.w, 'ledger', baki);
+    await syncPhone(b);
+    await syncPhone(a);
+    const items = buildHistory(await historyRows(a.db, dayOf(DAY0), dayOf(DAY0) + 86_400_000));
+    const gone = items.find((i) => i.kind === 'baki')!;
+    expect(gone.voided).toBe(true);
+    expect(gone.voidedBy?.deviceId).toBe('dev-B');
+    expect((await phoneNames(a.db)).get('dev-B')).toMatchObject({ name: 'B' });
   });
 
   it('deleting is synced: the other phone hides it too, nothing is left to push back', async () => {

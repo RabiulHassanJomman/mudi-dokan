@@ -3,7 +3,7 @@
  * with what a fix (correction row) changed, and undone (voided) entries struck through.
  * Pure TS: the repo gives every version of every row of the day; this keeps the latest.
  */
-import { formatQty, formatTaka, toBnDigits } from '../lib/bn';
+import { clock12, dayLabel, formatQty, formatTaka, toBnDigits } from '../lib/bn';
 import type { Unit } from '../parser/types';
 import { adjustLine } from './adjust';
 import { recentLine, type RecentEntry, type RecentKind } from './recent';
@@ -36,6 +36,14 @@ export interface RawEntry {
   audio_path: string | null;
   /** adjustments: the total before (amount_poisha = the difference). */
   from_poisha?: number | null;
+  /** The phone that wrote this version (a voided one = the phone that cancelled). */
+  device_id: string;
+}
+
+/** Who cancelled an entry and when (the voided correction's phone and time). */
+export interface VoidedBy {
+  deviceId: string;
+  at: number;
 }
 
 export interface HistoryItem extends RecentEntry {
@@ -47,6 +55,25 @@ export interface HistoryItem extends RecentEntry {
   /** The first version's values, when a fix changed them. */
   oldQuantity: number | null;
   oldAmountPoisha: number | null;
+  /** Set on a cancelled entry: which phone cancelled it, and when. */
+  voidedBy: VoidedBy | null;
+}
+
+const byOf = (r: RawEntry): VoidedBy | null => (r.voided ? { deviceId: r.device_id, at: r.created_at } : null);
+
+/** "বাতিল: মো: ইকবাল (TECNO CM6) · রাত ১০:২৬" ("· আজ সকাল ৯:৩১" when cancelled on a later day) — this phone is "এই ফোন", one no longer known "অন্য ফোন". */
+export function voidedByText(
+  by: VoidedBy | null,
+  phones: ReadonlyMap<string, { name: string; model: string | null }>,
+  myDeviceId: string | null,
+  /** The entry's own time: a cancel on another day also names its day ("আজ সকাল ৯:৩১"). */
+  entryAt: number | null = null,
+): string {
+  if (!by) return 'বাতিল করা';
+  const p = phones.get(by.deviceId);
+  const who = by.deviceId === myDeviceId ? 'এই ফোন' : p ? (p.model ? `${p.name} (${p.model})` : p.name) : 'অন্য ফোন';
+  const sameDay = entryAt === null || new Date(entryAt).toDateString() === new Date(by.at).toDateString();
+  return `বাতিল: ${who} · ${sameDay ? '' : `${dayLabel(by.at)} `}${clock12(by.at)}`;
 }
 
 /** Latest version of each entry, with its first version. */
@@ -110,6 +137,9 @@ export function buildHistory(rows: readonly RawEntry[]): HistoryItem[] {
       fixed: fixed && live.length > 0,
       oldQuantity: one && one.root.quantity !== one.latest.quantity ? one.root.quantity : null,
       oldAmountPoisha: fixed && live.length && oldAmount !== amount ? oldAmount : null,
+      voidedBy: live.length
+        ? null
+        : lines.map((l) => byOf(l.latest)).reduce<VoidedBy | null>((a, b) => (b && (!a || b.at > a.at) ? b : a), null),
     });
   }
 
@@ -135,6 +165,7 @@ export function buildHistory(rows: readonly RawEntry[]): HistoryItem[] {
         fixed,
         oldQuantity: fixed && root.quantity !== latest.quantity ? root.quantity : null,
         oldAmountPoisha: fixed && root.amount_poisha !== latest.amount_poisha ? root.amount_poisha : null,
+        voidedBy: byOf(latest),
       });
     }
   }
@@ -158,6 +189,7 @@ export function buildHistory(rows: readonly RawEntry[]): HistoryItem[] {
       fixed: false,
       oldQuantity: null,
       oldAmountPoisha: null,
+      voidedBy: byOf(latest),
     });
   }
   return out.sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id));
