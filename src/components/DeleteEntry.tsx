@@ -1,7 +1,7 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { archiveParty, customerDeleteCheck, productDeleteCheck, voidEntry } from '../db/repo';
+import { archiveParty, customerDeleteCheck, productDeleteCheck, restoreEntry, voidEntry } from '../db/repo';
 import { writer } from '../device';
 import { blockedText, customerPlan, partyDeleteText, productPlan } from '../domain/delete';
 import type { EntryTable } from '../domain/history';
@@ -31,6 +31,38 @@ export function useDeleteEntry(onDone: () => void): { ask: (t: { table: EntryTab
     } catch (e) {
       void speak('মোছা গেল না।');
       console.warn('voidEntry failed', e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return {
+    ask: setTarget,
+    sheet: <ConfirmSheet visible={!!target} busy={busy} text={target?.text ?? ''} onYes={() => void yes()} onNo={() => setTarget(null)} />,
+  };
+}
+
+/**
+ * ↩ ফেরত আনুন for a cancelled entry (খাতা › মোছা গুলো দেখুন): the same confirm card, হ্যাঁ =
+ * a new correction that brings it back (repo.restoreEntry), synced like any entry.
+ */
+export function useRestoreEntry(onDone: () => void): { ask: (t: { table: EntryTable; id: string; text: string }) => void; sheet: ReactNode } {
+  const db = useSQLiteContext();
+  const [target, setTarget] = useState<{ table: EntryTable; id: string; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const yes = async () => {
+    if (!target || busy) return;
+    setBusy(true);
+    try {
+      await restoreEntry(db, writer(), target.table, target.id);
+      syncAfterSave();
+      setTarget(null);
+      void speak('ফেরত আনা হয়েছে।');
+      onDone();
+    } catch (e) {
+      void speak('ফেরত আনা গেল না।');
+      console.warn('restoreEntry failed', e);
     } finally {
       setBusy(false);
     }

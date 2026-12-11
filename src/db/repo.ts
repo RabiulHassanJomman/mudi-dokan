@@ -1169,6 +1169,72 @@ export async function saveEntryFix(db: Db, w: Writer, s: StoredEntry, d: EntryDr
 }
 
 /**
+ * The current version of every chain in `table` (voided or not), like the v_ views without
+ * the voided filter: nothing corrects it and no newer row in its chain (two phones fixing
+ * the same entry offline: the later one wins).
+ */
+const headsSql = (table: EntryTable) => `
+  SELECT t.* FROM ${table} t
+  WHERE NOT EXISTS (SELECT 1 FROM ${table} c WHERE c.corrects_id = t.id)
+    AND NOT EXISTS (SELECT 1 FROM ${table} c WHERE c.root_id = t.root_id AND c.id <> t.id
+      AND (c.rev > t.rev OR (c.rev = t.rev AND (c.created_at > t.created_at OR (c.created_at = t.created_at AND c.id > t.id)))))`;
+
+type Head = Row & { id: string; voided: number; device_id: string; created_at: number; party_id?: string | null; customer_id?: string | null };
+
+/** A cancel writes all its rows in one go: rows voided within this of the last one are that cancel. */
+const ONE_CANCEL_MS = 10_000;
+
+/**
+ * ফেরত আনুন: brings a cancelled entry back with a new correction (a copy, voided 0, never an
+ * edit). A sale (`id` = basket id) brings back the lines and baki row the last cancel took;
+ * lines an earlier ✏️ fix removed stay removed. A hidden customer is shown again. Throws
+ * 'not cancelled' when the entry is live. Returns the correction ids.
+ */
+export async function restoreEntry(db: Db, w: Writer, table: EntryTable, id: string): Promise<string[]> {
+  const out: string[] = [];
+  await db.withTransactionAsync(async () => {
+    let heads: { table: EntryTable; row: Head }[];
+    if (table === 'sales') {
+      const lines = await db.getAllAsync<Head>(`SELECT * FROM (${headsSql('sales')}) WHERE basket_id = ? OR (basket_id IS NULL AND id = ?)`, id, id);
+      const led = await db.getAllAsync<Head>(`SELECT * FROM (${headsSql('ledger')}) WHERE basket_id = ? OR (basket_id IS NULL AND sale_id = ?)`, id, id);
+      heads = [...lines.map((row) => ({ table: 'sales' as const, row })), ...led.map((row) => ({ table: 'ledger' as const, row }))];
+      if (lines.some((l) => !l.voided)) throw new Error('not cancelled');
+    } else {
+      const r = await db.getFirstAsync<{ root_id: string }>(`SELECT root_id FROM ${table} WHERE id = ?`, id);
+      if (!r) throw new Error(`${table} ${id} not found`);
+      heads = (await db.getAllAsync<Head>(`SELECT * FROM (${headsSql(table)}) WHERE root_id = ?`, r.root_id)).map((row) => ({ table, row }));
+    }
+    const voided = heads.filter((h) => h.row.voided);
+    if (!voided.length) throw new Error('not cancelled');
+    const last = Math.max(...voided.map((h) => h.row.created_at));
+    const lastBy = voided.find((h) => h.row.created_at === last)!.row.device_id;
+    // the cancel came after the entry's last live change (a ✏️ fix that removed a line also wrote
+    // its new baki row / other lines then), so rows voided by that fix stay voided
+    let lastLive = 0;
+    for (const t of new Set(heads.map((h) => h.table))) {
+      const r =
+        table === 'sales'
+          ? await db.getFirstAsync<{ at: number | null }>(
+              `SELECT MAX(created_at) AS at FROM ${t} WHERE voided = 0 AND (basket_id = ? OR (basket_id IS NULL AND ${t === 'sales' ? 'id' : 'sale_id'} = ?))`,
+              id,
+              id,
+            )
+          : await db.getFirstAsync<{ at: number | null }>(`SELECT MAX(created_at) AS at FROM ${t} WHERE voided = 0 AND root_id = (SELECT root_id FROM ${t} WHERE id = ?)`, id);
+      lastLive = Math.max(lastLive, r?.at ?? 0);
+    }
+    const back = voided.filter((h) => h.row.device_id === lastBy && last - h.row.created_at <= ONE_CANCEL_MS && h.row.created_at > lastLive);
+    for (const h of back) {
+      out.push(await correct(db, w, h.table, h.row.id, h.table === 'sales' ? { basket_id: h.row.basket_id ?? id } : {}, false));
+      const customer = h.table === 'ledger' ? h.row.party_id : h.row.customer_id;
+      if (customer) {
+        await db.runAsync('UPDATE customers SET archived = 0, updated_at = MAX(updated_at + 1, ?) WHERE id = ? AND archived = 1', w.now(), customer);
+      }
+    }
+  });
+  return out;
+}
+
+/**
  * Undo / ✏️ বাতিল: cancels an entry with a voided correction (never a delete). A sale
  * (`id` = basket id) cancels every line and its baki row. Returns the correction ids.
  */

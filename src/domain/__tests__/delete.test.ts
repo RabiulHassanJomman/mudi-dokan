@@ -1,4 +1,4 @@
-import { blockedText, customerPlan, entryDeleteText, partyDeleteText, productPlan, visibleHistory, voidedCount } from '../delete';
+import { blockedText, customerPlan, entryDeleteText, restoreWords, partyDeleteText, productPlan, visibleHistory, voidedCount } from '../delete';
 import type { HistoryItem } from '../history';
 
 const item = (over: Partial<HistoryItem>): HistoryItem => ({
@@ -37,5 +37,11 @@ describe('History: মোছা গুলো দেখুন', () => {
     expect(visibleHistory(items, false).map((i) => i.id)).toEqual(['a', 'c']);
     expect(visibleHistory(items, true).map((i) => i.id)).toEqual(['a', 'b', 'c']);
     expect(voidedCount(items)).toBe(1);
+  });
+});
+
+describe('ফেরত আনুন words', () => {
+  it('asks before bringing a cancelled entry back', () => {
+    expect(restoreWords('সাজু ৪৫০ টাকা বাকি।')).toBe('ফেরত আনবেন? সাজু ৪৫০ টাকা বাকি। হ্যাঁ বললে আবার খাতায় আর হিসাবে যোগ হবে।');
   });
 });

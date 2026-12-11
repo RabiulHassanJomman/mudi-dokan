@@ -48,6 +48,11 @@ export const deleteWords = (words: string): string => `মুছবেন? ${wor
 
 export const entryDeleteText = (e: RecentEntry | HistoryItem): string => deleteWords(recentLine(e).words);
 
+/** ফেরত আনুন: the confirm card for bringing a cancelled entry back. */
+export const restoreWords = (words: string): string => `ফেরত আনবেন? ${words} হ্যাঁ বললে আবার খাতায় আর হিসাবে যোগ হবে।`;
+
+export const entryRestoreText = (e: RecentEntry | HistoryItem): string => restoreWords(recentLine(e).words);
+
 /** History: voided entries only when "মোছা গুলো দেখুন" is on. */
 export const visibleHistory = <T extends { voided: boolean }>(items: readonly T[], showVoided: boolean): T[] =>
   showVoided ? [...items] : items.filter((i) => !i.voided);

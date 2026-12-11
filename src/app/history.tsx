@@ -10,8 +10,8 @@ import { ClipIcon } from '../components/ClipIcon';
 import { Txt } from '../components/Txt';
 import { historyRows, phoneNames } from '../db/repo';
 import { getDevice } from '../device';
-import { useDeleteEntry } from '../components/DeleteEntry';
-import { entryDeleteText, visibleHistory, voidedCount } from '../domain/delete';
+import { useDeleteEntry, useRestoreEntry } from '../components/DeleteEntry';
+import { entryDeleteText, entryRestoreText, visibleHistory, voidedCount } from '../domain/delete';
 import { addDays, dayStart, today } from '../domain/cash';
 import { HISTORY_FILTERS, buildHistory, historyLine, historyWords, matchesFilter, voidedByText, type HistoryFilter, type HistoryItem } from '../domain/history';
 import { dayLabel, formatNumber, formatTaka } from '../lib/bn';
@@ -74,6 +74,7 @@ export default function HistoryScreen() {
   const [showVoided, setShowVoided] = useState(false);
   const [reload, setReload] = useState(0);
   const del = useDeleteEntry(() => setReload((n) => n + 1));
+  const restore = useRestoreEntry(() => setReload((n) => n + 1));
   const isToday = date === today();
   const title = isToday ? 'আজকের খাতা' : `${dayLabel(dayStart(date))}-এর খাতা`;
 
@@ -208,22 +209,30 @@ export default function HistoryScreen() {
                     {` → ${line.now}`}
                   </Txt>
                 ) : (i.voided || line.detail !== '') && (
-                  <Txt numberOfLines={2} size={fontSize.captionLg} weight="medium" color={colors.ink2}>
+                  <Txt numberOfLines={i.voided ? 3 : 2} size={fontSize.captionLg} weight="medium" color={colors.ink2}>
                     {i.voided ? voidedByText(i.voidedBy, phones, getDevice().id, i.created_at) : line.detail}
                   </Txt>
                 )}
               </View>
               {/* set by hand in ⚙ › হিসাব ঠিক করা: no ✏️ here (set it again there, or মুছুন), so the long title has room */}
-              {i.table !== 'adjustments' && (
+              {i.voided ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`${line.title} ঠিক করুন`}
-                  accessibilityState={{ disabled: i.voided }}
-                  onPress={() => !i.voided && fix(i)}
-                  style={[styles.edit, i.voided && styles.disabled]}
+                  accessibilityLabel={`${line.title} ফেরত আনুন`}
+                  onPress={() => restore.ask({ table: i.table, id: i.id, text: entryRestoreText(i) })}
+                  style={({ pressed }) => [styles.restore, pressed && styles.pressed]}
                 >
-                  <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
+                  <Icon name="undo" size={22} color={colors.saleDark} strokeWidth={2} />
+                  <Txt size={fontSize.caption} weight="bold" color={colors.saleDark}>
+                    ফেরত আনুন
+                  </Txt>
                 </Pressable>
+              ) : (
+                i.table !== 'adjustments' && (
+                  <Pressable accessibilityRole="button" accessibilityLabel={`${line.title} ঠিক করুন`} onPress={() => fix(i)} style={styles.edit}>
+                    <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
+                  </Pressable>
+                )
               )}
               {!i.voided && (
                 <Pressable
@@ -267,6 +276,7 @@ export default function HistoryScreen() {
         </Txt>
       </View>
       {del.sheet}
+      {restore.sheet}
     </SafeAreaView>
   );
 }
@@ -300,6 +310,7 @@ const styles = StyleSheet.create({
   struck: { textDecorationLine: 'line-through' },
   play: { width: size.iconButton, height: size.iconButton, borderRadius: radius.pill, backgroundColor: colors.saleTint, alignItems: 'center', justifyContent: 'center' },
   tile: { width: 44, height: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
+  restore: { minWidth: size.iconButton, minHeight: size.iconButton, paddingHorizontal: spacing.xs, borderRadius: radius.sm, backgroundColor: colors.saleTint, alignItems: 'center', justifyContent: 'center' },
   edit: { width: size.iconButton, height: size.iconButton, borderRadius: radius.sm, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
   voidedToggle: { minHeight: 52, borderRadius: radius.icon, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
   voidedToggleOn: { backgroundColor: colors.bakiTint },
