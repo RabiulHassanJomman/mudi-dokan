@@ -24,3 +24,19 @@ describe('clipIcon', () => {
     expect(clipIcon(null, false, null)).toBe('play');
   });
 });
+
+describe('loader until the clip starts', () => {
+  it('the tapped clip shows the loader while it loads', () => {
+    expect(clipIcon('a', false, 'a', true)).toBe('loading');
+    expect(clipIcon('a', false, 'b', true)).toBe('play');
+  });
+  it('once it plays the loader goes', () => {
+    expect(clipIcon('a', true, 'a', true)).toBe('pause');
+  });
+  it('a second tap on the loading clip does nothing', () => {
+    expect(clipTap('a', false, 'a', true)).toBe('wait');
+  });
+  it('another clip can still be tapped while one loads', () => {
+    expect(clipTap('a', false, 'b', true)).toBe('start');
+  });
+});

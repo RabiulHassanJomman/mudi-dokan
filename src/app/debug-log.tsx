@@ -5,6 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { Icon } from '../components/Icon';
+import { ClipIcon } from '../components/ClipIcon';
 import { Txt } from '../components/Txt';
 import { DEBUG_LOG_LIMIT, debugLog, type VoiceLogRow } from '../db/repo';
 import { whenBn } from '../drive/words';
@@ -82,7 +83,7 @@ export default function DebugLogScreen() {
                   onPress={() => clip.toggle(r.audio_path)}
                   style={styles.play}
                 >
-                  <Icon name={clip.icon(r.audio_path)} size={20} color={colors.sale} />
+                  <ClipIcon state={clip.icon(r.audio_path)} size={20} color={colors.sale} />
                 </Pressable>
               ) : (
                 <View style={[styles.play, styles.noClip]} />

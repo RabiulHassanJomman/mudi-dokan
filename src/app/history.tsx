@@ -6,6 +6,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 
 import { ListenButton } from '../components/ListenButton';
 import { Icon, productIcon, type IconName } from '../components/Icon';
+import { ClipIcon } from '../components/ClipIcon';
 import { Txt } from '../components/Txt';
 import { historyRows } from '../db/repo';
 import { useDeleteEntry } from '../components/DeleteEntry';
@@ -177,7 +178,7 @@ export default function HistoryScreen() {
                   onPress={() => clip.toggle(i.audio_path)}
                   style={styles.play}
                 >
-                  <Icon name={clip.icon(i.audio_path)} size={22} color={colors.sale} />
+                  <ClipIcon state={clip.icon(i.audio_path)} size={22} color={colors.sale} />
                 </Pressable>
               ) : (
                 // no clip (typed, Android < 13, or past 30 days): ▶️ hidden, the row keeps its shape

@@ -13,6 +13,7 @@ import { EntryForm } from '../components/EntryForm';
 import { Avatar } from '../components/Avatar';
 import { ListenButton } from '../components/ListenButton';
 import { Icon, productIcon, type IconName } from '../components/Icon';
+import { ClipIcon } from '../components/ClipIcon';
 import { Txt } from '../components/Txt';
 import {
   basketFromParse,
@@ -864,7 +865,7 @@ export default function ConfirmScreen() {
           </View>
           {queuedInfo.audio && (
             <Pressable accessibilityRole="button" accessibilityLabel="কথাটা শুনুন" onPress={() => clip.toggle(queuedInfo.audio)} style={({ pressed }) => [styles.queuedPlay, pressed && styles.pressed]}>
-              <Icon name={clip.icon(queuedInfo.audio)} size={24} color={colors.ink} />
+              <ClipIcon state={clip.icon(queuedInfo.audio)} size={24} color={colors.ink} />
             </Pressable>
           )}
         </View>

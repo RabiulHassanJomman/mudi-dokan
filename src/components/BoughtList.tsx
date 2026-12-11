@@ -15,6 +15,7 @@ import { speak, stopSpeaking } from '../lib/speak';
 import { useDataVersion } from '../sync/app';
 import { colors, fontSize, productTiles, radius, size, spacing } from '../theme/tokens';
 import { Icon, productIcon } from './Icon';
+import { ClipIcon } from './ClipIcon';
 import { Txt } from './Txt';
 
 /** The purchases (কেনা) of one business day, reloaded on focus, after মুছুন and when another phone's rows come in. */
@@ -117,7 +118,7 @@ function Row({ i, clip, onDelete }: { i: HistoryItem; clip: ReturnType<typeof us
           onPress={() => clip.toggle(i.audio_path)}
           style={styles.play}
         >
-          <Icon name={clip.icon(i.audio_path)} size={22} color={colors.stock} />
+          <ClipIcon state={clip.icon(i.audio_path)} size={22} color={colors.stock} />
         </Pressable>
       ) : (
         // no clip (typed, Pick, or past 30 days): ▶️ hidden, the row keeps its shape

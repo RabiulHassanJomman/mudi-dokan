@@ -6,6 +6,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 
 import { ListenButton } from '../../components/ListenButton';
 import { Icon, productIcon, type IconName } from '../../components/Icon';
+import { ClipIcon } from '../../components/ClipIcon';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { Txt } from '../../components/Txt';
 import { buildLabel } from '../../lib/buildInfo';
@@ -291,7 +292,7 @@ export default function SaleScreen() {
                   onPress={() => clip.toggle(r.audio_path)}
                   style={styles.play}
                 >
-                  <Icon name={clip.icon(r.audio_path)} size={22} color={colors.sale} />
+                  <ClipIcon state={clip.icon(r.audio_path)} size={22} color={colors.sale} />
                 </Pressable>
               ) : (
                 // no clip (typed, or past 30 days): ▶️ hidden, the row keeps its shape

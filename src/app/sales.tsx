@@ -5,6 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { Icon, productIcon } from '../components/Icon';
+import { ClipIcon } from '../components/ClipIcon';
 import { ListenButton } from '../components/ListenButton';
 import { Txt } from '../components/Txt';
 import { historyRows } from '../db/repo';
@@ -83,7 +84,7 @@ export default function SalesScreen() {
                   onPress={() => clip.toggle(i.audio_path)}
                   style={styles.play}
                 >
-                  <Icon name={clip.icon(i.audio_path)} size={24} color={colors.sale} />
+                  <ClipIcon state={clip.icon(i.audio_path)} size={24} color={colors.sale} />
                 </Pressable>
               ) : (
                 // no clip (typed, or Android < 13): ▶️ hidden, the row keeps its shape

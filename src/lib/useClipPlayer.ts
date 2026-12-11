@@ -14,7 +14,7 @@ const FAIL_BN = {
 } as const;
 
 /**
- * ▶️ / ⏸ for saved voice clips: one player per screen. `toggle(ref)` plays a clip, pauses it
+ * ▶️ / loader until it plays / ⏸ for saved voice clips: one player per screen. `toggle(ref)` plays a clip, pauses it
  * if it is playing, resumes it if paused (domain/clipTap); `icon(ref)` is that row's icon.
  * `ref` is repo CLIP_SQL: a file on this phone, or 'drive:<id>' (another phone's clip,
  * downloaded from Drive once, then played from the cache).
@@ -24,6 +24,13 @@ export function useClipPlayer() {
   const player = useAudioPlayer(null);
   const status = useAudioPlayerStatus(player);
   const [current, setCurrent] = useState<string | null>(null);
+  /** Tapped, not playing yet (Drive download / player loading): the row shows a loader. */
+  const [starting, setStarting] = useState(false);
+  const startingRef = useRef(false);
+  const setStart = (on: boolean) => {
+    startingRef.current = on;
+    setStarting(on);
+  };
   const currentRef = useRef<string | null>(null);
   const setLoaded = (ref: string | null) => {
     currentRef.current = ref;
@@ -32,14 +39,28 @@ export function useClipPlayer() {
 
   // ended: the next tap starts it from the beginning
   useEffect(() => {
-    if (status.didJustFinish) setLoaded(null);
+    if (status.didJustFinish) {
+      setLoaded(null);
+      setStart(false);
+    }
   }, [status.didJustFinish]);
 
   const playing = status.playing;
+  useEffect(() => {
+    if (playing) setStart(false);
+  }, [playing]);
+  // never spin for ever (a file the player cannot open)
+  useEffect(() => {
+    if (!starting) return;
+    const t = setTimeout(() => setStart(false), 20_000);
+    return () => clearTimeout(t);
+  }, [starting]);
+
   const toggle = useCallback(
     (ref: string | null) => {
       if (!ref) return;
-      const what = clipTap(currentRef.current, player.playing, ref);
+      const what = clipTap(currentRef.current, player.playing, ref, startingRef.current);
+      if (what === 'wait') return;
       if (what === 'pause') {
         player.pause();
         return;
@@ -50,11 +71,13 @@ export function useClipPlayer() {
         return;
       }
       setLoaded(ref);
+      setStart(true);
       void (async () => {
         const r = await resolveClip(db, ref).catch(() => ({ ok: false as const, reason: 'missing' as const }));
         if (currentRef.current !== ref) return; // another clip tapped meanwhile
         if (!r.ok) {
           setLoaded(null);
+          setStart(false);
           void speak(FAIL_BN[r.reason]);
           return;
         }
@@ -65,6 +88,6 @@ export function useClipPlayer() {
     },
     [db, player],
   );
-  const icon = useCallback((ref: string | null) => clipIcon(current, playing, ref), [current, playing]);
+  const icon = useCallback((ref: string | null) => clipIcon(current, playing, ref, starting), [current, playing, starting]);
   return { toggle, icon };
 }

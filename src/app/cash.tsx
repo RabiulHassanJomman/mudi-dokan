@@ -6,6 +6,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 
 import { ListenButton } from '../components/ListenButton';
 import { Icon, type IconName } from '../components/Icon';
+import { ClipIcon } from '../components/ClipIcon';
 import { Txt } from '../components/Txt';
 import { cashDay, historyRows, type CashDay } from '../db/repo';
 import { addDays, cashRows, type CashRowKey, cashWords, dayStart, gapOf, today } from '../domain/cash';
@@ -177,7 +178,7 @@ export default function CashScreen() {
                     onPress={() => clip.toggle(i.audio_path)}
                     style={styles.play}
                   >
-                    <Icon name={clip.icon(i.audio_path)} size={20} color={colors.sale} />
+                    <ClipIcon state={clip.icon(i.audio_path)} size={20} color={colors.sale} />
                   </Pressable>
                 ) : (
                   // no clip (typed, Android < 13, or past 30 days): ▶️ hidden, the row keeps its shape

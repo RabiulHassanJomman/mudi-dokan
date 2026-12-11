@@ -7,6 +7,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Avatar } from '../../components/Avatar';
 import { ListenButton } from '../../components/ListenButton';
 import { Icon } from '../../components/Icon';
+import { ClipIcon } from '../../components/ClipIcon';
 import { PhoneSheet } from '../../components/PhoneSheet';
 import { Txt } from '../../components/Txt';
 import { useDeleteEntry, usePartyDelete } from '../../components/DeleteEntry';
@@ -263,7 +264,7 @@ export default function CustomerScreen() {
                 onPress={() => (r.audio_path ? clip.toggle(r.audio_path) : void speak(`${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা`))}
                 style={[styles.play, !r.audio_path && styles.dim]}
               >
-                <Icon name={clip.icon(r.audio_path)} size={20} color={colors.sale} />
+                <ClipIcon state={clip.icon(r.audio_path)} size={20} color={colors.sale} />
               </Pressable>
             </Pressable>
           );
