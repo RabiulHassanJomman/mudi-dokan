@@ -1,0 +1,104 @@
+/** মাসের হিসাব: one month's days for the bar chart, totals, best day, and what 🔊 says. */
+import { buildHistory, type RawEntry } from '../history';
+import { addMonths, dayAtX, monthDays, monthLabel, monthOf, monthRange, monthSummary, monthWords, niceMax } from '../month';
+
+const at = (d: number, h = 10) => new Date(2026, 11, d, h).getTime();
+const raw = (r: Partial<RawEntry> & Pick<RawEntry, 'table' | 'id'>): RawEntry => ({
+  device_id: 'dev',
+  corrects_id: null,
+  voided: 0,
+  at: at(1),
+  created_at: at(1),
+  kind: null,
+  basket_id: null,
+  line_no: null,
+  sale_id: null,
+  title: 'চাল',
+  quantity: null,
+  unit: null,
+  amount_poisha: 0,
+  credit: 0,
+  customer: null,
+  audio_path: null,
+  ...r,
+});
+
+describe('months', () => {
+  it('month of a day, its range, next / previous', () => {
+    expect(monthOf('2026-12-11')).toBe('2026-12');
+    expect(monthRange('2026-12')).toEqual({ start: new Date(2026, 11, 1).getTime(), end: new Date(2027, 0, 1).getTime() });
+    expect(addMonths('2026-12', 1)).toBe('2027-01');
+    expect(addMonths('2026-01', -1)).toBe('2025-12');
+    expect(monthDays('2026-02')).toBe(28);
+    expect(monthDays('2028-02')).toBe(29);
+  });
+  it('label in Bangla', () => {
+    expect(monthLabel('2026-12')).toBe('ডিসেম্বর ২০২৬');
+    expect(monthLabel('2027-01')).toBe('জানুয়ারি ২০২৭');
+  });
+});
+
+describe('monthSummary', () => {
+  const items = buildHistory([
+    raw({ table: 'sales', id: 's1', amount_poisha: 50000, at: at(1) }),
+    raw({ table: 'sales', id: 's2', amount_poisha: 20000, at: at(1, 18) }),
+    raw({ table: 'sales', id: 's3', amount_poisha: 30000, credit: 1, customer: 'করিম', at: at(3) }),
+    // জমা on another day: counts as বিক্রি that day (cash.settleDay)
+    raw({ table: 'ledger', id: 'j1', kind: 'joma', title: 'করিম', amount_poisha: 10000, at: at(5) }),
+    raw({ table: 'expenses', id: 'e1', title: 'ভাড়া', amount_poisha: 40000, at: at(5) }),
+    // cancelled: not counted
+    raw({ table: 'sales', id: 's4', amount_poisha: 99900, at: at(6) }),
+    raw({ table: 'sales', id: 's4v', corrects_id: 's4', voided: 1, amount_poisha: 99900, at: at(6) }),
+  ]);
+  const s = monthSummary(items, '2026-12', '2026-12-11');
+
+  it('one bar per day of the month; days after today are marked', () => {
+    expect(s.days).toHaveLength(31);
+    expect(s.days.slice(0, 6).map((d) => d.salesPoisha)).toEqual([70000, 0, 30000, 0, 10000, 0]);
+    expect(s.days[10]).toMatchObject({ day: 11, date: '2026-12-11', future: false });
+    expect(s.days[11]!.future).toBe(true);
+  });
+
+  it('totals for the month (same rules as the খাতা day summary)', () => {
+    expect(s.total).toEqual({ salesPoisha: 110000, bakiPoisha: 30000, jomaPoisha: 10000, outPoisha: 40000 });
+  });
+
+  it('best day, days with sales, average over the days so far', () => {
+    expect(s.best).toEqual({ day: 1, date: '2026-12-01', salesPoisha: 70000 });
+    expect(s.daysWithSales).toBe(3);
+    expect(s.avgPoisha).toBe(10000); // 1100 টাকা / 11 days so far
+  });
+
+  it('the average is in whole taka', () => {
+    const one = buildHistory([raw({ table: 'sales', id: 'x', amount_poisha: 10000, at: at(1) })]);
+    expect(monthSummary(one, '2026-12', '2026-12-03').avgPoisha).toBe(3300); // ৳১০০ / ৩ দিন
+  });
+
+  it('a past month: every day counts for the average', () => {
+    expect(monthSummary([], '2026-11', '2026-12-11')).toMatchObject({ best: null, daysWithSales: 0, avgPoisha: 0 });
+    expect(monthSummary([], '2026-11', '2026-12-11').days.every((d) => !d.future)).toBe(true);
+  });
+
+  it('🔊 words', () => {
+    expect(monthWords(s, 'ডিসেম্বর ২০২৬')).toBe(
+      'ডিসেম্বর ২০২৬। মোট বিক্রি ১১০০ টাকা, ৩ দিন বিক্রি হয়েছে। দিনে গড় ১০০ টাকা। সবচেয়ে বেশি ১ তারিখে, ৭০০ টাকা। বাকি দিলাম ৩০০। জমা পেলাম ১০০। খরচ ৪০০। কোনো দিনের দাগে চাপলে সেই দিনের বিক্রি শুনবেন।',
+    );
+    expect(monthWords(monthSummary([], '2026-11', '2026-12-11'), 'নভেম্বর ২০২৬')).toBe('নভেম্বর ২০২৬। এই মাসে কোনো বিক্রি নেই।');
+  });
+});
+
+describe('chart helpers', () => {
+  it('a round top for the scale', () => {
+    expect(niceMax(0)).toBe(10000); // ৳১০০ when nothing sold
+    expect(niceMax(70000)).toBe(100000);
+    expect(niceMax(1232500)).toBe(1500000);
+    expect(niceMax(2000000)).toBe(2000000);
+  });
+  it('the day under a tap', () => {
+    expect(dayAtX(0, 310, 31)).toBe(1);
+    expect(dayAtX(15, 310, 31)).toBe(2);
+    expect(dayAtX(309, 310, 31)).toBe(31);
+    expect(dayAtX(400, 310, 31)).toBe(31);
+    expect(dayAtX(-5, 310, 31)).toBe(1);
+  });
+});

@@ -9,6 +9,8 @@ export type IconName =
   | 'wallet' | 'edit' | 'forward' | 'up' | 'equals' | 'undo'
   // delete (🗑 মুছুন)
   | 'trash'
+  // মাসের হিসাব
+  | 'chart'
   // মাল tab: past days
   | 'clock'
   // header sync status
@@ -106,6 +108,7 @@ export function Icon({ name, size = 24, color, strokeWidth = 1.8 }: Props) {
       {name === 'play' && <Path d="M8 5v14l11-7z" fill={color} />}
       {name === 'pause' && <Path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill={color} />}
       {name === 'list' && <Path {...p} d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />}
+      {name === 'chart' && <Path {...p} d="M3 20h18M6 20v-6M11 20V8M16 20v-9M21 20V4" />}
       {name === 'clock' && (
         <>
           <Circle {...p} cx={12} cy={12} r={9} />
