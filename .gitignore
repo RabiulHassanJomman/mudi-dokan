@@ -45,3 +45,4 @@ eval/clips/
 modules/app-update/android/build/
 modules/app-update/android/.gradle/
 modules/phone-call/android/build/
+modules/audio-compress/android/build/
