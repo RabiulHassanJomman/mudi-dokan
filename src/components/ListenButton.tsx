@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { ReadText } from '../lib/useReadAloud';
 import { useReadAloud } from '../lib/useReadAloud';
@@ -21,7 +21,7 @@ interface Props {
   children?: (label: string) => ReactNode;
 }
 
-/** 🔊 → ⏸ while it reads → ▶️ when paused (useReadAloud). Every read-aloud button is this. */
+/** 🔊 → loader until the voice starts → ⏸ while it reads → ▶️ when paused (useReadAloud). Every read-aloud button is this. */
 export function ListenButton({ text, page, style, size = 26, color = colors.onColor, strokeWidth = 2, name, children }: Props) {
   const r = useReadAloud(page);
   return (
@@ -31,7 +31,11 @@ export function ListenButton({ text, page, style, size = 26, color = colors.onCo
       onPress={() => void r.tap(text)}
       style={({ pressed }) => [style, pressed && { opacity: 0.85 }]}
     >
-      <Icon name={r.icon} size={size} color={color} strokeWidth={strokeWidth} />
+      {r.loading ? (
+        <ActivityIndicator color={color} style={{ width: size, height: size }} />
+      ) : (
+        <Icon name={r.icon} size={size} color={color} strokeWidth={strokeWidth} />
+      )}
       {children?.(r.label)}
     </Pressable>
   );

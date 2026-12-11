@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -182,7 +182,11 @@ export default function CustomerScreen() {
                 {sum.lastJoma ? `${dayLabel(sum.lastJoma.at)} · ${formatTaka(sum.lastJoma.poisha)}` : 'এখনো নেই'}
               </Txt>
             </View>
-            <Icon name={sumRead.icon} size={22} color={colors.sale} strokeWidth={2} />
+            {sumRead.loading ? (
+              <ActivityIndicator color={colors.sale} style={{ width: 22, height: 22 }} />
+            ) : (
+              <Icon name={sumRead.icon} size={22} color={colors.sale} strokeWidth={2} />
+            )}
           </View>
         </Pressable>
       )}

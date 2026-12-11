@@ -3,6 +3,9 @@ import {
   pauseAt,
   readIcon,
   readLabel,
+  readWaiting,
+  resumeReading,
+  voiceStarted,
   readTap,
   splitSentences,
   startReading,
@@ -82,7 +85,7 @@ describe('readIcon / readLabel', () => {
 describe('reading steps', () => {
   it('starts at the first sentence', () => {
     const r = startReading('এক। দুই।', 'a');
-    expect(r).toEqual({ status: 'playing', owner: 'a', sentences: ['এক।', 'দুই।'], index: 0 });
+    expect(r).toEqual({ status: 'playing', owner: 'a', sentences: ['এক।', 'দুই।'], index: 0, waiting: true });
   });
   it('empty text is nothing to read', () => {
     expect(startReading(' ', 'a')).toEqual(IDLE);
@@ -100,5 +103,31 @@ describe('reading steps', () => {
   });
   it('pausing when nothing plays changes nothing', () => {
     expect(pauseAt(IDLE, 'a')).toBe(IDLE);
+  });
+});
+
+describe('loader before the voice starts', () => {
+  it('a new reading waits until the phone starts speaking', () => {
+    const r = startReading('এক। দুই।', 'a');
+    expect(readWaiting(r, 'a', false)).toBe(true);
+    expect(readWaiting(voiceStarted(r), 'a', false)).toBe(false);
+  });
+  it('only the button that plays shows the loader (page button also for screen speech)', () => {
+    const r = startReading('এক।', 'a');
+    expect(readWaiting(r, 'b', true)).toBe(false);
+    expect(readWaiting(startReading('এক।', null), 'page', true)).toBe(true);
+    expect(readWaiting(startReading('এক।', null), 'row', false)).toBe(false);
+  });
+  it('no loader between sentences once the voice has started', () => {
+    expect(stepDone(voiceStarted(startReading('এক। দুই।', 'a'))).waiting).toBe(false);
+  });
+  it('resume waits again until the voice starts', () => {
+    const p = pauseAt(voiceStarted(startReading('এক। দুই।', 'a')), 'a');
+    const r = resumeReading(p);
+    expect(r).toMatchObject({ status: 'playing', waiting: true, owner: 'a' });
+    expect(readWaiting(p, 'a', false)).toBe(false);
+  });
+  it('resume does nothing unless paused', () => {
+    expect(resumeReading(IDLE)).toBe(IDLE);
   });
 });

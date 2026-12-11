@@ -2,7 +2,7 @@ import * as Speech from 'expo-speech';
 import NetInfo from '@react-native-community/netinfo';
 
 import { pickVoice } from '../domain/voice';
-import { IDLE, pauseAt, startReading, stepDone, type Reading } from '../domain/readAloud';
+import { IDLE, pauseAt, resumeReading, startReading, stepDone, voiceStarted, type Reading } from '../domain/readAloud';
 
 /** The phone's voice identifiers; asked once (Android may answer [] before TTS is ready, then again). */
 let voices: string[] | null = null;
@@ -50,12 +50,13 @@ export function subscribeReading(l: () => void) {
   };
 }
 
-function sayOne(text: string, voice: string | undefined): Promise<boolean> {
+function sayOne(text: string, voice: string | undefined, onStart: () => void): Promise<boolean> {
   return new Promise((resolve) => {
     Speech.speak(text, {
       language: 'bn-BD',
       rate: 0.95,
       ...(voice ? { voice } : {}),
+      onStart,
       onDone: () => resolve(true),
       onStopped: () => resolve(false),
       onError: () => resolve(false),
@@ -68,9 +69,11 @@ async function run(mine: number): Promise<void> {
   watchNetwork();
   const voice = pickVoice(await loadVoices(), online);
   while (mine === turn && reading.status === 'playing') {
-    const ok = await sayOne(reading.sentences[reading.index]!, voice);
+    const ok = await sayOne(reading.sentences[reading.index]!, voice, () => {
+      if (mine === turn) setReading(voiceStarted(reading));
+    });
     if (mine !== turn) return; // paused, stopped or a newer speak
-    setReading(ok ? stepDone(reading) : IDLE);
+    setReading(ok ? stepDone(voiceStarted(reading)) : IDLE);
   }
 }
 
@@ -97,7 +100,7 @@ export function pauseSpeaking(owner: string) {
 export function resumeSpeaking(): Promise<void> {
   if (reading.status !== 'paused') return Promise.resolve();
   const mine = ++turn;
-  setReading({ ...reading, status: 'playing' });
+  setReading(resumeReading(reading));
   return run(mine);
 }
 

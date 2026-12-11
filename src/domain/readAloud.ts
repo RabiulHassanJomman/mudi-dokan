@@ -13,9 +13,11 @@ export interface Reading {
   owner: string | null;
   sentences: string[];
   index: number;
+  /** Tapped, but the phone's voice has not started yet (TTS warming up): show a loader. */
+  waiting: boolean;
 }
 
-export const IDLE: Reading = { status: 'idle', owner: null, sentences: [], index: 0 };
+export const IDLE: Reading = { status: 'idle', owner: null, sentences: [], index: 0, waiting: false };
 
 /** Sentences end at । ? ! or a full stop, followed by a space (so ১.৫ stays whole). */
 export function splitSentences(text: string): string[] {
@@ -27,7 +29,17 @@ export function splitSentences(text: string): string[] {
 
 export function startReading(text: string, owner: string | null): Reading {
   const sentences = splitSentences(text);
-  return sentences.length ? { status: 'playing', owner, sentences, index: 0 } : IDLE;
+  return sentences.length ? { status: 'playing', owner, sentences, index: 0, waiting: true } : IDLE;
+}
+
+/** The phone started saying a sentence: the loader goes. */
+export function voiceStarted(r: Reading): Reading {
+  return r.waiting ? { ...r, waiting: false } : r;
+}
+
+/** ▶️: play from the paused sentence, waiting for the voice again. */
+export function resumeReading(r: Reading): Reading {
+  return r.status === 'paused' ? { ...r, status: 'playing', waiting: true } : r;
 }
 
 /** A sentence was said: on to the next, or idle after the last. */
@@ -50,6 +62,11 @@ export function readTap(r: Reading, key: string, catchAll: boolean): ReadTap {
   if (plays(r, key, catchAll)) return 'pause';
   if (r.status === 'paused' && r.owner === key) return 'resume';
   return 'start';
+}
+
+/** This button should show a loader instead of ⏸: it plays, but no sound yet. */
+export function readWaiting(r: Reading, key: string, catchAll: boolean): boolean {
+  return plays(r, key, catchAll) && r.waiting;
 }
 
 export type ReadIcon = 'speaker' | 'pause' | 'play';
