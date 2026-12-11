@@ -168,6 +168,14 @@ describe('customers: balances, history, phone', () => {
 
   it("today's baki counts plain baki entries too, not only credit sales", async () => {
     const { db } = await shop();
-    expect(await todayTotals(db, 0)).toEqual({ sales: 12000, baki: 72000 });
+    // বাকি ৫০০+১০০+১২০; করিম paid ২০০ the same day: off আজ বাকি, into আজ বিক্রি
+    expect(await todayTotals(db, 0)).toEqual({ sales: 32000, baki: 52000 });
+  });
+
+  it('a credit sale paid back the same day is not counted twice in আজ বিক্রি', async () => {
+    const { db, w } = await shop();
+    await save(db, w, 'রহিম ১২০ টাকা জমা দিল');
+    // রহিম: বাকি ১০০ + বাকিতে বিক্রি ১২০, paid ১২০ → the credit sale first (already in বিক্রি)
+    expect(await todayTotals(db, 0)).toEqual({ sales: 32000, baki: 40000 });
   });
 });

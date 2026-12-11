@@ -201,9 +201,32 @@ export function profitWords(p: Profit): string {
 
 // ── আজকের হিসাব ───────────────────────────────────────────────
 
-/** "আজ বিক্রি … বাকি দিলাম … জমা পেলাম … খরচ … হাতে থাকার কথা … টাকা।" */
-export function daySummaryWords(f: CashFlows, expectedPoisha: number): string {
-  let s = `আজ বিক্রি ${say(f.sales)} টাকা। বাকি দিলাম ${say(f.bakiGiven)}। জমা পেলাম ${say(f.joma)}। খরচ ${say(f.expenses)}।`;
+/** One customer's day: বাকি given (creditSales = the part that is বাকিতে বিক্রি), জমা got. */
+export interface PartyDay {
+  baki: number;
+  creditSales: number;
+  joma: number;
+}
+
+/**
+ * আজ বিক্রি and আজ বাকি with জমা counted: every জমা is বিক্রি too (money in for goods), except
+ * the part paying back a বাকিতে বিক্রি of the same day (that sale is in `sales` already). A customer
+ * who took বাকি and paid on the same day: the paid part comes off আজ বাকি.
+ */
+export function settleDay(sales: number, parties: readonly PartyDay[]): { sales: number; baki: number } {
+  let s = sales;
+  let baki = 0;
+  for (const p of parties) {
+    const sameDay = Math.min(p.joma, p.baki);
+    s += p.joma - Math.min(sameDay, p.creditSales);
+    baki += p.baki - sameDay;
+  }
+  return { sales: s, baki };
+}
+
+/** "আজ বিক্রি … বাকি দিলাম … জমা পেলাম … খরচ … হাতে থাকার কথা … টাকা।" `day`: settleDay's totals. */
+export function daySummaryWords(f: CashFlows, expectedPoisha: number, day: { sales: number; baki: number } = { sales: f.sales, baki: f.bakiGiven }): string {
+  let s = `আজ বিক্রি ${say(day.sales)} টাকা। বাকি দিলাম ${say(day.baki)}। জমা পেলাম ${say(f.joma)}। খরচ ${say(f.expenses)}।`;
   if (f.cashPurchases) s += ` মাল কেনা ${say(f.cashPurchases)}।`;
   if (f.withdrawals) s += ` মালিক নিল ${say(f.withdrawals)}।`;
   if (f.cashAdjust) s += ` হাতে ক্যাশ ঠিক করে ${say(Math.abs(f.cashAdjust))} ${f.cashAdjust < 0 ? 'কমানো' : 'বাড়ানো'}।`;

@@ -6,19 +6,19 @@ const item = (o: Partial<HistoryItem>): HistoryItem => ({
 });
 
 describe('daySummary', () => {
-  it('adds up the day: sales (cash + credit), baki given, joma taken, money out', () => {
+  it('adds up the day: sales (cash + credit + joma), baki given, joma taken, money out', () => {
     const s = daySummary([
       item({ kind: 'sale', amount_poisha: 38000 }),
       item({ kind: 'sale', amount_poisha: 12000, credit: 1 }),
       item({ table: 'adjustments', kind: 'sales_adjust', amount_poisha: 500 }),
       item({ table: 'ledger', kind: 'baki', amount_poisha: 45000 }),
-      item({ table: 'ledger', kind: 'joma', amount_poisha: 10000 }),
+      item({ table: 'ledger', kind: 'joma', title: 'অন্য ক্রেতা', amount_poisha: 10000 }),
       item({ table: 'expenses', kind: 'expense', amount_poisha: 5000 }),
       item({ table: 'owner_withdrawals', kind: 'owner_withdrawal', amount_poisha: 20000 }),
       item({ table: 'purchases', kind: 'purchase', amount_poisha: 125000 }),
       item({ table: 'adjustments', kind: 'cash_adjust', amount_poisha: 99900 }),
     ]);
-    expect(s).toEqual({ salesPoisha: 50500, bakiPoisha: 57000, jomaPoisha: 10000, outPoisha: 150000 });
+    expect(s).toEqual({ salesPoisha: 60500, bakiPoisha: 57000, jomaPoisha: 10000, outPoisha: 150000 });
   });
   it('cancelled entries do not count', () => {
     expect(daySummary([item({ kind: 'sale', amount_poisha: 1000, voided: true }), item({ table: 'ledger', kind: 'baki', amount_poisha: 45000, voided: true })])).toEqual({

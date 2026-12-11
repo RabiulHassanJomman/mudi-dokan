@@ -86,6 +86,7 @@ import {
   entryForFix,
   isFixTable,
   profitInput,
+  todayTotals,
   recentEntries,
   saveBasketFix,
   saveEntryFix,
@@ -367,7 +368,7 @@ export default function ConfirmScreen() {
           text = profitWords(profitOf(await profitInput(db, dayStart(d), dayStart(addDays(d, 1)))));
         } else {
           const c = await cashDay(db, d);
-          text = daySummaryWords(c.flows, c.expectedPoisha);
+          text = daySummaryWords(c.flows, c.expectedPoisha, await todayTotals(db, dayStart(d)));
         }
         if (!alive) return;
         const answer: Answer = { question: parsed.intent === 'profit_query' ? 'profit' : 'day', spoken: null, text, choices: [], links: true };
