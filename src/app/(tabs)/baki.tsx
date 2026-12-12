@@ -7,6 +7,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Avatar } from '../../components/Avatar';
 import { ListenButton } from '../../components/ListenButton';
 import { Icon } from '../../components/Icon';
+import { useRenameCustomer } from '../../components/RenameCustomer';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { Txt } from '../../components/Txt';
 import { customerBalances, type CustomerBalance } from '../../db/repo';
@@ -29,11 +30,14 @@ export default function BakiScreen() {
   /** Rows from another phone came in: reload. */
   const synced = useDataVersion();
   const [list, setList] = useState<CustomerBalance[]>([]);
+  const [reload, setReload] = useState(0);
+  /** ✏️ on a row: নাম বদলান (type or say the new name, then হ্যাঁ). */
+  const rename = useRenameCustomer(() => setReload((n) => n + 1));
 
   useFocusEffect(
     useCallback(() => {
       void (async () => setList(await customerBalances(db)))();
-    }, [db, synced]),
+    }, [db, synced, reload]),
   );
 
   const total = list.reduce((t, c) => t + Math.max(0, c.balance_poisha), 0);
@@ -43,7 +47,7 @@ export default function BakiScreen() {
     (
       `বাকি খাতা। মোট পাবো ${formatNumber(total / 100)} টাকা। ` +
         (owing.length ? owing.slice(0, 5).map(balanceWords).join(' ') : 'কারো কাছে বাকি নেই।') +
-        ' নামে চাপলে শুনবেন আর হিসাব খুলবে। বাকি বা জমা বলতে নিচের বোতাম চাপুন।'
+        ' নামে চাপলে শুনবেন আর হিসাব খুলবে। নাম বদলাতে পেনসিল চাপুন। বাকি বা জমা বলতে নিচের বোতাম চাপুন।'
     );
 
   return (
@@ -81,13 +85,21 @@ export default function BakiScreen() {
           >
             <Avatar name={c.name} />
             <View style={styles.flex}>
-              <Txt size={21} weight="bold">
+              <Txt wrap size={21} weight="bold">
                 {c.name}
               </Txt>
               <Txt size={fontSize.listAmount} weight="bold" color={c.balance_poisha > 0 ? colors.bakiInk : c.balance_poisha < 0 ? colors.saleDark : colors.muted}>
                 {c.balance_poisha < 0 ? `অগ্রিম ${formatTaka(-c.balance_poisha)}` : formatTaka(c.balance_poisha)}
               </Txt>
             </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${c.name} এর নাম বদলান`}
+              onPress={() => rename.open(c)}
+              style={({ pressed }) => [styles.edit, pressed && styles.pressed]}
+            >
+              <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
+            </Pressable>
             <ListenButton name={`${c.name} এর হিসাব`} text={balanceWords(c)} size={24} color={colors.sale} style={styles.play} />
           </Pressable>
         )}
@@ -105,6 +117,7 @@ export default function BakiScreen() {
           </Txt>
         </Pressable>
       </View>
+      {rename.element}
     </SafeAreaView>
   );
 }
@@ -134,6 +147,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
   },
+  edit: { width: size.iconButton, height: size.iconButton, borderRadius: radius.sm, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
   play: {
     width: size.listTile,
     height: size.listTile,

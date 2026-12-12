@@ -5,6 +5,8 @@ import type { ParseContext } from '../../parser/types';
 import {
   createVoiceLog,
   customerBalances,
+  customerByName,
+  renameCustomer,
   customerHistory,
   ensureDevice,
   findProduct,
@@ -138,6 +140,19 @@ describe('customers: balances, history, phone', () => {
     await saveBasket(s.db, s.w, b, logId, []);
     return s;
   }
+
+  it('renameCustomer: the new name shows in the list and in their হিসাব; balance kept', async () => {
+    const { db, w } = await shop();
+    const karim = (await customerBalances(db)).find((c) => c.name === 'করিম')!;
+    await renameCustomer(db, w, karim.id, 'করিম মিয়া');
+    const list = await customerBalances(db);
+    expect(list.map((c) => [c.name, c.balance_poisha])).toEqual([
+      ['করিম মিয়া', 30000],
+      ['রহিম', 22000],
+    ]);
+    expect((await customerByName(db, 'করিম'))).toBeNull();
+    expect((await customerByName(db, 'করিম মিয়া'))?.id).toBe(karim.id);
+  });
 
   it('balance = baki − joma, biggest first; total owed', async () => {
     const { db } = await shop();

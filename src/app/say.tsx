@@ -15,6 +15,7 @@ import { writer } from '../device';
 import { fixedAsParsed } from '../domain/entry';
 import { joinWav } from '../domain/wav';
 import { within } from '../domain/within';
+import { renameFromSaid } from '../domain/rename';
 import { EXAMPLE_BN, clipUri, examplesSpeech, sayExamples, customerLookup, fixedProblemWords, heardErrorWords, joinPieces, leaveTo, readKeyboardText } from '../domain/keyboard';
 import { OFFLINE_NOTHING_WORDS, OFFLINE_SAVED_WORDS, OFFLINE_START_WORDS, OFFLINE_UNSUPPORTED_WORDS, RECORD_LIMITS, isNetworkError } from '../domain/offline';
 import { queueClip } from '../db/understand';
@@ -295,6 +296,16 @@ export default function SayScreen() {
       // file (that took ~1.7 s): the card doesn't need it, and the upload waits QUEUE_DELAY_MS
       const audioPath = words ? null : oneClip();
       const logId = await createVoiceLog(db, w, { transcript: said, source: 'voice', contextTab: tabParam, audioPath });
+      // "সাজুর নাম বদলে সাজ্জাদ" (or "নাম বদলে সাজ্জাদ" from সাজু's screen): that customer's screen asks হ্যাঁ / না
+      const renaming = words ? renameFromSaid(said, names.customers, aliases, customer) : null;
+      const target = renaming ? await customerByName(db, renaming.from) : null;
+      if (renaming && target) {
+        await setOutcome(db, w, logId, 'unsupported', { intent: 'customer_rename' });
+        leaving.current = true;
+        stopSpeaking();
+        nav.replace({ pathname: '/customer/[id]', params: { id: target.id, rename: renaming.to } });
+        return;
+      }
       const lookup = words && canLookup ? customerLookup(said, names.customers, aliases) : null;
       const found = lookup ? await customerByName(db, lookup) : null;
       if (found) {

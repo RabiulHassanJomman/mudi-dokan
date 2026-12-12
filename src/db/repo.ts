@@ -615,6 +615,20 @@ export const getCustomer = (db: Db, id: string) =>
 export const customerByName = (db: Db, name: string) =>
   db.getFirstAsync<CustomerBalance>(`${BALANCE_SQL} AND c.name = ? GROUP BY c.id ORDER BY c.created_at LIMIT 1`, name.trim());
 
+/**
+ * নাম বদলানো (✏️ or "সাজুর নাম বদলে সাজ্জাদ"): the customers row is master data, so its name is
+ * set in place (updated_at bumped, synced like any customer change); every entry shows the new
+ * name, since entries point at the customer by id.
+ */
+export async function renameCustomer(db: Db, w: Writer, id: string, name: string): Promise<void> {
+  await db.runAsync(
+    "UPDATE customers SET name = ?, updated_at = MAX(updated_at + 1, ?) WHERE id = ? AND party_type = 'customer'",
+    name,
+    w.now(),
+    id,
+  );
+}
+
 export async function setCustomerPhone(db: Db, w: Writer, id: string, phone: string | null): Promise<void> {
   await db.runAsync('UPDATE customers SET phone = ?, updated_at = ? WHERE id = ?', phone, w.now(), id);
 }

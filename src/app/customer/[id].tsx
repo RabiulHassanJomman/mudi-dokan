@@ -9,6 +9,7 @@ import { ListenButton } from '../../components/ListenButton';
 import { Icon } from '../../components/Icon';
 import { ClipIcon } from '../../components/ClipIcon';
 import { PhoneSheet } from '../../components/PhoneSheet';
+import { useRenameCustomer } from '../../components/RenameCustomer';
 import { Txt } from '../../components/Txt';
 import { useDeleteEntry, usePartyDelete } from '../../components/DeleteEntry';
 import { deleteWords } from '../../domain/delete';
@@ -36,15 +37,21 @@ export default function CustomerScreen() {
   const synced = useDataVersion();
   const clip = useClipPlayer();
   const sumRead = useReadAloud();
-  /** summary=1: opened by saying the name in the বাকি tab: read the summary once it loads. */
-  const { id, summary } = useLocalSearchParams<{ id: string; summary?: string }>();
+  /**
+   * summary=1: opened by saying the name in the বাকি tab: read the summary once it loads.
+   * rename=<name>: opened by "সাজুর নাম বদলে সাজ্জাদ" in বলুন: ask to rename once it loads.
+   */
+  const { id, summary, rename: renameTo } = useLocalSearchParams<{ id: string; summary?: string; rename?: string }>();
   const toRead = useRef(summary === '1');
+  const toRename = useRef(renameTo ?? null);
   const [c, setC] = useState<CustomerBalance | null>(null);
   const [rows, setRows] = useState<LedgerLine[]>([]);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [reload, setReload] = useState(0);
   const del = useDeleteEntry(() => setReload((n) => n + 1));
   const delCustomer = usePartyDelete('customer', () => nav.back());
+  const reloadNow = () => setReload((n) => n + 1);
+  const rename = useRenameCustomer(reloadNow);
 
   const load = useCallback(async () => {
     // both together, so the summary read on open never sees the customer without their rows
@@ -57,6 +64,14 @@ export default function CustomerScreen() {
       void load();
     }, [load, synced, reload]),
   );
+
+  useEffect(() => {
+    if (!c || !toRename.current) return;
+    const to = toRename.current;
+    toRename.current = null;
+    void rename.ask(c, to);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c]);
 
   useEffect(() => {
     if (!c || !toRead.current) return;
@@ -95,6 +110,14 @@ export default function CustomerScreen() {
           <Icon name="back" size={26} color={colors.ink} strokeWidth={2.2} />
         </Pressable>
         <View style={styles.flex} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${c.name} এর নাম বদলান`}
+          onPress={() => rename.open(c)}
+          style={[styles.round, { backgroundColor: colors.surface }]}
+        >
+          <Icon name="edit" size={24} color={colors.ink} strokeWidth={1.8} />
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${c.name} মুছুন`}
@@ -273,6 +296,7 @@ export default function CustomerScreen() {
 
       {del.sheet}
       {delCustomer.sheet}
+      {rename.element}
       <PhoneSheet
         visible={phoneOpen}
         title={`${c.name} এর ফোন নম্বর`}
