@@ -13,42 +13,54 @@ interface Props {
   keyHeight?: number;
 }
 
-/** ১–৯, ½, ০, ⌫ — 3 × 4, big keys (Pick.dc.html). */
+/** PAD_KEYS in rows of three: ১ ২ ৩ / ৪ ৫ ৬ / ৭ ৮ ৯ / ½ ০ ⌫. */
+const ROWS: readonly (readonly PadKey[])[] = [0, 3, 6, 9].map((i) => PAD_KEYS.slice(i, i + 3));
+
+/**
+ * ১–৯, ½, ০, ⌫ — always 3 × 4, big keys (Pick.dc.html). The layout never changes with the
+ * screen width, ⚙ › লেখার আকার or the phone's own font size: four explicit rows, each key an
+ * equal flex share of its row with a fixed height, and the key labels are not scaled.
+ */
 export function NumberPad({ onKey, allowHalf = true, keyHeight = 60 }: Props) {
   return (
-    <View style={styles.grid}>
-      {PAD_KEYS.map((k) => {
-        const off = k === 'half' && !allowHalf;
-        return (
-          <Pressable
-            key={k}
-            accessibilityRole="button"
-            accessibilityLabel={padKeyLabel(k)}
-            accessibilityState={{ disabled: off }}
-            disabled={off}
-            onPress={() => onKey(k)}
-            style={({ pressed }) => [styles.key, { height: keyHeight }, pressed && styles.pressed, off && styles.off]}
-          >
-            {k === 'back' ? (
-              <Icon name="back" size={30} color={colors.ink} strokeWidth={2.4} />
-            ) : (
-              <Txt size={fontSize.prompt} weight="bold">
-                {k === 'half' ? '½' : toBnDigits(k)}
-              </Txt>
-            )}
-          </Pressable>
-        );
-      })}
+    <View style={styles.pad}>
+      {ROWS.map((row) => (
+        <View key={row.join()} style={styles.row}>
+          {row.map((k) => {
+            const off = k === 'half' && !allowHalf;
+            return (
+              <Pressable
+                key={k}
+                accessibilityRole="button"
+                accessibilityLabel={padKeyLabel(k)}
+                accessibilityState={{ disabled: off }}
+                disabled={off}
+                onPress={() => onKey(k)}
+                style={({ pressed }) => [styles.key, { height: keyHeight }, pressed && styles.pressed, off && styles.off]}
+              >
+                {k === 'back' ? (
+                  <Icon name="back" size={30} color={colors.ink} strokeWidth={2.4} />
+                ) : (
+                  // fixed: not scaled by ⚙ › লেখার আকার; allowFontScaling off: nor by the phone's font size
+                  <Txt size={fontSize.prompt} weight="bold" fixed allowFontScaling={false}>
+                    {k === 'half' ? '½' : toBnDigits(k)}
+                  </Txt>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  // three per row: (100% − 2 gaps) / 3
+  pad: { gap: spacing.xs },
+  row: { flexDirection: 'row', gap: spacing.xs },
   key: {
-    width: '31.9%',
-    flexGrow: 1,
+    flex: 1,
+    minWidth: 0,
     borderRadius: radius.tab,
     backgroundColor: colors.surface,
     alignItems: 'center',
