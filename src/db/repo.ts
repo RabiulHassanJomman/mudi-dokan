@@ -4,7 +4,7 @@
  * tested on node:sqlite.
  */
 import { basketSummary, storedLine, type BasketDraft, type ProductInfo } from '../domain/basket';
-import { ZERO_FLOWS, dayStart, netCash, openingAnchor, settleDay, type CashAnchor, type CashFlows, type NoteCounts, type OpeningSource, type PartyDay, type ProfitInput } from '../domain/cash';
+import { ZERO_FLOWS, dayStart, netCash, openingAnchor, settleDay, type CashAnchor, type CashFlows, type NoteCounts, type OpeningSource, type ProfitInput } from '../domain/cash';
 import type { StoredEntry, StoredSaleLine } from '../domain/fix';
 import type { EntryTable, RawEntry } from '../domain/history';
 import { customerPlan, productPlan, type DeleteCheck, type DeletePlan } from '../domain/delete';
@@ -702,7 +702,7 @@ export const recentEntries = (db: Db, limit = 3) =>
  * Today's sales (plus আজ বিক্রি set by hand) and new baki (credit sales + plain বাকি entries);
  * the shop-local day starts at `dayStart`.
  */
-/** আজ বিক্রি / আজ বাকি from dayStart on, with জমা counted (domain/cash.settleDay). */
+/** আজ বিক্রি / আজ বাকি from dayStart on: every জমা in বিক্রি, every বাকি in বাকি (domain/cash.settleDay). */
 export async function todayTotals(db: Db, dayStart: number): Promise<{ sales: number; baki: number }> {
   const r = await db.getFirstAsync<{ sales: number | null }>(
     `SELECT (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_sales WHERE at >= ?)
@@ -710,14 +710,13 @@ export async function todayTotals(db: Db, dayStart: number): Promise<{ sales: nu
     dayStart,
     dayStart,
   );
-  const parties = await db.getAllAsync<PartyDay>(
+  const p = await db.getFirstAsync<{ baki: number; joma: number }>(
     `SELECT COALESCE(SUM(CASE WHEN kind = 'baki' THEN amount_poisha END), 0) AS baki,
-            COALESCE(SUM(CASE WHEN kind = 'baki' AND (basket_id IS NOT NULL OR sale_id IS NOT NULL) THEN amount_poisha END), 0) AS creditSales,
             COALESCE(SUM(CASE WHEN kind = 'joma' THEN amount_poisha END), 0) AS joma
-     FROM v_ledger WHERE party_type = 'customer' AND at >= ? GROUP BY party_id`,
+     FROM v_ledger WHERE party_type = 'customer' AND at >= ?`,
     dayStart,
   );
-  return settleDay(r?.sales ?? 0, parties);
+  return settleDay(r?.sales ?? 0, p?.baki ?? 0, p?.joma ?? 0);
 }
 
 // ── cash (আজকের ক্যাশ, নোট গুনুন) ───────────────────────────────

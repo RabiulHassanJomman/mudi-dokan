@@ -15,7 +15,6 @@ import { buildHistory, type HistoryItem } from "../domain/history";
 import { EXAMPLE_BN } from "../domain/keyboard";
 import { monthWords, type MonthSummary } from "../domain/month";
 import {
-  jomaCounted,
   soldDayWords,
   soldLine,
   soldRows,
@@ -53,7 +52,6 @@ export default function SalesScreen() {
     label: string;
   } | null>(null);
   const date = today();
-  const counted = jomaCounted(rows);
 
   useFocusEffect(
     useCallback(() => {
@@ -159,7 +157,7 @@ export default function SalesScreen() {
               </Txt>
             }
             renderItem={({ item: i }) => {
-              const line = soldLine(i, counted.get(i.id));
+              const line = soldLine(i);
               const joma = i.kind === "joma";
               return (
                 <Pressable

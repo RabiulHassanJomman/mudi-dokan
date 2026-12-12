@@ -15,29 +15,9 @@ import { recentLine } from './recent';
 export const soldRows = (items: readonly HistoryItem[]): HistoryItem[] =>
   items.filter((i) => (i.kind === 'sale' || i.kind === 'sales_adjust' || i.kind === 'joma') && !i.voided);
 
-/**
- * জমা row id → the part of it that counts in আজ বিক্রি. A customer's জমা first pays back that
- * day's বাকিতে বিক্রি (already in the total), the earlier জমা first; the rest counts.
- * Same result as settleDay: plain বাকি never changes what counts.
- */
-export function jomaCounted(rows: readonly HistoryItem[]): Map<string, number> {
-  const credit = new Map<string, number>();
-  for (const r of rows) if (r.kind === 'sale' && r.credit) credit.set(r.customer ?? '', (credit.get(r.customer ?? '') ?? 0) + r.amount_poisha);
-  const out = new Map<string, number>();
-  const joma = rows.filter((r) => r.kind === 'joma').sort((a, b) => a.created_at - b.created_at);
-  for (const j of joma) {
-    const left = credit.get(j.title) ?? 0;
-    const paysSale = Math.min(left, j.amount_poisha);
-    credit.set(j.title, left - paysSale);
-    out.set(j.id, j.amount_poisha - paysSale);
-  }
-  return out;
-}
-
-/** Sales, the hand-set differences and the counted part of each জমা. */
+/** Sales, the hand-set differences and every জমা in full (domain/cash.settleDay). */
 export function soldTotal(rows: readonly HistoryItem[]): number {
-  const counted = jomaCounted(rows);
-  return rows.reduce((s, r) => s + salesPart(r) + (counted.get(r.id) ?? 0), 0);
+  return rows.reduce((s, r) => s + salesPart(r) + (r.kind === 'joma' ? r.amount_poisha : 0), 0);
 }
 
 /** Of the total, what was sold on credit (বাকিতে). */
@@ -58,19 +38,14 @@ export interface SoldLine {
   words: string;
 }
 
-/** `counted`: for a জমা, its part of আজ বিক্রি (jomaCounted); the whole জমা when not given. */
-export function soldLine(i: HistoryItem, counted: number = i.amount_poisha): SoldLine {
+export function soldLine(i: HistoryItem): SoldLine {
   if (i.kind === 'joma') {
-    const before = i.amount_poisha - counted;
     return {
       title: i.title,
-      detail: `${before ? `জমা ${formatTaka(i.amount_poisha)}, বাকিতে বিক্রির ${formatTaka(before)} আগেই ধরা` : 'বাকি জমা দিল'} · ${clock12(i.created_at)}`,
-      amount: formatTaka(counted),
+      detail: `বাকি জমা দিল · ${clock12(i.created_at)}`,
+      amount: formatTaka(i.amount_poisha),
       badge: 'জমা',
-      words:
-        `${i.title} বাকি জমা দিল ${taka(i.amount_poisha)}` +
-        (before ? `, এর মধ্যে ${taka(before)} আজকের বাকিতে বিক্রির, আগেই ধরা` : '') +
-        `। ${spokenClock12(i.created_at)}।`,
+      words: `${i.title} বাকি জমা দিল ${taka(i.amount_poisha)}। ${spokenClock12(i.created_at)}।`,
     };
   }
   if (i.kind === 'sales_adjust') {
@@ -101,7 +76,7 @@ export function soldDayWords(rows: readonly HistoryItem[], day: string): string 
   const joma = rows.filter((r) => r.kind === 'joma');
   if (!sales.length && !set && !joma.length) return `${day} কোনো বিক্রি হয়নি।`;
   const credit = soldOnCredit(sales);
-  const counted = [...jomaCounted(rows).values()].reduce((s, n) => s + n, 0);
+  const counted = joma.reduce((s, r) => s + r.amount_poisha, 0);
   const parts = [credit ? `বাকিতে ${taka(credit)}` : '', counted ? `বাকি জমা থেকে ${taka(counted)}` : ''].filter(Boolean);
   return (
     `${day} ${toBnDigits(sales.length)}টি বিক্রি${joma.length ? ` আর ${toBnDigits(joma.length)}টি জমা` : ''}, মোট ${taka(soldTotal(rows))}।` +

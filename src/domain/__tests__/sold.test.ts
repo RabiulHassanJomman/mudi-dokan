@@ -1,6 +1,6 @@
 /** আজকের বিক্রি: one day's sales, one row per sale basket, with clip, time and the day's total. */
 import { buildHistory, type RawEntry } from '../history';
-import { jomaCounted, soldDayWords, soldLine, soldOnCredit, soldRows, soldTotal } from '../sold';
+import { soldDayWords, soldLine, soldOnCredit, soldRows, soldTotal } from '../sold';
 
 const at = (h: number, m = 0) => new Date(2026, 11, 9, h, m).getTime();
 const raw = (r: Partial<RawEntry> & Pick<RawEntry, 'table' | 'id'>): RawEntry => ({
@@ -136,7 +136,7 @@ describe('আজ বিক্রি set by hand (sales_adjust)', () => {
 describe('জমা on the বিক্রি list (it counts in আজ বিক্রি)', () => {
   it('row: who, time, জমা tag, full amount', () => {
     const j = soldRows(day).find((r) => r.id === 'j1')!;
-    expect(soldLine(j, jomaCounted(soldRows(day)).get('j1'))).toEqual({
+    expect(soldLine(j)).toEqual({
       title: 'রহিম',
       detail: 'বাকি জমা দিল · সকাল ১০:০০',
       amount: '৳ ৩০০',
@@ -145,7 +145,7 @@ describe('জমা on the বিক্রি list (it counts in আজ বি�
     });
   });
 
-  // সাজু bought ৳২০০ on credit at 22:35, then paid ৳৫০০ at 23:00: ৳২০০ of it is that sale (already in the total)
+  // সাজু bought ৳২০০ on credit at 22:35, then paid ৳৫০০ at 23:00: the whole জমা counts (no exception)
   const paidBack = soldRows(
     buildHistory([
       raw({ table: 'sales', id: 's1', title: 'চাল', amount_poisha: 20000, credit: 1, customer: 'সাজু', at: at(22, 35) }),
@@ -154,30 +154,16 @@ describe('জমা on the বিক্রি list (it counts in আজ বি�
     ]),
   );
 
-  it('a credit sale paid back the same day is not counted twice', () => {
-    expect(jomaCounted(paidBack).get('j1')).toBe(30000);
-    expect(soldTotal(paidBack)).toBe(50000);
+  it('a credit sale paid back the same day: sale and জমা both count in full', () => {
+    expect(soldTotal(paidBack)).toBe(70000);
   });
 
-  it('that row shows the part counted, and says why', () => {
+  it('that জমা row shows its full amount', () => {
     const j = paidBack.find((r) => r.id === 'j1')!;
-    expect(soldLine(j, jomaCounted(paidBack).get('j1'))).toMatchObject({
-      detail: 'জমা ৳ ৫০০, বাকিতে বিক্রির ৳ ২০০ আগেই ধরা · রাত ১১:০০',
-      amount: '৳ ৩০০',
-      words: 'সাজু বাকি জমা দিল ৫০০ টাকা, এর মধ্যে ২০০ টাকা আজকের বাকিতে বিক্রির, আগেই ধরা। রাত ১১টায়।',
+    expect(soldLine(j)).toMatchObject({
+      detail: 'বাকি জমা দিল · রাত ১১:০০',
+      amount: '৳ ৫০০',
+      words: 'সাজু বাকি জমা দিল ৫০০ টাকা। রাত ১১টায়।',
     });
-  });
-
-  it('two জমা: the earlier one pays the credit sale first', () => {
-    const rows = soldRows(
-      buildHistory([
-        raw({ table: 'sales', id: 's1', title: 'চাল', amount_poisha: 20000, credit: 1, customer: 'সাজু', at: at(9) }),
-        raw({ table: 'ledger', id: 'j1', kind: 'joma', title: 'সাজু', amount_poisha: 15000, at: at(10) }),
-        raw({ table: 'ledger', id: 'j2', kind: 'joma', title: 'সাজু', amount_poisha: 15000, at: at(11) }),
-      ]),
-    );
-    const c = jomaCounted(rows);
-    expect([c.get('j1'), c.get('j2')]).toEqual([0, 10000]);
-    expect(soldTotal(rows)).toBe(30000);
   });
 });

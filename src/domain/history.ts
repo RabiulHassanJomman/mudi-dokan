@@ -6,7 +6,7 @@
 import { clock12, dayLabel, formatQty, formatTaka, toBnDigits } from '../lib/bn';
 import type { Unit } from '../parser/types';
 import { adjustLine } from './adjust';
-import { settleDay, type PartyDay } from './cash';
+import { settleDay } from './cash';
 import { recentLine, type RecentEntry, type RecentKind } from './recent';
 
 export type EntryTable = 'sales' | 'ledger' | 'expenses' | 'owner_withdrawals' | 'purchases' | 'adjustments';
@@ -262,7 +262,7 @@ export function historyLine(i: HistoryItem): HistoryLine {
 export interface DaySummary {
   /** নগদ + বাকিতে বিক্রি, with আজ বিক্রি set by hand, + জমা (cash.settleDay). */
   salesPoisha: number;
-  /** বাকি given: baki entries + credit sales, less what the same customer paid back that day. */
+  /** বাকি given: baki entries + credit sales; জমা never takes anything off. */
   bakiPoisha: number;
   jomaPoisha: number;
   /** খরচ + মালিক নিল + মাল কেনা (the খরচ filter). */
@@ -271,28 +271,15 @@ export interface DaySummary {
 
 export function daySummary(items: readonly HistoryItem[]): DaySummary {
   const s: DaySummary = { salesPoisha: 0, bakiPoisha: 0, jomaPoisha: 0, outPoisha: 0 };
-  const parties = new Map<string, PartyDay>();
-  const party = (name: string) => {
-    let p = parties.get(name);
-    if (!p) parties.set(name, (p = { baki: 0, creditSales: 0, joma: 0 }));
-    return p;
-  };
   for (const i of items) {
     if (i.voided) continue;
     s.salesPoisha += salesPart(i);
-    if (i.kind === 'sale' && i.credit) {
-      const p = party(i.customer ?? '');
-      p.baki += i.amount_poisha;
-      p.creditSales += i.amount_poisha;
-    }
-    if (i.kind === 'baki') party(i.title).baki += i.amount_poisha;
-    if (i.kind === 'joma') {
-      party(i.title).joma += i.amount_poisha;
-      s.jomaPoisha += i.amount_poisha;
-    }
+    if (i.kind === 'sale' && i.credit) s.bakiPoisha += i.amount_poisha;
+    if (i.kind === 'baki') s.bakiPoisha += i.amount_poisha;
+    if (i.kind === 'joma') s.jomaPoisha += i.amount_poisha;
     if (i.kind === 'expense' || i.kind === 'owner_withdrawal' || i.kind === 'purchase') s.outPoisha += i.amount_poisha;
   }
-  const t = settleDay(s.salesPoisha, [...parties.values()]);
+  const t = settleDay(s.salesPoisha, s.bakiPoisha, s.jomaPoisha);
   s.salesPoisha = t.sales;
   s.bakiPoisha = t.baki;
   return s;

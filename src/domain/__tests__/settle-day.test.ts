@@ -1,4 +1,4 @@
-/** জমা in আজ বিক্রি; বাকি paid back the same day comes off আজ বাকি. */
+/** Every জমা in আজ বিক্রি; every বাকি in আজ বাকি; nothing netted. */
 import { daySummaryWords, settleDay, ZERO_FLOWS } from '../cash';
 import { buildHistory, daySummary, matchesFilter, type RawEntry } from '../history';
 
@@ -23,41 +23,27 @@ const raw = (r: Partial<RawEntry> & Pick<RawEntry, 'table' | 'id'>): RawEntry =>
   ...r,
 });
 
-describe('settleDay', () => {
-  it('জমা for an old বাকি is added to আজ বিক্রি; আজ বাকি unchanged', () => {
-    expect(settleDay(10000, [{ baki: 0, creditSales: 0, joma: 50000 }])).toEqual({ sales: 60000, baki: 0 });
+describe('settleDay: every বাকি in আজ বাকি, every জমা in আজ বিক্রি, nothing netted', () => {
+  it('জমা is added to আজ বিক্রি', () => {
+    expect(settleDay(10000, 0, 50000)).toEqual({ sales: 60000, baki: 0 });
   });
 
-  it('plain বাকি taken and paid back the same day: off আজ বাকি, in আজ বিক্রি', () => {
-    expect(settleDay(0, [{ baki: 30000, creditSales: 0, joma: 30000 }])).toEqual({ sales: 30000, baki: 0 });
+  it('বাকি taken and paid back the same day: বাকি stays in আজ বাকি, জমা in আজ বিক্রি', () => {
+    expect(settleDay(0, 30000, 30000)).toEqual({ sales: 30000, baki: 30000 });
   });
 
-  it('credit sale paid back the same day is not counted twice in আজ বিক্রি', () => {
+  it('a বাকিতে বিক্রি paid back the same day: the জমা still counts in full', () => {
     // বাকিতে বিক্রি ৳300 (already in বিক্রি), then the same person pays ৳300
-    expect(settleDay(30000, [{ baki: 30000, creditSales: 30000, joma: 30000 }])).toEqual({ sales: 30000, baki: 0 });
+    expect(settleDay(30000, 30000, 30000)).toEqual({ sales: 60000, baki: 30000 });
   });
 
-  it('part paid: only that part comes off আজ বাকি', () => {
-    expect(settleDay(0, [{ baki: 50000, creditSales: 0, joma: 20000 }])).toEqual({ sales: 20000, baki: 30000 });
-  });
-
-  it('paid more than today’s বাকি: the rest (old বাকি) is বিক্রি too, আজ বাকি 0', () => {
-    // credit sale ৳200 today + pays ৳500: ৳200 is that sale, ৳300 is old baki
-    expect(settleDay(20000, [{ baki: 20000, creditSales: 20000, joma: 50000 }])).toEqual({ sales: 50000, baki: 0 });
-  });
-
-  it('another person’s জমা does not cut this person’s বাকি', () => {
-    expect(
-      settleDay(0, [
-        { baki: 40000, creditSales: 0, joma: 0 },
-        { baki: 0, creditSales: 0, joma: 10000 },
-      ]),
-    ).toEqual({ sales: 10000, baki: 40000 });
+  it('দোকানের তিন তলা: জমা ৳3,500 and বাকি ৳1,015 the same day', () => {
+    expect(settleDay(0, 101500, 350000)).toEqual({ sales: 350000, baki: 101500 });
   });
 });
 
 describe('খাতা day summary', () => {
-  it('uses the same rule, per customer', () => {
+  it('uses the same rule: credit sale 300 + বাকি 400 = বাকি দিল; sales 300 + জমা 400 = বিক্রি', () => {
     const items = buildHistory([
       raw({ table: 'sales', id: 's1', amount_poisha: 30000, credit: 1, customer: 'করিম', basket_id: 'b1', line_no: 1 }),
       raw({ table: 'ledger', id: 'l0', kind: 'baki', title: 'করিম', amount_poisha: 30000, basket_id: 'b1' }),
@@ -65,7 +51,7 @@ describe('খাতা day summary', () => {
       raw({ table: 'ledger', id: 'l2', kind: 'baki', title: 'রহিম', amount_poisha: 40000, at: T + 20 }),
       raw({ table: 'ledger', id: 'l3', kind: 'joma', title: 'সাজু', amount_poisha: 10000, at: T + 30 }),
     ]);
-    expect(daySummary(items)).toEqual({ salesPoisha: 40000, bakiPoisha: 40000, jomaPoisha: 40000, outPoisha: 0 });
+    expect(daySummary(items)).toEqual({ salesPoisha: 70000, bakiPoisha: 70000, jomaPoisha: 40000, outPoisha: 0 });
   });
 });
 

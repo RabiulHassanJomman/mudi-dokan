@@ -201,27 +201,13 @@ export function profitWords(p: Profit): string {
 
 // ── আজকের হিসাব ───────────────────────────────────────────────
 
-/** One customer's day: বাকি given (creditSales = the part that is বাকিতে বিক্রি), জমা got. */
-export interface PartyDay {
-  baki: number;
-  creditSales: number;
-  joma: number;
-}
-
 /**
- * আজ বিক্রি and আজ বাকি with জমা counted: every জমা is বিক্রি too (money in for goods), except
- * the part paying back a বাকিতে বিক্রি of the same day (that sale is in `sales` already). A customer
- * who took বাকি and paid on the same day: the paid part comes off আজ বাকি.
+ * আজ বিক্রি and আজ বাকি, kept simple (decided Dec 12): every বাকি taken is in আজ বাকি and
+ * nothing is taken off it; every জমা is added to আজ বিক্রি in full, with no exception (even
+ * one paying back a বাকিতে বিক্রি of the same day).
  */
-export function settleDay(sales: number, parties: readonly PartyDay[]): { sales: number; baki: number } {
-  let s = sales;
-  let baki = 0;
-  for (const p of parties) {
-    const sameDay = Math.min(p.joma, p.baki);
-    s += p.joma - Math.min(sameDay, p.creditSales);
-    baki += p.baki - sameDay;
-  }
-  return { sales: s, baki };
+export function settleDay(sales: number, baki: number, joma: number): { sales: number; baki: number } {
+  return { sales: sales + joma, baki };
 }
 
 /** "আজ বিক্রি … বাকি দিলাম … জমা পেলাম … খরচ … হাতে থাকার কথা … টাকা।" `day`: settleDay's totals. */
