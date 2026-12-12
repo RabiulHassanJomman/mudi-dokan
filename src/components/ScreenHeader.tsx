@@ -37,7 +37,7 @@ export function ScreenHeader({ title, listen, onSettings, onHistory }: Props) {
       return text && [text, unsentWords(sync)].filter(Boolean).join(' ');
     });
   const heading = (
-    <Txt accessibilityRole="header" numberOfLines={2} size={fontSize.headingLg} weight="bold" style={stacked ? undefined : styles.title}>
+    <Txt accessibilityRole="header" size={fontSize.headingLg} weight="bold" style={stacked ? undefined : styles.title}>
       {title}
     </Txt>
   );

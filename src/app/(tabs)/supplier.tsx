@@ -180,7 +180,8 @@ export default function SupplierScreen() {
               <Txt wrap size={21} weight="bold">
                 {s.name}
               </Txt>
-              <Txt wrap size={fontSize.bodyLg} weight="semibold" color={colors.ink2}>
+              {/* a phone number is never split across lines: it shrinks a little to fit instead */}
+              <Txt numberOfLines={1} adjustsFontSizeToFit size={fontSize.bodyLg} weight="semibold" color={colors.ink2}>
                 {s.phone ? phoneShown(s.phone) : 'নম্বর নেই'}
               </Txt>
             </View>

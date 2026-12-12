@@ -181,10 +181,10 @@ export default function HistoryScreen() {
               }}
               style={({ pressed }) => [styles.sumTile, { backgroundColor: t.bg }, pressed && styles.pressed]}
             >
-              <Txt numberOfLines={1} size={fontSize.caption} weight="medium" color={t.ink}>
+              <Txt size={fontSize.caption} weight="medium" color={t.ink}>
                 {t.label}
               </Txt>
-              <Txt numberOfLines={1} size={fontSize.label} weight="bold" color={t.ink}>
+              <Txt size={fontSize.label} weight="bold" color={t.ink}>
                 {formatTaka(t.poisha)}
               </Txt>
             </Pressable>
@@ -224,21 +224,21 @@ export default function HistoryScreen() {
               </View>
               {/* title on its own (up to 2 lines), ৳ under it, then old → new or the detail: nothing is cut short */}
               <View style={styles.flex}>
-                <Txt numberOfLines={2} size={fontSize.bodyLg} weight="bold" style={i.voided && styles.struck}>
+                <Txt size={fontSize.bodyLg} weight="bold" style={i.voided && styles.struck}>
                   {line.title}
                 </Txt>
                 <Txt size={fontSize.label} weight="bold" color={i.voided ? colors.muted : lk.ink} style={i.voided && styles.struck}>
                   {i.table === 'adjustments' ? signedTaka(i.amount_poisha) : `${isOut(i) ? '− ' : ''}${formatTaka(i.amount_poisha)}`}
                 </Txt>
                 {line.old && line.now ? (
-                  <Txt numberOfLines={2} size={fontSize.caption} weight="medium" color={colors.muted}>
+                  <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
                     <Txt size={fontSize.caption} weight="medium" color={colors.muted} style={styles.struck}>
                       {line.old}
                     </Txt>
                     {` → ${line.now}`}
                   </Txt>
                 ) : (i.voided || line.detail !== '') && (
-                  <Txt numberOfLines={i.voided ? 3 : 2} size={fontSize.captionLg} weight="medium" color={colors.ink2}>
+                  <Txt size={fontSize.captionLg} weight="medium" color={colors.ink2}>
                     {i.voided ? voidedByText(i.voidedBy, phones, getDevice().id, i.created_at) : line.detail}
                   </Txt>
                 )}

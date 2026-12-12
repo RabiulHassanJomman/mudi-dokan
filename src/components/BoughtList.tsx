@@ -101,13 +101,13 @@ function Row({ i, clip, onDelete }: { i: HistoryItem; clip: ReturnType<typeof us
       </View>
       {/* name (up to 2 lines), then ৳, then quantity and time: nothing is cut short */}
       <View style={styles.flex}>
-        <Txt numberOfLines={2} size={21} weight="bold">
+        <Txt size={21} weight="bold">
           {line.title}
         </Txt>
         <Txt size={fontSize.button} weight="bold">
           {line.amount}
         </Txt>
-        <Txt numberOfLines={2} size={fontSize.bodyLg} weight="medium" color={colors.ink2}>
+        <Txt size={fontSize.bodyLg} weight="medium" color={colors.ink2}>
           {line.detail}
         </Txt>
       </View>

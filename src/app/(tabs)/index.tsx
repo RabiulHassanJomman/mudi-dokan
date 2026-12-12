@@ -160,10 +160,10 @@ export default function SaleScreen() {
           >
             <Icon name="cash" size={30} color={colors.onColor} />
             <View style={styles.flex}>
-              <Txt numberOfLines={1} size={fontSize.listAmount} weight="bold" color={colors.onColor}>
+              <Txt size={fontSize.listAmount} weight="bold" color={colors.onColor}>
                 {formatTaka(today.sales)}
               </Txt>
-              <Txt numberOfLines={1} size={fontSize.captionLg} weight="medium" color={colors.onColor}>
+              <Txt size={fontSize.captionLg} weight="medium" color={colors.onColor}>
                 আজ বিক্রি
               </Txt>
             </View>
@@ -176,10 +176,10 @@ export default function SaleScreen() {
           >
             <Icon name="book" size={30} color={colors.bakiInk} />
             <View style={styles.flex}>
-              <Txt numberOfLines={1} size={fontSize.listAmount} weight="bold" color={colors.bakiInk}>
+              <Txt size={fontSize.listAmount} weight="bold" color={colors.bakiInk}>
                 {formatTaka(today.baki)}
               </Txt>
-              <Txt numberOfLines={1} size={fontSize.captionLg} weight="medium" color={colors.bakiInk}>
+              <Txt size={fontSize.captionLg} weight="medium" color={colors.bakiInk}>
                 আজ বাকি
               </Txt>
             </View>
@@ -271,7 +271,7 @@ export default function SaleScreen() {
               </View>
               {/* title on its own (up to 2 lines), then ৳ and the detail: nothing is cut short */}
               <View style={styles.flex}>
-                <Txt numberOfLines={2} size={21} weight="bold">
+                <Txt size={21} weight="bold">
                   {line.title}
                 </Txt>
                 <View style={styles.entryMoney}>
@@ -285,7 +285,7 @@ export default function SaleScreen() {
                   )}
                 </View>
                 {line.detail !== '' && line.detail !== line.title && (
-                  <Txt numberOfLines={2} size={fontSize.bodyLg} weight="medium" color={colors.ink2}>
+                  <Txt size={fontSize.bodyLg} weight="medium" color={colors.ink2}>
                     {line.detail}
                   </Txt>
                 )}

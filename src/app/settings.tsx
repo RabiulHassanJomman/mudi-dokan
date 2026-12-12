@@ -91,7 +91,7 @@ export default function SettingsScreen() {
         sum ? `দোকান ও আমার তথ্য: ${sum.shop}, ${sum.me}।` : '',
         `ফোনগুলো: ${phonesLine.replace(' · ', ', ')}। এখানে সব ফোন দেখা, অ্যাডমিন বানানো আর লগ আউট করানো যায়।`,
         totals ? `হিসাব ঠিক করা: হাতে ক্যাশ ${toBnDigits(totals.cash / 100)} টাকা, আজ বিক্রি ${toBnDigits(totals.sales / 100)} টাকা। ভুল হলে চেপে ঠিক করুন।` : '',
-        `${textSizeWords(textSize)} ছোট, স্বাভাবিক, বড় বা অনেক বড় বেছে নিন।`,
+        `${textSizeWords(textSize)} অনেক ছোট, ছোট, স্বাভাবিক, বড় বা অনেক বড় বেছে নিন।`,
         'তারপর ব্যাকআপ, ভয়েস রেকর্ড, ক্রেতার তালিকা আনুন, অ্যাপ আপডেট, অ্যাপ শেখা। সবার নিচে সব তথ্য মুছুন।',
         update.available ? 'নতুন আপডেট আছে।' : '',
       ].join(' ')
@@ -159,7 +159,7 @@ export default function SettingsScreen() {
                   <Txt size={Math.round(24 * t.scale / textSize.scale)} weight="bold" color={on ? colors.onColor : colors.ink}>
                     অ
                   </Txt>
-                  <Txt size={Math.round(fontSize.caption / textSize.scale)} weight="bold" color={on ? colors.onColor : colors.ink2}>
+                  <Txt size={Math.round(fontSize.caption / textSize.scale)} weight="bold" color={on ? colors.onColor : colors.ink2} style={styles.center}>
                     {t.label}
                   </Txt>
                 </Pressable>
@@ -270,10 +270,11 @@ const styles = StyleSheet.create({
   },
   rowDanger: { backgroundColor: DANGER_TINT, borderWidth: 2, borderColor: DANGER_INK },
   badge: { width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  sizes: { flexDirection: 'row', gap: spacing.sm },
+  sizes: { flexDirection: 'row', gap: spacing.xs },
   size: {
     flex: 1,
     minHeight: 76,
+    paddingHorizontal: 2,
     borderRadius: radius.card,
     backgroundColor: colors.surface,
     alignItems: 'center',
@@ -281,6 +282,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
   },
   sizeOn: { backgroundColor: colors.dark },
+  center: { textAlign: 'center' },
   versionBox: { alignItems: 'center', justifyContent: 'center', minHeight: size.minTouch },
   pressed: { opacity: 0.85 },
 });
