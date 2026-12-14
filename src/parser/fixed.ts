@@ -2,11 +2,14 @@
  * Android parsing: the four fixed sentence formats (docs/PLAN.md › Android parsing).
  * The keyword picks the type; the number next to টাকা is the one total.
  *
- *   বাকি   "সাজু বাকি নিয়েছে আদা, চাল, আটা ১০০ টাকা"
+ *   বাকি   "সাজু বাকি নিয়েছে ২ কেজি আটা, ৫ কেজি চাল, ২ টা চিপস ১০০ টাকা"
  *          "সাজু বাকি ১০০ টাকা" (goods may be left out)
  *   নগদ   "নগদ বিক্রি আদা, চাল ১০০ টাকা"
  *   কেনা   "১০০০ টাকার আলু কেনা হয়েছে"
  *   জমা    "সাজু ৫০ টাকা জমা দিয়েছে"
+ *
+ * বাকি / নগদ goods are one text, kept as said with their quantities ("২ কেজি আটা, ৫ কেজি চাল"):
+ * not split into products. Only the number next to টাকা is money.
  *
  * Nothing is guessed: anything missing or doubled is a problem, and the app asks again.
  * Pure TS, separate from parseCommand (typed text).
@@ -32,8 +35,12 @@ export interface FixedCommand {
   /** null with no_match / two_types. */
   kind: FixedKind | null;
   customer?: string;
-  /** In spoken order. Known names and aliases become the product's name; the rest is as spoken. */
-  goods: string[];
+  /**
+   * বাকি / নগদ: every good in one text, as said, with quantities, commas between
+   * ("২ কেজি আটা, ৫ কেজি চাল"); '' when none was said. কেনা: its one product (a known name
+   * or alias becomes the product's name).
+   */
+  goods: string;
   /** Total taka. */
   amount?: number;
   /** Empty = complete, ready for the confirm card. */
@@ -242,13 +249,27 @@ function goodsList(ws: readonly Word[], ctx: FixedContext): string[] {
   return out;
 }
 
+const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
+const bnDigits = (t: string) => t.replace(/[0-9]/g, (d) => BN_DIGITS[Number(d)]!);
+
 /**
- * ➕ on the card: one or more goods typed or said at once ("চাল ডাল", "চাল আর ডাল", "চাল, ডাল").
- * Split as in a sentence: known names and aliases (longest first) and commas / আর / ও split;
- * unknown words between them stay one product ("লাল শাক").
+ * বাকি / নগদ goods as one text: the words as said (quantities too, digits in Bangla), the
+ * sentence's verbs left out; a comma or আর / এবং / ও becomes ", ".
  */
-export function splitGoods(text: string, ctx: FixedContext = {}): string[] {
-  return goodsList(words(text), ctx);
+function goodsText(ws: readonly Word[]): string {
+  const parts: string[][] = [];
+  let run: string[] = [];
+  const flush = () => {
+    if (run.length) parts.push(run);
+    run = [];
+  };
+  for (const w of ws) {
+    if (w.starts) flush();
+    if (SEPARATORS.has(w.text)) flush();
+    else if (!VERBS.has(w.text)) run.push(bnDigits(w.text));
+  }
+  flush();
+  return parts.map((p) => p.join(' ')).join(', ');
 }
 
 export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
@@ -259,8 +280,8 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
   const [kind] = kinds;
   // "সাজুর বাকি কত" asks, it doesn't write
   const question = all.some((w) => K.HOW_MUCH.has(w.text));
-  if (!kind || question) return { kind: null, goods: [], problems: ['no_match'], ...base };
-  if (kinds.size > 1) return { kind: null, goods: [], problems: ['two_types'], ...base };
+  if (!kind || question) return { kind: null, goods: '', problems: ['no_match'], ...base };
+  if (kinds.size > 1) return { kind: null, goods: '', problems: ['two_types'], ...base };
 
   const { amounts, rest } = takeAmounts(all);
   const amount = amounts.length === 1 && amounts[0]! > 0 ? amounts[0] : undefined;
@@ -271,19 +292,21 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
   const customers = ctx.knownCustomers ?? [];
 
   let customer: string | undefined;
-  let goods: string[] = [];
+  let goods = '';
+  let bought: string[] = [];
   if (kind === 'baki') {
     customer = customerName(before, customers);
-    goods = goodsList(after, ctx);
+    goods = goodsText(after);
   } else if (kind === 'cash_sale') {
-    // before নগদ: the buyer, unless it is a product we know
-    const early = goodsList(before, ctx);
+    // before নগদ: the buyer, unless it is a product we know or has a quantity ("২ কেজি আটা নগদ …")
     const products = new Set([...(ctx.knownProducts ?? []), ...Object.values(ctx.productAliases ?? {})].map((p) => p.normalize('NFC')));
-    const earlyAreGoods = early.some((g) => products.has(g));
+    const earlyAreGoods =
+      goodsList(before, ctx).some((g) => products.has(g)) || before.some((w, i) => parseNumber(before.map((x) => x.text), i) !== null);
     if (!earlyAreGoods) customer = customerName(before, customers);
-    goods = [...(earlyAreGoods ? early : []), ...goodsList(after, ctx)];
+    goods = [goodsText(earlyAreGoods ? before : []), goodsText(after)].filter(Boolean).join(', ');
   } else if (kind === 'purchase') {
-    goods = goodsList(without(rest), ctx);
+    bought = goodsList(without(rest), ctx);
+    goods = bought.join(', ');
   } else {
     customer = customerName(without(rest), customers);
   }
@@ -292,8 +315,8 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
   if ((kind === 'baki' || kind === 'joma') && !customer) problems.push('no_customer');
   // a বাকি may be only the name and the amount ("সাজু বাকি ১০০ টাকা")
   // only কেনা needs its product; বাকি and নগদ may be just the amount ("নগদ বিক্রি ১০০ টাকা")
-  if (kind === 'purchase' && !goods.length) problems.push('no_goods');
-  if (kind === 'purchase' && goods.length > 1) problems.push('many_goods');
+  if (kind === 'purchase' && !bought.length) problems.push('no_goods');
+  if (kind === 'purchase' && bought.length > 1) problems.push('many_goods');
   if (amounts.length > 1) problems.push('two_amounts');
   else if (amount === undefined) problems.push('no_amount');
 

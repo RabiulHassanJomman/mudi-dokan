@@ -27,14 +27,14 @@ it('other words stay as they are', () => {
 
 describe('whole sentences', () => {
   it.each([
-    ['সাজু বাকে নিয়েছে চাল ১০০ টেকা', { kind: 'baki', customer: 'সাজু', goods: ['চাল'], amount: 100 }],
-    ['নগত বিকরি ১০০ টাকা', { kind: 'cash_sale', goods: [], amount: 100 }],
+    ['সাজু বাকে নিয়েছে চাল ১০০ টেকা', { kind: 'baki', customer: 'সাজু', goods: 'চাল', amount: 100 }],
+    ['নগত বিকরি ১০০ টাকা', { kind: 'cash_sale', goods: '', amount: 100 }],
     ['সাজু ৫০ ট্যাকা জোমা দিসে', { kind: 'joma', customer: 'সাজু', amount: 50 }],
-    ['সাজু বাকি নিসে চাল ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: ['চাল'], amount: 100 }],
-    ['সাজু বাকি নিলেন ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: [], amount: 100 }],
-    ['আইজ সাজু ভাই বাখী নিয়েসে চাল ১০০ টাহা', { kind: 'baki', customer: 'সাজু', goods: ['চাল'], amount: 100 }],
-    ['নকত বিকরী ২০০ টাখা', { kind: 'cash_sale', goods: [], amount: 200 }],
-    ['১০০০ টাহার আলু কিনসি', { kind: 'purchase', goods: ['আলু'], amount: 1000 }],
+    ['সাজু বাকি নিসে চাল ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: 'চাল', amount: 100 }],
+    ['সাজু বাকি নিলেন ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: '', amount: 100 }],
+    ['আইজ সাজু ভাই বাখী নিয়েসে চাল ১০০ টাহা', { kind: 'baki', customer: 'সাজু', goods: 'চাল', amount: 100 }],
+    ['নকত বিকরী ২০০ টাখা', { kind: 'cash_sale', goods: '', amount: 200 }],
+    ['১০০০ টাহার আলু কিনসি', { kind: 'purchase', goods: 'আলু', amount: 1000 }],
     ['সুমি আফা ৫০ টেকা সোধ দিয়েচে', { kind: 'joma', customer: 'সুমি', amount: 50 }],
   ])('%s', (said, expected) => {
     expect(parseFixed(said)).toMatchObject({ ...expected, problems: [] });

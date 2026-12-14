@@ -16,13 +16,16 @@ interface Props {
   suggest: (text: string) => string[];
   onDone: (name: string) => void;
   onClose: () => void;
+  /** Several lines and an empty answer allowed: the বাকি / নগদ goods text ("২ কেজি আটা, ৫ কেজি চাল"). */
+  long?: boolean;
+  placeholder?: string;
 }
 
 /**
  * A name typed or said (🎤), not only picked from chips: the confirm card's product name
  * (a new product, or a known one by another spelling). Closest known names as chips.
  */
-export function NameSheet({ visible, title, initial, suggest, onDone, onClose }: Props) {
+export function NameSheet({ visible, title, initial, suggest, onDone, onClose, long = false, placeholder = 'নাম লিখুন' }: Props) {
   const [text, setText] = useState(initial);
   const voice = useVoiceOnce();
   useEffect(() => {
@@ -42,7 +45,7 @@ export function NameSheet({ visible, title, initial, suggest, onDone, onClose }:
   const chips = text.trim() ? suggest(text).filter((n) => n !== text.trim()).slice(0, 4) : [];
   const done = (n: string) => {
     voice.stop();
-    if (n.trim()) onDone(n.trim());
+    if (n.trim() || long) onDone(n.trim());
   };
 
   return (
@@ -61,13 +64,14 @@ export function NameSheet({ visible, title, initial, suggest, onDone, onClose }:
             <TextInput
               value={text}
               onChangeText={setText}
-              onSubmitEditing={() => done(text)}
-              returnKeyType="done"
+              onSubmitEditing={long ? undefined : () => done(text)}
+              returnKeyType={long ? 'default' : 'done'}
+              multiline={long}
               autoFocus={false}
               accessibilityLabel={title}
-              placeholder="নাম লিখুন"
+              placeholder={placeholder}
               placeholderTextColor={colors.muted}
-              style={styles.input}
+              style={[styles.input, long && styles.inputLong]}
             />
             <Pressable
               accessibilityRole="button"
@@ -96,13 +100,13 @@ export function NameSheet({ visible, title, initial, suggest, onDone, onClose }:
           )}
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: !text.trim() }}
+            accessibilityState={{ disabled: !text.trim() && !long }}
             onPress={() => done(text)}
-            style={({ pressed }) => [styles.ok, !text.trim() && styles.off, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.ok, !text.trim() && !long && styles.off, pressed && styles.pressed]}
           >
             <Icon name="check" size={30} color={colors.onColor} strokeWidth={2.6} />
             <Txt size={fontSize.button} weight="bold" color={colors.onColor}>
-              {text.trim() ? `“${text.trim()}” রাখুন` : 'ঠিক আছে'}
+              {long ? (text.trim() ? 'রাখুন' : 'মাল খালি রাখুন') : text.trim() ? `“${text.trim()}” রাখুন` : 'ঠিক আছে'}
             </Txt>
           </Pressable>
         </View>
@@ -112,6 +116,7 @@ export function NameSheet({ visible, title, initial, suggest, onDone, onClose }:
 }
 
 const styles = StyleSheet.create({
+  inputLong: { height: undefined, minHeight: 60, maxHeight: 220, paddingVertical: 10 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' },
   sheet: {
     backgroundColor: colors.bg,

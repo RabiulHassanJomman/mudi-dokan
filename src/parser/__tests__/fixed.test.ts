@@ -1,4 +1,4 @@
-import { parseFixed, splitGoods, type FixedCommand, type FixedContext } from '../fixed';
+import { parseFixed, type FixedCommand, type FixedContext } from '../fixed';
 
 const nfc = <T>(v: T): T => JSON.parse(JSON.stringify(v).normalize('NFC')) as T;
 
@@ -8,7 +8,7 @@ type Expected = Partial<Pick<FixedCommand, 'kind' | 'customer' | 'goods' | 'amou
 function ok(text: string, expected: Expected, ctx?: FixedContext): void {
   const r = parseFixed(text, ctx);
   expect({ kind: r.kind, customer: r.customer, goods: r.goods, amount: r.amount, problems: r.problems }).toEqual(
-    nfc({ goods: [], problems: [], ...expected }),
+    nfc({ goods: '', problems: [], ...expected }),
   );
 }
 
@@ -20,15 +20,36 @@ const shop: FixedContext = {
   knownCustomers: ['সাজু', 'আব্দুল করিম', 'সাগর'],
 };
 
+describe('বাকি / নগদ goods: one text, as said, with quantities', () => {
+  it('the whole list in one field; the customer and the টাকা total', () => {
+    ok('সাজু বাকি নিয়েছে ২ কেজি আটা, ৫ কেজি চাল, ২ লিটার তেল, ২ টা চিপস ৫০০ টাকা', {
+      kind: 'baki', customer: 'সাজু', goods: '২ কেজি আটা, ৫ কেজি চাল, ২ লিটার তেল, ২ টা চিপস', amount: 500 }, shop);
+    ok('নগদ বিক্রি ২ কেজি আটা, ৫ কেজি চাল ৬০০ টাকা', { kind: 'cash_sale', goods: '২ কেজি আটা, ৫ কেজি চাল', amount: 600 }, shop);
+  });
+  it('Google’s digits come back as Bangla; number words stay as said', () => {
+    ok('সাজু বাকি 2 কেজি আটা 300 টাকা', { kind: 'baki', customer: 'সাজু', goods: '২ কেজি আটা', amount: 300 }, shop);
+    ok('নগদ বিক্রি দুই কেজি আটা আর এক প্যাকেট চিপস 300 টাকা', { kind: 'cash_sale', goods: 'দুই কেজি আটা, এক প্যাকেট চিপস', amount: 300 });
+  });
+  it('known product names do not split the text', () => {
+    ok('সাজু বাকি নিয়েছে আদা চাল আটা ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: 'আদা চাল আটা', amount: 100 }, shop);
+  });
+  it('goods with a quantity said before নগদ are goods, not a buyer', () => {
+    ok('২ কেজি আটা নগদ বিক্রি ১২০ টাকা', { kind: 'cash_sale', goods: '২ কেজি আটা', amount: 120 });
+  });
+  it('কেনা still takes one product: "পোলাওর চাল" stays one', () => {
+    ok('১০০০ টাকার পোলাওর চাল কেনা হয়েছে', { kind: 'purchase', goods: 'পোলাওর চাল', amount: 1000 }, { knownProducts: ['চাল'] });
+  });
+});
+
 describe('the four formats', () => {
   it('বাকি sale', () => {
-    ok('সাজু বাকি নিয়েছে আদা, চাল, আটা ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: ['আদা', 'চাল', 'আটা'], amount: 100 });
+    ok('সাজু বাকি নিয়েছে আদা, চাল, আটা ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: 'আদা, চাল, আটা', amount: 100 });
   });
   it('নগদ sale', () => {
-    ok('নগদ বিক্রি আদা, চাল ১০০ টাকা', { kind: 'cash_sale', goods: ['আদা', 'চাল'], amount: 100 });
+    ok('নগদ বিক্রি আদা, চাল ১০০ টাকা', { kind: 'cash_sale', goods: 'আদা, চাল', amount: 100 });
   });
   it('stock bought', () => {
-    ok('১০০০ টাকার আলু কেনা হয়েছে', { kind: 'purchase', goods: ['আলু'], amount: 1000 });
+    ok('১০০০ টাকার আলু কেনা হয়েছে', { kind: 'purchase', goods: 'আলু', amount: 1000 });
   });
   it('জমা', () => {
     ok('সাজু ৫০ টাকা জমা দিয়েছে', { kind: 'joma', customer: 'সাজু', amount: 50 });
@@ -47,23 +68,17 @@ describe('the four formats', () => {
 });
 
 describe('how speech-to-text writes it', () => {
-  it('no commas: goods are split by known product names', () => {
-    ok('সাজু বাকি নিয়েছে আদা চাল আটা ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: ['আদা', 'চাল', 'আটা'], amount: 100 }, shop);
-  });
-  it('no commas and unknown goods: kept as spoken', () => {
-    ok('সাজু বাকি নিয়েছে আদা চাল আটা ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: ['আদা চাল আটা'], amount: 100 });
-    ok('নগদ বিক্রি মসুর ডাল চাল ১০০ টাকা', { kind: 'cash_sale', goods: ['মসুর ডাল', 'চাল'], amount: 100 }, shop);
-  });
-  it('multi-word product names and aliases', () => {
-    ok('নগদ বিক্রি লাক্স সাবান চাউল তীর তেল ৩০০ টাকা', { kind: 'cash_sale', goods: ['লাক্স সাবান', 'চাল', 'সয়াবিন তেল'], amount: 300 }, shop);
+  it('no commas: the goods stay one run of words, as said (names and aliases are not split out)', () => {
+    ok('নগদ বিক্রি মসুর ডাল চাল ১০০ টাকা', { kind: 'cash_sale', goods: 'মসুর ডাল চাল', amount: 100 }, shop);
+    ok('নগদ বিক্রি লাক্স সাবান চাউল তীর তেল ৩০০ টাকা', { kind: 'cash_sale', goods: 'লাক্স সাবান চাউল তীর তেল', amount: 300 }, shop);
   });
   it('আর / এবং separate goods', () => {
-    ok('নগদ বিক্রি পেঁয়াজ আর রসুন এবং মরিচ ৮০ টাকা', { kind: 'cash_sale', goods: ['পেঁয়াজ', 'রসুন', 'মরিচ'], amount: 80 });
+    ok('নগদ বিক্রি পেঁয়াজ আর রসুন এবং মরিচ ৮০ টাকা', { kind: 'cash_sale', goods: 'পেঁয়াজ, রসুন, মরিচ', amount: 80 });
   });
   it('বাকী, বাকিতে, নগদে', () => {
-    ok('সাজু বাকী নিছে চাল ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: ['চাল'], amount: 100 });
-    ok('সাজু বাকিতে চাল নিল ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: ['চাল'], amount: 100 });
-    ok('নগদে চাল বিক্রি ১০০ টাকা', { kind: 'cash_sale', goods: ['চাল'], amount: 100 });
+    ok('সাজু বাকী নিছে চাল ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: 'চাল', amount: 100 });
+    ok('সাজু বাকিতে চাল নিল ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: 'চাল', amount: 100 });
+    ok('নগদে চাল বিক্রি ১০০ টাকা', { kind: 'cash_sale', goods: 'চাল', amount: 100 });
   });
   it.each([
     ['100 টাকা', 100],
@@ -79,27 +94,27 @@ describe('how speech-to-text writes it', () => {
     ['১০০৳', 100],
     ['১২.৫০ টাকা', 12.5],
   ])('amount "%s"', (said, amount) => {
-    ok(`নগদ বিক্রি চাল ${said}`, { kind: 'cash_sale', goods: ['চাল'], amount });
+    ok(`নগদ বিক্রি চাল ${said}`, { kind: 'cash_sale', goods: 'চাল', amount });
   });
   it('মোট before the amount is not a goods name', () => {
-    ok('সাজু বাকি নিয়েছে চাল ডাল মোট ৫০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: ['চাল ডাল'], amount: 500 });
+    ok('সাজু বাকি নিয়েছে চাল ডাল মোট ৫০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: 'চাল ডাল', amount: 500 });
   });
   it('a quantity stays with the goods, only the number before টাকা is money', () => {
-    ok('নগদ বিক্রি চাল ২ কেজি, ডাল ১২০ টাকা', { kind: 'cash_sale', goods: ['চাল 2 কেজি', 'ডাল'], amount: 120 });
+    ok('নগদ বিক্রি চাল ২ কেজি, ডাল ১২০ টাকা', { kind: 'cash_sale', goods: 'চাল ২ কেজি, ডাল', amount: 120 });
   });
 });
 
 describe('customer names', () => {
   it('honorifics are dropped', () => {
-    ok('সাজু ভাই বাকি নিয়েছে চাল ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: ['চাল'], amount: 100 });
+    ok('সাজু ভাই বাকি নিয়েছে চাল ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: 'চাল', amount: 100 });
     ok('সুমি আপা ৫০ টাকা জমা দিয়েছে', { kind: 'joma', customer: 'সুমি', amount: 50 });
   });
   it('several words', () => {
-    ok('আব্দুল করিম বাকি নিয়েছে চাল ১০০ টাকা', { kind: 'baki', customer: 'আব্দুল করিম', goods: ['চাল'], amount: 100 }, shop);
+    ok('আব্দুল করিম বাকি নিয়েছে চাল ১০০ টাকা', { kind: 'baki', customer: 'আব্দুল করিম', goods: 'চাল', amount: 100 }, shop);
   });
   it('কে / র / ের endings', () => {
-    ok('সাজুকে বাকি চাল ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: ['চাল'], amount: 100 });
-    ok('সাজুর বাকি চাল ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: ['চাল'], amount: 100 }, shop);
+    ok('সাজুকে বাকি চাল ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: 'চাল', amount: 100 });
+    ok('সাজুর বাকি চাল ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: 'চাল', amount: 100 }, shop);
     ok('করিমের ৫০ টাকা জমা', { kind: 'joma', customer: 'করিম', amount: 50 });
   });
   it('a known name ending in র is not cut', () => {
@@ -107,14 +122,14 @@ describe('customer names', () => {
     ok('সাগর ৫০ টাকা জমা দিয়েছে', { kind: 'joma', customer: 'সাগর', amount: 50 });
   });
   it('নগদ with a buyer', () => {
-    ok('সাজু নগদ নিয়েছে চাল ১০০ টাকা', { kind: 'cash_sale', customer: 'সাজু', goods: ['চাল'], amount: 100 });
+    ok('সাজু নগদ নিয়েছে চাল ১০০ টাকা', { kind: 'cash_sale', customer: 'সাজু', goods: 'চাল', amount: 100 });
   });
   it('known goods said before নগদ are goods, not a buyer', () => {
-    ok('চাল ডাল নগদ বিক্রি ১০০ টাকা', { kind: 'cash_sale', goods: ['চাল', 'ডাল'], amount: 100 }, { knownProducts: ['চাল', 'ডাল'] });
+    ok('চাল ডাল নগদ বিক্রি ১০০ টাকা', { kind: 'cash_sale', goods: 'চাল ডাল', amount: 100 }, { knownProducts: ['চাল', 'ডাল'] });
   });
   it('আজ is not part of a name or the goods', () => {
     ok('আজ সাজু ৫০ টাকা জমা দিয়েছে', { kind: 'joma', customer: 'সাজু', amount: 50 });
-    ok('আজকে ১০০০ টাকার আলু কিনলাম', { kind: 'purchase', goods: ['আলু'], amount: 1000 });
+    ok('আজকে ১০০০ টাকার আলু কিনলাম', { kind: 'purchase', goods: 'আলু', amount: 1000 });
   });
 });
 
@@ -127,7 +142,7 @@ describe('ask again', () => {
     bad('১০০০ টাকার কেনা হয়েছে', { kind: 'purchase', problems: ['no_goods'] });
   });
   it('missing amount: a number without টাকা is not money', () => {
-    bad('সাজু বাকি নিয়েছে চাল', { kind: 'baki', customer: 'সাজু', goods: ['চাল'], problems: ['no_amount'] });
+    bad('সাজু বাকি নিয়েছে চাল', { kind: 'baki', customer: 'সাজু', goods: 'চাল', problems: ['no_amount'] });
     bad('নগদ বিক্রি চাল ১০০', { kind: 'cash_sale', problems: ['no_amount'] });
     bad('সাজু ০ টাকা জমা দিয়েছে', { kind: 'joma', problems: ['no_amount'] });
   });
@@ -143,7 +158,7 @@ describe('ask again', () => {
     bad(text, { kind: null, problems: ['two_types'] });
   });
   it.each(['', 'সাজুর কত', 'চাল ১০০ টাকা', 'আজকের হিসাব'])('no format: "%s"', (text) => {
-    bad(text, { kind: null, goods: [], problems: ['no_match'] });
+    bad(text, { kind: null, goods: '', problems: ['no_match'] });
   });
   it('questions are not entries', () => {
     bad('সাজুর বাকি কত', { kind: null, problems: ['no_match'] });
@@ -163,19 +178,19 @@ describe('real recognizer output (A5, Mac Bangla voice on the Pixel 7, Nov 27)',
     ok('কাউসার স্টোর বাকি ১০০০ ২০০ টাকা', { kind: 'baki', customer: 'কাউসার স্টোর', amount: 1200 });
   });
   it('"বিক্রিতে" is not goods', () => {
-    ok('নগদ বিক্রিতে সাবান ১২০ টাকা', { kind: 'cash_sale', goods: ['সাবান'], amount: 120 });
+    ok('নগদ বিক্রিতে সাবান ১২০ টাকা', { kind: 'cash_sale', goods: 'সাবান', amount: 120 });
   });
   it('digits for numbers', () => {
     ok('সাজু 50 টাকা জমা দিয়েছে', { kind: 'joma', customer: 'সাজু', amount: 50 });
-    ok('১০০০ টাকার আলু কেনা হয়েছে', { kind: 'purchase', goods: ['আলু'], amount: 1000 });
+    ok('১০০০ টাকার আলু কেনা হয়েছে', { kind: 'purchase', goods: 'আলু', amount: 1000 });
   });
 });
 
 describe('কেনা heard as "কেন" / "কিনা" (debug log, Pixel 7, Nov 28)', () => {
   it('at the end of a "… টাকার …" sentence it is কেনা', () => {
-    expect(parseFixed('১০০০ টাকার আলু কেন')).toMatchObject({ kind: 'purchase', goods: ['আলু'], amount: 1000, problems: [] });
-    expect(parseFixed('১০০ টাকার আলু কিনা হয়েছে')).toMatchObject({ kind: 'purchase', goods: ['আলু'], amount: 100, problems: [] });
-    expect(parseFixed('৫০০ টাকার চাল কেনো হইছে।')).toMatchObject({ kind: 'purchase', goods: ['চাল'], amount: 500, problems: [] });
+    expect(parseFixed('১০০০ টাকার আলু কেন')).toMatchObject({ kind: 'purchase', goods: 'আলু', amount: 1000, problems: [] });
+    expect(parseFixed('১০০ টাকার আলু কিনা হয়েছে')).toMatchObject({ kind: 'purchase', goods: 'আলু', amount: 100, problems: [] });
+    expect(parseFixed('৫০০ টাকার চাল কেনো হইছে।')).toMatchObject({ kind: 'purchase', goods: 'চাল', amount: 500, problems: [] });
     // the goods misheard too ("আলু" → "হল", a filler word): still a purchase; the card asks which goods
     expect(parseFixed('১০০০ টাকার হল কেন')).toMatchObject({ kind: 'purchase', amount: 1000, problems: ['no_goods'] });
   });
@@ -220,54 +235,17 @@ describe('more mishearings from the debug log (Pixel 7, Nov 27–28)', () => {
     expect(parseFixed('নবদ্বীপে ৪০০ টাকা', ctx)).toMatchObject({ kind: 'cash_sale', amount: 400, problems: [] });
     expect(parseFixed('নবদ্বীপে চাঁদ একশ টাকা', ctx)).toMatchObject({ kind: 'cash_sale', amount: 100 });
     expect(parseFixed('সাজু নগরদীপি ৫০ টাকা', ctx)).toMatchObject({ kind: 'cash_sale', amount: 50 });
-    expect(parseFixed('নগর বিক্রি চাল ১০০ টাকা', ctx)).toMatchObject({ kind: 'cash_sale', goods: ['চাল'], amount: 100, problems: [] });
+    expect(parseFixed('নগর বিক্রি চাল ১০০ টাকা', ctx)).toMatchObject({ kind: 'cash_sale', goods: 'চাল', amount: 100, problems: [] });
     // নগর alone stays a word
     expect(parseFixed('নগর ১০০ টাকা', ctx).kind).toBeNull();
   });
 
   it('কেনা heard as "কেন" right before হয়েছে, anywhere in a sentence with টাকা', () => {
-    expect(parseFixed('আলু কেন হয়েছে এক হাজার টাকা', ctx)).toMatchObject({ kind: 'purchase', goods: ['আলু'], amount: 1000, problems: [] });
-    expect(parseFixed('২০০ টাকা টুথপেস্ট কেন হয়েছে', ctx)).toMatchObject({ kind: 'purchase', goods: ['টুথপেস্ট'], amount: 200, problems: [] });
+    expect(parseFixed('আলু কেন হয়েছে এক হাজার টাকা', ctx)).toMatchObject({ kind: 'purchase', goods: 'আলু', amount: 1000, problems: [] });
+    expect(parseFixed('২০০ টাকা টুথপেস্ট কেন হয়েছে', ctx)).toMatchObject({ kind: 'purchase', goods: 'টুথপেস্ট', amount: 200, problems: [] });
     // no money: "কেন হয়েছে" (why did it happen) stays
     expect(parseFixed('চাল শেষ কেন হয়েছে', ctx).kind).toBeNull();
   });
 });
 
-describe('splitGoods: ➕ on the card, several goods said at once', () => {
-  const ctx: FixedContext = { knownProducts: ['চাল', 'ডাল', 'তেল', 'সয়াবিন তেল', 'মসুর ডাল'], productAliases: { আটা: 'ময়দা' } };
-  it.each([
-    ['চাল ডাল', ['চাল', 'ডাল']],
-    ['চাল আর ডাল', ['চাল', 'ডাল']],
-    ['চাল, ডাল, তেল', ['চাল', 'ডাল', 'তেল']],
-    ['সয়াবিন তেল মসুর ডাল', ['সয়াবিন তেল', 'মসুর ডাল']],
-    ['সয়াবিন তেল', ['সয়াবিন তেল']],
-    ['আটা চাল', ['ময়দা', 'চাল']],
-    ['লাল শাক, চাল', ['লাল শাক', 'চাল']],
-    ['লাল শাক', ['লাল শাক']],
-    ['  ', []],
-  ])('%s', (said, goods) => {
-    expect(splitGoods(said, ctx)).toEqual(nfc(goods));
-  });
-});
 
-describe('a -র / -ের word before a product belongs to it ("পোলাওর চাল")', () => {
-  const ctx: FixedContext = { knownProducts: ['চাল', 'তেল', 'ডিম', 'ডাল', 'কাপ নুডুলস'] };
-  it.each([
-    ['পোলাওর চাল কাপ নুডুলস', ['পোলাওর চাল', 'কাপ নুডুলস']],
-    ['সরিষার তেল আর মুরগির ডিম', ['সরিষার তেল', 'মুরগির ডিম']],
-    ['ডাল পোলাওর চাল', ['ডাল', 'পোলাওর চাল']],
-    ['বাসমতি পোলাওর চাল', ['বাসমতি পোলাওর চাল']],
-    // a comma or আর between: two goods
-    ['পোলাওর, চাল', ['পোলাওর', 'চাল']],
-    ['পোলাওর আর চাল', ['পোলাওর', 'চাল']],
-    // no -র: as before
-    ['লাল শাক চাল', ['লাল শাক', 'চাল']],
-  ])('%s', (said, goods) => {
-    expect(splitGoods(said, ctx)).toEqual(nfc(goods));
-  });
-
-  it('in a whole sentence too; the customer keeps its -র', () => {
-    ok('সাজু বাকি নিয়েছে সরিষার তেল, চাল ২০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: ['সরিষার তেল', 'চাল'], amount: 200 }, ctx);
-    ok('২০০০ টাকার পোলাওর চাল কেনা হয়েছে', { kind: 'purchase', goods: ['পোলাওর চাল'], amount: 2000 }, ctx);
-  });
-});

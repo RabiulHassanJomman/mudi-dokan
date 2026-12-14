@@ -17,7 +17,7 @@ import { customerHistory, getCustomer, setCustomerPhone, type CustomerBalance, t
 import { writer } from '../../device';
 import { bakiSummary, bakiSummaryWords, balanceWords } from '../../domain/customers';
 import { dayLabel, formatNumber, formatTaka, toBnDigits } from '../../lib/bn';
-import { speak } from '../../lib/speak';
+import { speak, stopSpeaking } from '../../lib/speak';
 import { useClipPlayer } from '../../lib/useClipPlayer';
 import { useReadAloud } from '../../lib/useReadAloud';
 import { colors, fontSize, radius, size, spacing } from '../../theme/tokens';
@@ -266,6 +266,19 @@ export default function CustomerScreen() {
               <Txt size={fontSize.label} weight="bold" color={baki ? colors.bakiInk : colors.saleDark}>
                 {formatTaka(r.amount_poisha)}
               </Txt>
+              {baki && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${what(r)} ঠিক করুন`}
+                  onPress={() => {
+                    stopSpeaking();
+                    nav.push({ pathname: '/confirm', params: { fix: r.basket_id ? `sales:${r.basket_id}` : `ledger:${r.id}` } });
+                  }}
+                  style={styles.edit}
+                >
+                  <Icon name="edit" size={20} color={colors.ink} strokeWidth={1.8} />
+                </Pressable>
+              )}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`${what(r)} মুছুন`}
@@ -317,6 +330,7 @@ export default function CustomerScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: spacing.screen, paddingTop: spacing.screenTop, gap: spacing.md },
   trash: { width: 40, height: 52, alignItems: 'center', justifyContent: 'center' },
+  edit: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   flex: { flex: 1 },
   center: { textAlign: 'center', padding: spacing.lg },

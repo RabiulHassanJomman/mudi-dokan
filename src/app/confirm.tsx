@@ -44,13 +44,10 @@ import {
   entryFromParse,
   entryReadback,
   fixedAsParsed,
-  addEntryGoods,
-  unknownGoods,
-  entryGoods,
-  renameEntryGood,
   renamePurchaseProduct,
   type EntryDraft,
   type LedgerKind,
+  setEntryNote,
 } from '../domain/entry';
 import { addDays, dayStart, daySummaryWords, profitOf, profitWords, today } from '../domain/cash';
 import { basketFromStored, entryFromStored, type StoredEntry } from '../domain/fix';
@@ -70,8 +67,6 @@ import {
   getVoiceLog,
   goodsSaleForFix,
   knownNames,
-  learnGoods,
-  learnedGoods,
   ownerNames,
   pickProducts,
   productAliasMap,
@@ -97,7 +92,7 @@ import { getDevice, writer } from '../device';
 import { UNIT_BN, formatNumber, formatQty, formatTaka, parseTakaInput, toBnDigits } from '../lib/bn';
 import { speak, stopSpeaking } from '../lib/speak';
 import { pickedCommand, pickText, type PickedItem } from '../domain/pick';
-import { parseCommand, splitGoods } from '../parser';
+import { parseCommand } from '../parser';
 import { leaveTo, readKeyboardText, readSaid } from '../domain/keyboard';
 import { voiceTarget } from '../lib/voice';
 import type { Intent, ParseContext, ParsedCommand } from '../parser/types';
@@ -191,13 +186,8 @@ export default function ConfirmScreen() {
   const [saving, setSaving] = useState(false);
   /** The product name sheet: a basket line's key, or null for the purchase. */
   const [renaming, setRenaming] = useState<{ key: string | null; name: string } | null>(null);
-  /** বাকি / নগদ goods line in the name sheet: an index, or null for ➕ a new one. */
-  const [goodSheet, setGoodSheet] = useState<{ at: number | null; name: string } | null>(null);
-  /** Products, aliases and learned goods names: a goods row with none of these gets the closest-products chip. */
-  const [goodsKnown, setGoodsKnown] = useState<string[]>([]);
-  /** Goods names given with ✏️ / ➕ (learned on save), and rows fixed from the chip (heard → product id, alias on save). */
-  const givenGoods = useRef(new Set<string>());
-  const chosenGoods = useRef(new Map<string, { heard: string; productId: string }>());
+  /** বাকি / নগদ goods: the whole text in the sheet ("২ কেজি আটা, ৫ কেজি চাল"), or null = closed. */
+  const [goodSheet, setGoodSheet] = useState<string | null>(null);
   /** ✏️ fix: "এটা বাতিল করবো?" */
   const [askVoid, setAskVoid] = useState(false);
   /** ✏️ fix: what is being fixed. */
@@ -238,9 +228,6 @@ export default function ConfirmScreen() {
       let transcript = '';
       let parsed;
       const names = await knownNames(db);
-      // goods names fixed on earlier cards ("পোলাওর চাল") split whole, like products
-      const learned = await learnedGoods(db);
-      setGoodsKnown([...names.products, ...learned]);
       const aliasesNow = await customerAliasMap(db);
       customersBefore.current = names.customers;
       custAliases.current = aliasesNow;
@@ -279,7 +266,7 @@ export default function ConfirmScreen() {
         if (heardByPhone) {
           // from a customer screen the name need not be said
           const ctx = {
-            knownProducts: [...names.products, ...learned],
+            knownProducts: names.products,
             knownCustomers: [...names.customers, ...Object.keys(aliasesNow)],
             productAliases: await productAliasMap(db),
           };
@@ -300,7 +287,7 @@ export default function ConfirmScreen() {
           }
           await setParsed(db, w, logId.current!, fixedAsParsed(cmd));
           heardCustomer.current = cmd.customer ?? null;
-          const products = await findProducts(db, cmd.goods);
+          const products = await findProducts(db, cmd.kind === 'purchase' && cmd.goods ? [cmd.goods] : []);
           const e = entryFromFixed(cmd, { products, knownCustomers: names.customers });
           if (!alive) return;
           if (e) return showEntry(transcript, e);
@@ -584,43 +571,14 @@ export default function ConfirmScreen() {
     }
     void speak(known ? known.name : `${name}, নতুন মাল`);
   }
-  /** A product typed or said for a বাকি / নগদ goods line: kept whole, a known one by its name. */
-  async function editGood(at: number | null, name: string) {
+  /** The goods typed or said in the sheet replace the whole text. */
+  function editGoods(text: string) {
     setGoodSheet(null);
-    // ➕ may be several at once ("চাল ডাল"); ✏️ is always one name, kept whole
-    const said = at === null
-      ? splitGoods(name, { knownProducts: goodsKnown, productAliases: await productAliasMap(db) })
-      : [name];
-    const names: string[] = [];
-    const heard: string[] = [];
-    for (const n of said) {
-      const known = await findProduct(db, n);
-      names.push(known?.name ?? n);
-      if (!known) givenGoods.current.add(n);
-      heard.push(known ? known.name : `${n}, নতুন মাল`);
-    }
     const e = latestEntry.current;
-    if (e && names.length) setEntry(at === null ? addEntryGoods(e, names) : renameEntryGood(e, at, names[0]!));
-    if (heard.length) void speak(heard.join('। '));
-  }
-  /** The chip under an unknown goods row: the row becomes that product; the heard name its alias on save. */
-  async function chooseGood(at: number, heard: string, name: string) {
-    const p = await findProduct(db, name);
-    const e = latestEntry.current;
-    if (!p || !e) return;
-    setEntry(renameEntryGood(e, at, p.name));
-    chosenGoods.current.set(p.name, { heard, productId: p.id });
-    void speak(p.name);
-  }
-  /** On save: names given with ✏️ / ➕ are learned; a chip choice teaches its heard name. */
-  async function learnFromGoods(e: EntryDraft) {
-    const goods = entryGoods(e);
-    const known = new Set(goodsKnown);
-    await learnGoods(db, goods.filter((g) => givenGoods.current.has(g) && !known.has(g)));
-    for (const g of goods) {
-      const c = chosenGoods.current.get(g);
-      if (c) await addProductAlias(db, writer(), c.heard, c.productId);
-    }
+    if (!e) return;
+    const next = setEntryNote(e, text);
+    setEntry(next);
+    void speak(next.note ?? 'মাল খালি রাখা হলো।');
   }
   const nameSuggestions = (t: string) => {
     const close = suggestProducts(t, catalog).map((p) => p.name);
@@ -748,7 +706,6 @@ export default function ConfirmScreen() {
     decided.current = true;
     try {
       await saveEntry(db, writer(), e, logId.current, firstEntry.current ? diffEntries(firstEntry.current, e) : [], queuedAt.current);
-      await learnFromGoods(e);
       await learnCustomerAlias(heardCustomer.current, e.customerName);
       await doneQueued();
       syncAfterSave();
@@ -1129,23 +1086,12 @@ export default function ConfirmScreen() {
                 onChoose={(n) => void chooseLineProduct(null, n)}
               />
             )}
-            {(entry.kind === 'baki' || entry.kind === 'goods_sale') &&
-              unknownGoods(entry, goodsKnown)
-                .filter((g) => !givenGoods.current.has(g.name))
-                .map((g) => (
-                <ProductSuggest
-                  key={`${g.at}-${g.name}`}
-                  spoken={g.name}
-                  choices={productChoices(g.name)}
-                  onChoose={(n) => void chooseGood(g.at, g.name, n)}
-                />
-              ))}
             <EntryForm
               entry={entry}
               known={known}
               onChange={editEntry}
               onRenameProduct={() => openRename(null, entry.purchase?.productName ?? null)}
-              onEditGood={(at) => setGoodSheet({ at, name: at === null ? '' : (entryGoods(entry)[at] ?? '') })}
+              onEditGoods={() => setGoodSheet(entry.note ?? '')}
             />
             {fixing && <VoidButton onPress={() => setAskVoid(true)} />}
           </ScrollView>
@@ -1163,10 +1109,12 @@ export default function ConfirmScreen() {
       />
       <NameSheet
         visible={goodSheet !== null}
-        title={goodSheet?.at === null ? 'কোন মাল? — লিখুন বা বলুন' : 'মালের নাম — লিখুন বা বলুন'}
-        initial={goodSheet?.name ?? ''}
-        suggest={nameSuggestions}
-        onDone={(n) => void editGood(goodSheet?.at ?? null, n)}
+        title="কী কী মাল? — লিখুন বা বলুন"
+        initial={goodSheet ?? ''}
+        suggest={() => []}
+        onDone={editGoods}
+        long
+        placeholder="যেমন: ২ কেজি আটা, ৫ কেজি চাল"
         onClose={() => setGoodSheet(null)}
       />
       <ConfirmSheet

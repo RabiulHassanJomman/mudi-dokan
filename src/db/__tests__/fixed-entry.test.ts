@@ -1,6 +1,6 @@
 /** Android parsing, saved: নগদ goods sale and money-only কেনা, next to বাকি and জমা. */
 import { dayStart, today } from '../../domain/cash';
-import { entryFromFixed, entryReadback, setEntryAmount, stepPurchase, withEntryCustomer, GOODS_PRODUCT_ID } from '../../domain/entry';
+import { entryFromFixed, entryReadback, setEntryAmount, setEntryNote, stepPurchase, withEntryCustomer, GOODS_PRODUCT_ID } from '../../domain/entry';
 import { entryFromStored } from '../../domain/fix';
 import { buildHistory } from '../../domain/history';
 import { recentLine } from '../../domain/recent';
@@ -18,7 +18,7 @@ type Phone = Awaited<ReturnType<typeof phoneOf>>;
 async function draftOf(db: TestDb, said: string) {
   const names = await knownNames(db);
   const cmd = parseFixed(said, { knownProducts: names.products, knownCustomers: names.customers });
-  const products = await findProducts(db, cmd.goods);
+  const products = await findProducts(db, cmd.goods ? [cmd.goods] : []);
   return entryFromFixed(cmd, { products, knownCustomers: names.customers });
 }
 
@@ -105,6 +105,20 @@ describe('নগদ goods sale', () => {
     await voidEntry(p.db, p.w, 'sales', id);
     expect(await flows(p.db)).toMatchObject({ cashSales: 0 });
     expect(await goodsSaleForFix(p.db, id)).toBeNull();
+  });
+
+  it('বাকি: the whole goods list is one text; ✏️ fixes only that text (a correction row), the বাকি stays', async () => {
+    const p = await phoneOf('A', null);
+    const id = await say(p, 'সাজু বাকি নিয়েছে ২ কেজি আটা, ৫ কেজি চাল, ২ টা চিপস ৫০০ টাকা', true);
+    const stored = (await entryForFix(p.db, 'ledger', id))!;
+    const d = entryFromStored(stored);
+    expect(d).toMatchObject({ kind: 'baki', customerName: 'সাজু', note: '২ কেজি আটা, ৫ কেজি চাল, ২ টা চিপস', amountPoisha: 50000 });
+    expect(await saveEntryFix(p.db, p.w, stored, setEntryNote(d, '2 কেজি আটা, ৫ কেজি চাল, ৩ টা চিপস'))).toBe(true);
+    expect(await p.db.getAllAsync('SELECT note, corrects_id FROM ledger ORDER BY created_at')).toEqual([
+      { note: '২ কেজি আটা, ৫ কেজি চাল, ২ টা চিপস', corrects_id: null },
+      { note: '২ কেজি আটা, ৫ কেজি চাল, ৩ টা চিপস', corrects_id: id },
+    ]);
+    expect((await customerByName(p.db, 'সাজু'))!.balance_poisha).toBe(50000);
   });
 
   it('a confirmed buyer is saved and owes nothing', async () => {

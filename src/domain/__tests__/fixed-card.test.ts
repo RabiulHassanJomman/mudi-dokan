@@ -1,6 +1,6 @@
 /** Android parsing on the screens: what the confirm card, lists and মাল show. */
 import { parseFixed } from '../../parser/fixed';
-import { addEntryGood, addEntryGoods, unknownGoods, entryFromFixed, entryGoods, entryReadback, fixedAsParsed, removeEntryGood, renameEntryGood, setEntryNote } from '../entry';
+import { entryFromFixed, entryReadback, fixedAsParsed, setEntryNote } from '../entry';
 import { recentLine, type RecentEntry } from '../recent';
 import { stockQtyText, type StockView } from '../stock';
 
@@ -58,55 +58,18 @@ describe('lists', () => {
   });
 });
 
-describe('goods one by one on the card', () => {
-  const kp = { knownProducts: ['তেল', 'চাল'] };
-  const split = () => entryFromFixed(parseFixed('করিম বাকি নিয়েছে সয়াবিন তেল ২০০ টাকা', kp), { products: new Map(), knownCustomers: ['করিম'] })!;
-
-  it('a split name is fixed by removing both and adding the whole name', () => {
-    let d = split();
-    expect(entryGoods(d)).toEqual(['সয়াবিন', 'তেল']);
-    d = removeEntryGood(removeEntryGood(d, 1), 0);
-    expect(entryGoods(d)).toEqual([]);
-    expect(d.note).toBeNull();
-    d = addEntryGood(d, ' সয়াবিন তেল ');
-    expect(entryGoods(d)).toEqual(['সয়াবিন তেল']);
-    expect(d.note).toBe('সয়াবিন তেল');
+describe('the goods: one text on the card', () => {
+  it('the whole list said is the note, quantities and all', () => {
+    const d = entryFromFixed(parseFixed('করিম বাকি নিয়েছে ২ কেজি আটা, ৫ কেজি চাল ৫০০ টাকা'), { products: new Map(), knownCustomers: ['করিম'] })!;
+    expect(d).toMatchObject({ kind: 'baki', customerName: 'করিম', note: '২ কেজি আটা, ৫ কেজি চাল', amountPoisha: 50000 });
+    expect(entryReadback(d)).toContain('২ কেজি আটা, ৫ কেজি চাল');
   });
-
-  it('add keeps spoken order and ignores an empty name', () => {
-    const d = addEntryGood(draft('নগদ বিক্রি চাল ১০০ টাকা'), 'মসুর ডাল');
-    expect(entryGoods(d)).toEqual(['চাল', 'মসুর ডাল']);
-    expect(addEntryGood(d, '  ')).toBe(d);
-    expect(entryReadback(d)).toBe('নগদ বিক্রি: চাল, মসুর ডাল, ১০০ টাকা। ঠিক আছে?');
+  it('✏️ replaces the whole text, tidied', () => {
+    const d = setEntryNote(draft('নগদ বিক্রি চাল ১০০ টাকা'), '  ২ কেজি আটা,   ১ টা সাবান ');
+    expect(d.note).toBe('২ কেজি আটা, ১ টা সাবান');
   });
-
-  it('rename changes one line; an empty rename leaves it', () => {
-    const d = renameEntryGood(split(), 0, 'সয়াবিন তেল');
-    expect(entryGoods(d)).toEqual(['সয়াবিন তেল', 'তেল']);
-    expect(renameEntryGood(d, 1, ' ')).toBe(d);
-  });
-
-  it('a typed note with extra commas and spaces reads as clean goods', () => {
-    expect(entryGoods(setEntryNote(draft('নগদ বিক্রি ১০০ টাকা'), 'চাল,, ডাল ,'))).toEqual(['চাল', 'ডাল']);
-    expect(entryGoods(draft('নগদ বিক্রি ১০০ টাকা'))).toEqual([]);
-  });
-});
-
-describe('➕ several goods at once', () => {
-  it('adds each as its own row, in order; nothing to add leaves the card', () => {
-    const d = addEntryGoods(draft('নগদ বিক্রি চাল ১০০ টাকা'), ['ডাল', ' সয়াবিন তেল ', '']);
-    expect(entryGoods(d)).toEqual(['চাল', 'ডাল', 'সয়াবিন তেল']);
-    expect(addEntryGoods(d, [' '])).toBe(d);
-  });
-});
-
-describe('goods rows that match no saved name (the card offers the closest ones)', () => {
-  it('lists them with their row number; known names, aliases and learned names are left out', () => {
-    const d = addEntryGoods(draft('নগদ বিক্রি ১০০ টাকা'), ['পোলাওর', 'চাল', 'কাব নুডুলস', 'চাউল']);
-    expect(unknownGoods(d, ['চাল', 'চাউল'])).toEqual([
-      { at: 0, name: 'পোলাওর' },
-      { at: 2, name: 'কাব নুডুলস' },
-    ]);
-    expect(unknownGoods(d, ['চাল', 'চাউল', 'কাব নুডুলস'])).toEqual([{ at: 0, name: 'পোলাওর' }]);
+  it('said again in the sheet: Google’s digits become Bangla; stray commas go', () => {
+    const d = setEntryNote(draft('নগদ বিক্রি চাল ১০০ টাকা'), '2 কেজি আটা,, 5 কেজি চাল ,');
+    expect(d.note).toBe('২ কেজি আটা, ৫ কেজি চাল');
   });
 });

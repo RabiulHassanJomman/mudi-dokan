@@ -174,12 +174,12 @@ export function entryFromFixed(c: FixedCommand, ctx: Pick<EntryContext, 'product
     amountPoisha,
     item: null,
     person: null,
-    note: c.goods.join(', ') || null,
+    note: c.goods || null,
     purchase: null,
   };
   if (c.kind === 'cash_sale') return finalize({ ...base, kind: 'goods_sale' });
   if (c.kind !== 'purchase') return finalize({ ...base, kind: c.kind });
-  const spoken = c.goods[0]!;
+  const spoken = c.goods;
   const product = ctx.products.get(spoken) ?? null;
   const line: PurchaseLine = {
     productName: product?.name ?? spoken,
@@ -199,7 +199,7 @@ export function entryFromFixed(c: FixedCommand, ctx: Pick<EntryContext, 'product
 export function fixedAsParsed(c: FixedCommand): ParsedCommand {
   const base = { confidence: 'high' as const, missing: [], raw: c.raw, normalized: c.normalized };
   if (!c.kind || c.problems.length) return { ...base, intent: 'unknown' };
-  const goods = c.goods.join(', ');
+  const goods = c.goods;
   return {
     ...base,
     intent: c.kind === 'cash_sale' ? 'sale' : c.kind,
@@ -228,30 +228,18 @@ export const setEntryAmount = (d: EntryDraft, amountPoisha: number | null): Entr
 };
 
 export const setEntryItem = (d: EntryDraft, item: string): EntryDraft => finalize({ ...d, item: item.trim() || null });
-/** The goods said with one total (নগদ বিক্রি, বাকি). */
-export const setEntryNote = (d: EntryDraft, note: string): EntryDraft => finalize({ ...d, note: note.trim() || null });
-/** The goods (বাকি / নগদ) one by one, as the card lists them: the note split on commas. */
-export const entryGoods = (d: EntryDraft): string[] =>
-  (d.note ?? '').split(/[,،]/).map((g) => g.trim()).filter(Boolean);
-const withGoods = (d: EntryDraft, goods: readonly string[]): EntryDraft => setEntryNote(d, goods.join(', '));
-/** ➕ one product, kept whole ("সয়াবিন তেল"). */
-export const addEntryGood = (d: EntryDraft, name: string): EntryDraft =>
-  name.trim() ? withGoods(d, [...entryGoods(d), name.trim()]) : d;
-/** ➕ several at once (split by the parser), each its own row. */
-export function addEntryGoods(d: EntryDraft, names: readonly string[]): EntryDraft {
-  const add = names.map((n) => n.trim()).filter(Boolean);
-  return add.length ? withGoods(d, [...entryGoods(d), ...add]) : d;
-}
-/** Goods rows matching no saved name (product, alias or learned): the card offers the closest products. */
-export function unknownGoods(d: EntryDraft, known: readonly string[]): { at: number; name: string }[] {
-  const names = new Set(known.map((k) => k.normalize('NFC').replace(/\s+/g, ' ').trim()));
-  return entryGoods(d)
-    .map((name, at) => ({ at, name }))
-    .filter((g) => !names.has(g.name.normalize('NFC')));
-}
-export const removeEntryGood = (d: EntryDraft, at: number): EntryDraft => withGoods(d, entryGoods(d).filter((_, n) => n !== at));
-export const renameEntryGood = (d: EntryDraft, at: number, name: string): EntryDraft =>
-  name.trim() ? withGoods(d, entryGoods(d).map((g, n) => (n === at ? name.trim() : g))) : d;
+/** The goods said with one total (নগদ বিক্রি, বাকি): one text, as said ("২ কেজি আটা, ৫ কেজি চাল"); spaces tidied. */
+export const setEntryNote = (d: EntryDraft, note: string): EntryDraft =>
+  finalize({ ...d, note: goodsTidy(note) || null });
+const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
+/** Commas and spaces tidied; digits in Bangla (Google writes "2 কেজি"). */
+const goodsTidy = (t: string) =>
+  t
+    .replace(/[0-9]/g, (n) => BN_DIGITS[Number(n)]!)
+    .split(/[,،\n]/)
+    .map((g) => g.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join(', ');
 export const setEntryPerson =(d: EntryDraft, person: string): EntryDraft => finalize({ ...d, person: person.trim() || null });
 
 const purchaseTotal = (l: PurchaseLine) => (l.quantity && l.buyPricePoisha !== null ? Math.round(l.quantity * l.buyPricePoisha) : null);

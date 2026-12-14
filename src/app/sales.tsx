@@ -37,7 +37,7 @@ import {
 
 /**
  * আজকের বিক্রি: every sale of today (নগদ and বাকিতে) and every জমা (it counts in আজ বিক্রি), newest first. Tap a row = hear it;
- * ▶️ = hear the voice it was said with. Day total below. Opens from the home "আজ বিক্রি" tile
+ * ▶️ = hear the voice it was said with; ✏️ on a sale = ঠিক করুন (the card: goods text, amount, …). Day total below. Opens from the home "আজ বিক্রি" tile
  * and "আজকের সব বিক্রি" under the recent rows.
  */
 export default function SalesScreen() {
@@ -253,6 +253,19 @@ export default function SalesScreen() {
                       </Txt>
                     )}
                   </View>
+                  {i.kind === "sale" && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${line.title} ঠিক করুন`}
+                      onPress={() => {
+                        stopSpeaking();
+                        nav.push({ pathname: "/confirm", params: { fix: `${i.table}:${i.id}` } });
+                      }}
+                      style={styles.edit}
+                    >
+                      <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
+                    </Pressable>
+                  )}
                 </Pressable>
               );
             }}
@@ -365,6 +378,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   right: { alignItems: "flex-end" },
+  edit: {
+    width: size.iconButton,
+    height: size.iconButton,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   total: {
     minHeight: size.iconButton,
     paddingHorizontal: spacing.md,

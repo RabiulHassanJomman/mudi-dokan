@@ -3,8 +3,6 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import {
   KIND_BN,
-  entryGoods,
-  removeEntryGood,
   setBuyPrice,
   setEntryAmount,
   setEntryItem,
@@ -28,8 +26,8 @@ interface Props {
   onChange: (next: EntryDraft) => void;
   /** ✏️ the purchase's product name: type or say another (a new product too). */
   onRenameProduct?: () => void;
-  /** বাকি / নগদ goods: open the name sheet for one line (an index) or a new one (null). */
-  onEditGood?: (at: number | null) => void;
+  /** বাকি / নগদ goods: open the sheet with the whole goods text (type or 🎤 say it). */
+  onEditGoods?: () => void;
 }
 
 type PadFor = 'amount' | 'buy' | 'sell' | null;
@@ -46,7 +44,7 @@ const KIND_LOOK: Record<string, { icon: IconName; ink: string; tint: string }> =
 };
 
 /** The confirm card body for বাকি / জমা / খরচ / মালিক নিল / মাল কেনা / নগদ goods sale. Numbers are typed on the big pad. */
-export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGood }: Props) {
+export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods }: Props) {
   const [pad, setPad] = useState<PadFor>(null);
   const ledger = entry.kind === null || entry.kind === 'baki' || entry.kind === 'joma';
   const look = KIND_LOOK[entry.kind ?? 'baki']!;
@@ -75,7 +73,7 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGood 
           </View>
           {bad('no_kind') && <Hint text="বাকি না জমা? উপরে বেছে নিন।" />}
           {entry.kind === 'baki' && (
-            <Goods label="কী কী নিল?" goods={entryGoods(entry)} onEdit={onEditGood} onRemove={(at) => onChange(removeEntryGood(entry, at))} />
+            <Goods label="কী কী নিল?" text={entry.note} onEdit={onEditGoods} />
           )}
           <CustomerPicker
             label={entry.kind === 'joma' ? 'কার জমা?' : 'কার বাকি?'}
@@ -89,7 +87,7 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGood 
 
       {entry.kind === 'goods_sale' && (
         <>
-          <Goods label="কী কী বিক্রি?" goods={entryGoods(entry)} onEdit={onEditGood} onRemove={(at) => onChange(removeEntryGood(entry, at))} />
+          <Goods label="কী কী বিক্রি?" text={entry.note} onEdit={onEditGoods} />
           <CustomerPicker
             label="ক্রেতা (খালি রাখা যায়)"
             name={entry.customerName}
@@ -226,42 +224,25 @@ function Field(props: { label: string; value: string | null; warn: boolean; plac
 }
 
 /** One row per product (a whole name, "সয়াবিন তেল"): ✏️ to rename, ✕ to remove, ➕ to add one. */
-function Goods(props: { label: string; goods: string[]; onEdit?: (at: number | null) => void; onRemove: (at: number) => void }) {
+/** All the goods in one box, as said ("২ কেজি আটা, ৫ কেজি চাল"); tap to type or 🎤 say them again. */
+function Goods(props: { label: string; text: string | null; onEdit?: () => void }) {
   return (
     <View style={styles.fieldRow}>
       <Txt size={fontSize.label} weight="bold">
         {props.label}
       </Txt>
-      {props.goods.map((g, at) => (
-        <View key={`${at}-${g}`} style={styles.goodRow}>
-          <View style={[styles.goodTile, { backgroundColor: productTiles[g] ?? colors.neutralTint }]}>
-            <Icon name={productIcon(g)} size={22} color={colors.ink} strokeWidth={1.6} />
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${g}, নাম বদলান`}
-            accessibilityState={{ disabled: !props.onEdit }}
-            onPress={() => props.onEdit?.(at)}
-            style={styles.goodName}
-          >
-            <Txt size={fontSize.label} weight="bold" style={styles.flex}>
-              {g}
-            </Txt>
-            {props.onEdit && <Icon name="edit" size={20} color={colors.ink2} strokeWidth={1.8} />}
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={`${g} বাদ দিন`} onPress={() => props.onRemove(at)} style={styles.goodRemove}>
-            <Icon name="close" size={22} color={colors.bakiInk} strokeWidth={2.4} />
-          </Pressable>
-        </View>
-      ))}
-      {props.onEdit && (
-        <Pressable accessibilityRole="button" accessibilityLabel="মাল যোগ করুন" onPress={() => props.onEdit?.(null)} style={styles.goodAdd}>
-          <Icon name="plus" size={22} color={colors.stock} strokeWidth={2.6} />
-          <Txt size={fontSize.label} weight="bold" color={colors.stock}>
-            মাল যোগ করুন
-          </Txt>
-        </Pressable>
-      )}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${props.text ?? 'মাল খালি'}, বদলান`}
+        accessibilityState={{ disabled: !props.onEdit }}
+        onPress={props.onEdit}
+        style={styles.goodsBox}
+      >
+        <Txt size={fontSize.label} weight="bold" color={props.text ? colors.ink : colors.muted} style={styles.flex}>
+          {props.text ?? 'মাল লেখা নেই (খালি রাখা যায়)'}
+        </Txt>
+        {props.onEdit && <Icon name="edit" size={22} color={colors.ink2} strokeWidth={1.8} />}
+      </Pressable>
     </View>
   );
 }
@@ -327,20 +308,17 @@ const styles = StyleSheet.create({
     fontSize: fontSize.label,
     color: colors.ink,
   },
-  goodRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: size.iconButton },
-  goodTile: { width: 40, height: 40, borderRadius: radius.icon, alignItems: 'center', justifyContent: 'center' },
-  goodName: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: size.iconButton },
-  goodRemove: { width: size.iconButton, height: size.iconButton, borderRadius: radius.icon, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bakiTint },
-  goodAdd: {
-    minHeight: size.iconButton,
+  goodsBox: {
+    minHeight: 64,
     borderRadius: radius.icon,
     borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: colors.stock,
+    borderColor: colors.border,
+    backgroundColor: colors.bg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
+    gap: spacing.sm,
   },
   purchase: { gap: spacing.sm },
   qtyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
