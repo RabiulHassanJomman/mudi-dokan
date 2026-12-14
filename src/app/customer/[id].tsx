@@ -251,57 +251,60 @@ export default function CustomerScreen() {
               onPress={() => void speak(`${dayLabel(r.created_at)}, ${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।`)}
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}
             >
-              <View style={[styles.sign, { backgroundColor: baki ? colors.baki : colors.sale }]}>
-                <Icon name={baki ? 'plus' : 'minus'} size={20} color={colors.onColor} strokeWidth={3} />
-              </View>
-              <View style={styles.flex}>
-                {/* what was taken wraps onto as many lines as it needs: never cut short */}
-                <Txt wrap size={fontSize.body} weight="bold">
+              {/* line 1: what was taken gets the card's full width, wrapping only as far as it needs: never cut short */}
+              <View style={styles.rowTop}>
+                <View style={[styles.sign, { backgroundColor: baki ? colors.baki : colors.sale }]}>
+                  <Icon name={baki ? 'plus' : 'minus'} size={20} color={colors.onColor} strokeWidth={3} />
+                </View>
+                <Txt wrap size={fontSize.body} weight="bold" style={styles.what}>
                   {what(r)}
                 </Txt>
-                <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
+              </View>
+              {/* line 2: day, amount and the buttons */}
+              <View style={styles.rowBottom}>
+                <Txt size={fontSize.caption} weight="medium" color={colors.muted} style={styles.flex}>
                   {dayLabel(r.created_at)}
                 </Txt>
-              </View>
-              <Txt size={fontSize.label} weight="bold" color={baki ? colors.bakiInk : colors.saleDark}>
-                {formatTaka(r.amount_poisha)}
-              </Txt>
-              {baki && (
+                <Txt size={fontSize.label} weight="bold" color={baki ? colors.bakiInk : colors.saleDark}>
+                  {formatTaka(r.amount_poisha)}
+                </Txt>
+                {baki && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${what(r)} ঠিক করুন`}
+                    onPress={() => {
+                      stopSpeaking();
+                      nav.push({ pathname: '/confirm', params: { fix: r.basket_id ? `sales:${r.basket_id}` : `ledger:${r.id}` } });
+                    }}
+                    style={styles.edit}
+                  >
+                    <Icon name="edit" size={20} color={colors.ink} strokeWidth={1.8} />
+                  </Pressable>
+                )}
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`${what(r)} ঠিক করুন`}
-                  onPress={() => {
-                    stopSpeaking();
-                    nav.push({ pathname: '/confirm', params: { fix: r.basket_id ? `sales:${r.basket_id}` : `ledger:${r.id}` } });
-                  }}
-                  style={styles.edit}
+                  accessibilityLabel={`${what(r)} মুছুন`}
+                  onPress={() =>
+                    del.ask({
+                      table: r.basket_id ? 'sales' : 'ledger',
+                      id: r.basket_id ?? r.id,
+                      text: deleteWords(`${c.name}, ${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।`),
+                    })
+                  }
+                  style={styles.trash}
                 >
-                  <Icon name="edit" size={20} color={colors.ink} strokeWidth={1.8} />
+                  <Icon name="trash" size={20} color={colors.bakiInk} />
                 </Pressable>
-              )}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${what(r)} মুছুন`}
-                onPress={() =>
-                  del.ask({
-                    table: r.basket_id ? 'sales' : 'ledger',
-                    id: r.basket_id ?? r.id,
-                    text: deleteWords(`${c.name}, ${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।`),
-                  })
-                }
-                style={styles.trash}
-              >
-                <Icon name="trash" size={20} color={colors.bakiInk} />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${what(r)} শুনুন`}
-                accessibilityState={{ disabled: !r.audio_path }}
-                onPress={() => (r.audio_path ? clip.toggle(r.audio_path) : void speak(`${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা`))}
-                style={[styles.play, !r.audio_path && styles.dim]}
-              >
-                <ClipIcon state={clip.icon(r.audio_path)} size={20} color={colors.sale} />
-              </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${what(r)} শুনুন`}
+                  accessibilityState={{ disabled: !r.audio_path }}
+                  onPress={() => (r.audio_path ? clip.toggle(r.audio_path) : void speak(`${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা`))}
+                  style={[styles.play, !r.audio_path && styles.dim]}
+                >
+                  <ClipIcon state={clip.icon(r.audio_path)} size={20} color={colors.sale} />
+                </Pressable>
+              </View>
             </Pressable>
           );
         }}
@@ -356,10 +359,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     paddingVertical: spacing.xs,
     paddingHorizontal: spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.xxs,
   },
+  rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  what: { flex: 1, paddingTop: 6 },
+  // line 2 starts under the text, past the 40px sign
+  rowBottom: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: 40 + spacing.sm },
   sign: { width: 40, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   play: { width: 48, height: 48, borderRadius: radius.pill, backgroundColor: colors.saleTint, alignItems: 'center', justifyContent: 'center' },
   dim: { opacity: 0.5 },
