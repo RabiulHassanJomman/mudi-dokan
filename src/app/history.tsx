@@ -11,6 +11,7 @@ import { Txt } from '../components/Txt';
 import { historyRows, phoneNames } from '../db/repo';
 import { getDevice } from '../device';
 import { useDeleteEntry, useRestoreEntry } from '../components/DeleteEntry';
+import { useDayTotalsFix } from '../components/DayTotalsFix';
 import { emptyDayText, entryDeleteText, entryRestoreText, visibleHistory, voidedCount } from '../domain/delete';
 import { addDays, dayStart, today } from '../domain/cash';
 import { dateMonthsAgo, monthLabel, monthOf } from '../domain/month';
@@ -51,6 +52,10 @@ function look(i: HistoryItem): { icon: IconName; tile: string; ink: string } {
       return { icon: productIcon(i.title), tile: colors.stockTint, ink: colors.stock };
     case 'cash_adjust':
     case 'sales_adjust':
+    case 'sales_fix':
+    case 'baki_fix':
+    case 'joma_fix':
+    case 'expense_fix':
       return { icon: 'edit', tile: colors.neutralTint, ink: colors.ink };
   }
 }
@@ -77,6 +82,8 @@ export default function HistoryScreen() {
   const [reload, setReload] = useState(0);
   const del = useDeleteEntry(() => setReload((n) => n + 1));
   const restore = useRestoreEntry(() => setReload((n) => n + 1));
+  /** মোট হিসাব ঠিক করুন: the day's totals set by hand. */
+  const totalsFix = useDayTotalsFix(() => setReload((n) => n + 1));
   const isToday = date === today();
   const title = isToday ? 'আজকের খাতা' : `${dayLabel(dayStart(date))}-এর খাতা`;
 
@@ -223,6 +230,21 @@ export default function HistoryScreen() {
             </Pressable>
           ))}
         </View>
+        {/* the day's totals set by hand (not each entry): any day, earlier months too */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${dayLabel(dayStart(date))}: মোট হিসাব ঠিক করুন`}
+          onPress={() => {
+            stopSpeaking();
+            totalsFix.start(date, sum);
+          }}
+          style={({ pressed }) => [styles.fixTotals, pressed && styles.pressed]}
+        >
+          <Icon name="edit" size={22} color={colors.stock} strokeWidth={2} />
+          <Txt wrap size={fontSize.body} weight="bold" color={colors.stock} style={styles.flexShrink}>
+            মোট হিসাব ঠিক করুন
+          </Txt>
+        </Pressable>
         {!shown.length && (
           <Txt wrap size={fontSize.body} weight="medium" color={colors.muted} style={styles.empty}>
             {emptyDayText(nVoided, showVoided)}
@@ -261,7 +283,7 @@ export default function HistoryScreen() {
                   {line.title}
                 </Txt>
                 <Txt size={fontSize.label} weight="bold" color={i.voided ? colors.muted : lk.ink} style={i.voided && styles.struck}>
-                  {i.table === 'adjustments' ? signedTaka(i.amount_poisha) : `${isOut(i) ? '− ' : ''}${formatTaka(i.amount_poisha)}`}
+                  {i.table === 'adjustments' || i.table === 'total_fixes' ? signedTaka(i.amount_poisha) : `${isOut(i) ? '− ' : ''}${formatTaka(i.amount_poisha)}`}
                 </Txt>
                 {line.old && line.now ? (
                   <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
@@ -290,7 +312,7 @@ export default function HistoryScreen() {
                   </Txt>
                 </Pressable>
               ) : (
-                i.table !== 'adjustments' && (
+                i.table !== 'adjustments' && i.table !== 'total_fixes' && (
                   <Pressable accessibilityRole="button" accessibilityLabel={`${line.title} ঠিক করুন`} onPress={() => fix(i)} style={styles.edit}>
                     <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
                   </Pressable>
@@ -364,6 +386,7 @@ export default function HistoryScreen() {
       )}
       {del.sheet}
       {restore.sheet}
+      {totalsFix.sheets}
     </SafeAreaView>
   );
 }
@@ -386,6 +409,19 @@ const styles = StyleSheet.create({
   filter: { flex: 1, height: size.iconButton, borderRadius: radius.icon, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
   list: { gap: spacing.xs, paddingBottom: spacing.md },
   summary: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  fixTotals: {
+    minHeight: size.iconButton,
+    borderRadius: radius.icon,
+    borderWidth: 2,
+    borderColor: colors.stock,
+    backgroundColor: colors.stockTint,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xxs,
+  },
   sumTile: { flexGrow: 1, flexBasis: '45%', minHeight: 64, borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, justifyContent: 'center' },
   empty: { textAlign: 'center', padding: spacing.xl },
   row: {

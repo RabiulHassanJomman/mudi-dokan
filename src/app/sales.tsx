@@ -192,7 +192,7 @@ export default function SalesScreen() {
                       styles.tile,
                       {
                         backgroundColor:
-                          i.kind === "sales_adjust"
+                          (i.kind === "sales_adjust" || i.kind === "sales_fix" || i.kind === "joma_fix")
                             ? colors.neutralTint
                             : joma
                               ? colors.saleTint
@@ -203,7 +203,7 @@ export default function SalesScreen() {
                   >
                     <Icon
                       name={
-                        i.kind === "sales_adjust"
+                        (i.kind === "sales_adjust" || i.kind === "sales_fix" || i.kind === "joma_fix")
                           ? "edit"
                           : joma
                             ? "book"

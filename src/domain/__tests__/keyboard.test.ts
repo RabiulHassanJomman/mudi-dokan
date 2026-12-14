@@ -46,10 +46,11 @@ describe('reading the typed text', () => {
 describe('what to say when it is not clear', () => {
   const words = (t: string) => fixedProblemWords(parseFixed(t));
   it.each([
-    ['', 'বুঝিনি। বাকি, নগদ, কেনা বা জমা — কোনটা? নমুনার মতো বলুন।'],
-    ['সাজু নগদ বাকি চাল ১০০ টাকা', 'একসাথে দুই রকম বলেছেন। বাকি, নগদ, কেনা বা জমা — একটা বলুন।'],
+    ['', 'বুঝিনি। বাকি, নগদ, কেনা, জমা বা খরচ — কোনটা? নমুনার মতো বলুন।'],
+    ['সাজু নগদ বাকি চাল ১০০ টাকা', 'একসাথে দুই রকম বলেছেন। বাকি, নগদ, কেনা, জমা বা খরচ — একটা বলুন।'],
     ['বাকি নিয়েছে চাল ১০০ টাকা', 'কার নাম বলুন।'],
     ['১০০০ টাকার কেনা হয়েছে', 'কী কী মাল, বলুন।'],
+    ['খরচ ২০০ টাকা', 'কিসের খরচ, বলুন। যেমন: চা নাস্তা খরচ ৫০ টাকা।'],
     ['নগদ বিক্রি চাল', 'কত টাকা বলুন। যেমন: ১০০ টাকা।'],
     ['নগদ বিক্রি চাল ১০০ টাকা ডাল ৫০ টাকা', 'টাকা একবার বলুন: সব মিলিয়ে মোট কত।'],
   ])('"%s"', (text, said) => {
@@ -125,10 +126,11 @@ describe('a sentence heard in pieces (recording mode sends each pause as its own
 });
 
 describe('বলুন examples, labelled by type', () => {
-  it('বিক্রি: only নগদ বিক্রি (with goods, then total only)', () => {
+  it('বিক্রি (home 🎤): নগদ বিক্রি (with goods, then total only) and খরচ', () => {
     expect(sayExamples('sale')).toEqual([
       { label: 'নগদ বিক্রি', text: 'নগদ বিক্রি চাল, ডাল, তেল ৫২০ টাকা' },
       { label: 'নগদ বিক্রি', text: 'নগদ বিক্রি ৩০০ টাকা' },
+      { label: 'খরচ', text: 'চা নাস্তা খরচ ৫০ টাকা' },
     ]);
   });
 
@@ -149,12 +151,12 @@ describe('বলুন examples, labelled by type', () => {
   });
 
   it('হিসাব দেখা is shown only on the বাকি tab', () => {
-    expect(sayExamples('sale', { lookup: true }).map((e) => e.label)).toEqual(['নগদ বিক্রি', 'নগদ বিক্রি']);
+    expect(sayExamples('sale', { lookup: true }).map((e) => e.label)).toEqual(['নগদ বিক্রি', 'নগদ বিক্রি', 'খরচ']);
     expect(sayExamples('purchase', { lookup: true }).map((e) => e.label)).toEqual(['মাল কেনা', 'মাল কেনা']);
   });
 
   it('every label matches what the parser reads the sentence as', () => {
-    const byKind = { cash_sale: 'নগদ বিক্রি', baki: 'বাকি', joma: 'জমা', purchase: 'মাল কেনা' } as const;
+    const byKind = { cash_sale: 'নগদ বিক্রি', baki: 'বাকি', joma: 'জমা', purchase: 'মাল কেনা', expense: 'খরচ' } as const;
     for (const tab of ['sale', 'purchase', 'ledger'] as const)
       for (const ex of sayExamples(tab)) expect(ex.label).toBe(byKind[parseFixed(ex.text).kind!]);
   });

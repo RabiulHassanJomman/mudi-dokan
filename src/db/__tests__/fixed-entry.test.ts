@@ -215,3 +215,19 @@ it('নগদ বিক্রি without goods: a cash sale of the amount, shown
   expect(recent).toMatchObject({ id, kind: 'sale', title: 'নগদ বিক্রি', quantity: null, amount_poisha: 10000 });
   expect(buildHistory(await historyRows(p.db, START, START + 2 * 86_400_000))[0]).toMatchObject({ title: 'নগদ বিক্রি' });
 });
+
+describe('খরচ said into the home 🎤 (Dec 14)', () => {
+  it('saved as a খরচ: lowers cash, shows in খাতা খরচ, no stock', async () => {
+    const p = await phoneOf('A', null);
+    await say(p, 'চা নাস্তা খরচ ৫০ টাকা');
+    await say(p, 'দোকান ভাড়া দিলাম ৩০০০ টাকা');
+    expect(await flows(p.db)).toMatchObject({ expenses: 305000, cashPurchases: 0, sales: 0 });
+    expect(await p.db.getAllAsync('SELECT item, amount_poisha FROM expenses ORDER BY rowid')).toEqual([
+      { item: 'চা নাস্তা', amount_poisha: 5000 },
+      { item: 'দোকান ভাড়া', amount_poisha: 300000 },
+    ]);
+    const h = buildHistory(await historyRows(p.db, START, START + 86_400_000));
+    expect(h.filter((i) => i.kind === 'expense').map((i) => i.title)).toEqual(expect.arrayContaining(['চা নাস্তা', 'দোকান ভাড়া']));
+    expect(await stockList(p.db)).toEqual([]);
+  });
+});

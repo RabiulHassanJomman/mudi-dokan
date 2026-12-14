@@ -5,7 +5,8 @@
  */
 import { clock12, formatQty, formatTaka, spokenClock12, toBnDigits } from '../lib/bn';
 import { adjustLine, signedTaka } from './adjust';
-import { salesPart, type HistoryItem } from './history';
+import { dayFixLine } from './dayFix';
+import { jomaPart, salesPart, type HistoryItem } from './history';
 import { recentLine } from './recent';
 
 /**
@@ -13,11 +14,11 @@ import { recentLine } from './recent';
  * the times আজ বিক্রি was set by hand (sales_adjust) and the জমা, so the total matches the home tile.
  */
 export const soldRows = (items: readonly HistoryItem[]): HistoryItem[] =>
-  items.filter((i) => (i.kind === 'sale' || i.kind === 'sales_adjust' || i.kind === 'joma') && !i.voided);
+  items.filter((i) => (i.kind === 'sale' || i.kind === 'sales_adjust' || i.kind === 'joma' || i.kind === 'sales_fix' || i.kind === 'joma_fix') && !i.voided);
 
-/** Sales, the hand-set differences and every জমা in full (domain/cash.settleDay). */
+/** Sales, the hand-set differences (বিক্রি and জমা fixes too) and every জমা in full (domain/cash.settleDay). */
 export function soldTotal(rows: readonly HistoryItem[]): number {
-  return rows.reduce((s, r) => s + salesPart(r) + (r.kind === 'joma' ? r.amount_poisha : 0), 0);
+  return rows.reduce((s, r) => s + salesPart(r) + jomaPart(r), 0);
 }
 
 /** Of the total, what was sold on credit (বাকিতে). */
@@ -48,8 +49,8 @@ export function soldLine(i: HistoryItem): SoldLine {
       words: `${i.title} বাকি জমা দিল ${taka(i.amount_poisha)}। ${spokenClock12(i.created_at)}।`,
     };
   }
-  if (i.kind === 'sales_adjust') {
-    const l = adjustLine('sales', i.from_poisha ?? 0, i.amount_poisha);
+  if (i.kind === 'sales_adjust' || i.kind === 'sales_fix' || i.kind === 'joma_fix') {
+    const l = i.kind === 'sales_adjust' ? adjustLine('sales', i.from_poisha ?? 0, i.amount_poisha) : dayFixLine(i.kind === 'sales_fix' ? 'sales' : 'joma', i.from_poisha ?? 0, i.amount_poisha);
     return {
       title: l.title,
       detail: `${l.old} → ${l.now} · ${clock12(i.created_at)}`,
@@ -72,7 +73,7 @@ export function soldLine(i: HistoryItem): SoldLine {
 /** 🔊 on the screen. `day`: "আজ", "গতকাল", "৫ ডিসে". */
 export function soldDayWords(rows: readonly HistoryItem[], day: string): string {
   const sales = rows.filter((r) => r.kind === 'sale');
-  const set = rows.some((r) => r.kind === 'sales_adjust');
+  const set = rows.some((r) => r.kind === 'sales_adjust' || r.kind === 'sales_fix' || r.kind === 'joma_fix');
   const joma = rows.filter((r) => r.kind === 'joma');
   if (!sales.length && !set && !joma.length) return `${day} কোনো বিক্রি হয়নি।`;
   const credit = soldOnCredit(sales);

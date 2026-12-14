@@ -311,8 +311,8 @@ describe('v7–v9 (shared by main and exp/gemini-audio)', () => {
     expect(() => db.exec("UPDATE sales SET quantity = 1 WHERE id = 's1'")).toThrow(/append-only/);
   }
 
-  it('v7–v9 are shared by every branch (the latest is now 19)', () => {
-    expect(SCHEMA_VERSION).toBe(19);
+  it('v7–v9 are shared by every branch (the latest is now 20)', () => {
+    expect(SCHEMA_VERSION).toBe(20);
   });
 
   it('v6 shop phone (main) → v9: data kept, new columns null', async () => {
@@ -760,6 +760,42 @@ describe('v10: voided + entry_at (corrections and undo)', () => {
     expect(() => old.exec('UPDATE savings SET amount_poisha = 1')).toThrow(/append-only/);
     expect(() => old.exec('DELETE FROM savings')).toThrow(/append-only/);
     expect(() => insert(old, 'savings', { ...entry('s3'), amount_poisha: -1 })).toThrow(/CHECK/);
+    old.close();
+  });
+  it('v19 shop phone → v20: every row kept (adjustments, savings too); total_fixes empty and append-only', async () => {
+    const old = v9Shop();
+    for (let v = 9; v < 19; v++) old.exec(`${MIGRATIONS[v]}\nPRAGMA user_version = ${v + 1};`);
+    insert(old, 'adjustments', { ...entry('adj1'), target: 'sales', from_poisha: 500000, to_poisha: 550000, amount_poisha: 50000 });
+    insert(old, 'savings', { ...entry('s1'), amount_poisha: 50000, entry_at: now });
+    insert(old, 'purchases', { ...entry('pg1'), product_id: old.prepare('SELECT id FROM products LIMIT 1').get()!.id as string, quantity: 0, buy_price_poisha: 0, total_poisha: 60000, paid_cash: 1, note: '২ কেজি আটা' });
+    const before = dumpAll(old);
+    const stock = old.prepare('SELECT * FROM v_stock ORDER BY product_id').all();
+    const keep = (t: string) => old.prepare(`SELECT * FROM ${t} ORDER BY id`).all();
+    const adjustments = keep('adjustments');
+    const savings = keep('savings');
+    await expect(migrate(adapter(old))).resolves.toBe(19);
+    expect(old.prepare('PRAGMA user_version').get()).toEqual({ user_version: SCHEMA_VERSION });
+    const after = dumpAll(old);
+    for (const t of TABLES) expect(after[t]).toEqual(before[t]);
+    expect(keep('adjustments')).toEqual(adjustments);
+    expect(keep('savings')).toEqual(savings);
+    expect(old.prepare('SELECT * FROM v_stock ORDER BY product_id').all()).toEqual(stock);
+    // a day's total set by hand: entry rules like adjustments, any of the four totals
+    expect(old.prepare('SELECT COUNT(*) AS n FROM total_fixes').get()).toEqual({ n: 0 });
+    for (const [id, target] of [['f1', 'sales'], ['f2', 'baki'], ['f3', 'joma'], ['f4', 'expense']] as const)
+      insert(old, 'total_fixes', { ...entry(id), target, from_poisha: 1000, to_poisha: 3000, amount_poisha: 2000, entry_at: now });
+    insert(old, 'total_fixes', { ...entry('f5'), target: 'baki', from_poisha: 1000, to_poisha: 3000, amount_poisha: 2000, entry_at: now, corrects_id: 'f2', voided: 1 });
+    expect(old.prepare("SELECT id, root_id, rev FROM total_fixes WHERE id IN ('f2', 'f5') ORDER BY id").all()).toEqual([
+      { id: 'f2', root_id: 'f2', rev: 0 },
+      { id: 'f5', root_id: 'f2', rev: 1 },
+    ]);
+    expect(old.prepare('SELECT id, target, at FROM v_total_fixes ORDER BY id').all()).toEqual([
+      { id: 'f1', target: 'sales', at: now },
+      { id: 'f3', target: 'joma', at: now },
+      { id: 'f4', target: 'expense', at: now },
+    ]);
+    expect(() => old.exec('UPDATE total_fixes SET amount_poisha = 1')).toThrow(/append-only/);
+    expect(() => old.exec('DELETE FROM total_fixes')).toThrow(/append-only/);
     old.close();
   });
 

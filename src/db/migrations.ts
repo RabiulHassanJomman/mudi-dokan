@@ -532,14 +532,42 @@ ${rootFill('savings')}
 ${forkSafeView('savings')}
 `;
 
+/**
+ * v20 (Dec 14, user asked): খাতা › মোট হিসাব ঠিক করুন. A day's total বিক্রি / বাকি / জমা / খরচ
+ * set by hand (domain/dayFix), for that day only: target, the total shown before (from_poisha),
+ * the total wanted (to_poisha), amount_poisha = to − from, entry_at = the day. Totals only: not
+ * cash, not a customer's বাকি, not stock. A table of its own (not adjustments, whose target CHECK
+ * allows only cash / sales): a phone on an older version doesn't know the table and skips its
+ * rows instead of failing on them. No CHECK on target, for the same reason; the app reads
+ * only the four it knows.
+ */
+const V20 = `
+CREATE TABLE total_fixes (
+  target TEXT NOT NULL,
+  from_poisha INTEGER NOT NULL,
+  to_poisha INTEGER NOT NULL,
+  amount_poisha INTEGER NOT NULL,
+  voided INTEGER NOT NULL DEFAULT 0 CHECK (voided IN (0,1)),
+  entry_at INTEGER,
+  root_id TEXT,
+  rev INTEGER,
+  ${entry('total_fixes')}
+);
+${noDeleteTrigger('total_fixes')}
+CREATE INDEX total_fixes_corrects ON total_fixes(corrects_id);
+CREATE INDEX total_fixes_created ON total_fixes(created_at);
+${rootFill('total_fixes')}
+${forkSafeView('total_fixes')}
+`;
+
 /** Entry tables added after v11 (same columns, triggers and fork-safe view as ENTRY_TABLES). */
-export const LATER_ENTRY_TABLES = ['adjustments', 'savings'] as const;
+export const LATER_ENTRY_TABLES = ['adjustments', 'savings', 'total_fixes'] as const;
 
 /**
  * Index i holds the SQL that takes the DB from user_version i to i + 1.
  * Append only; never edit or renumber a shipped one.
  */
-export const MIGRATIONS: readonly string[] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19];
+export const MIGRATIONS: readonly string[] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20];
 
 /**
  * Nov 14 fork: an early main build shipped v7 = customers.note (no Gemini columns) while

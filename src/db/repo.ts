@@ -18,6 +18,7 @@ import type { StockRow } from '../domain/stock';
 import type { Role, SetupDraft } from '../domain/setup';
 import { ENTRY_TABLES, LATER_ENTRY_TABLES, noDeleteTrigger } from './migrations';
 import { ADJUST_LABEL, type AdjustTarget } from '../domain/adjust';
+import type { DayFixTarget } from '../domain/dayFix';
 import { enqueueClip } from '../drive/queue';
 import type { ParsedCommand, Unit } from '../parser/types';
 
@@ -733,14 +734,21 @@ export const recentEntries = (db: Db, limit = 3) =>
 export async function todayTotals(db: Db, dayStart: number): Promise<{ sales: number; baki: number }> {
   const r = await db.getFirstAsync<{ sales: number | null }>(
     `SELECT (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_sales WHERE at >= ?)
-              + (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_adjustments WHERE target = 'sales' AND at >= ?) AS sales`,
+              + (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_adjustments WHERE target = 'sales' AND at >= ?)
+              + (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_total_fixes WHERE target = 'sales' AND at >= ?) AS sales`,
+    dayStart,
     dayStart,
     dayStart,
   );
+  // খাতা › মোট হিসাব ঠিক করুন on today: the বাকি / জমা fixes count too
   const p = await db.getFirstAsync<{ baki: number; joma: number }>(
-    `SELECT COALESCE(SUM(CASE WHEN kind = 'baki' THEN amount_poisha END), 0) AS baki,
-            COALESCE(SUM(CASE WHEN kind = 'joma' THEN amount_poisha END), 0) AS joma
-     FROM v_ledger WHERE party_type = 'customer' AND at >= ?`,
+    `SELECT (SELECT COALESCE(SUM(CASE WHEN kind = 'baki' THEN amount_poisha END), 0) FROM v_ledger WHERE party_type = 'customer' AND at >= ?)
+              + (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_total_fixes WHERE target = 'baki' AND at >= ?) AS baki,
+            (SELECT COALESCE(SUM(CASE WHEN kind = 'joma' THEN amount_poisha END), 0) FROM v_ledger WHERE party_type = 'customer' AND at >= ?)
+              + (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_total_fixes WHERE target = 'joma' AND at >= ?) AS joma`,
+    dayStart,
+    dayStart,
+    dayStart,
     dayStart,
   );
   return settleDay(r?.sales ?? 0, p?.baki ?? 0, p?.joma ?? 0);
@@ -757,7 +765,8 @@ export async function cashFlows(db: Db, start: number, end: number): Promise<Cas
   const r = await db.getFirstAsync<CashFlows>(
     `SELECT
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_sales WHERE at >= ? AND at < ?)
-         + (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_adjustments WHERE target = 'sales' AND at >= ? AND at < ?) AS sales,
+         + (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_adjustments WHERE target = 'sales' AND at >= ? AND at < ?)
+         + (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_total_fixes WHERE target = 'sales' AND at >= ? AND at < ?) AS sales,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_sales WHERE credit = 0 AND at >= ? AND at < ?) AS cashSales,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_ledger WHERE kind = 'baki' AND party_type = 'customer' AND at >= ? AND at < ?) AS bakiGiven,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_ledger WHERE kind = 'joma' AND party_type = 'customer' AND at >= ? AND at < ?) AS joma,
@@ -766,7 +775,7 @@ export async function cashFlows(db: Db, start: number, end: number): Promise<Cas
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_owner_withdrawals WHERE at >= ? AND at < ?) AS withdrawals,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_adjustments WHERE target = 'cash' AND at >= ? AND at < ?) AS cashAdjust,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_savings WHERE at >= ? AND at < ?) AS savings`,
-    ...Array.from({ length: 10 }, () => [start, end]).flat(),
+    ...Array.from({ length: 11 }, () => [start, end]).flat(),
   );
   return r ?? { ...ZERO_FLOWS };
 }
@@ -952,17 +961,39 @@ export async function saveAdjustment(db: Db, w: Writer, target: AdjustTarget, fr
   return id;
 }
 
+/**
+ * খাতা › মোট হিসাব ঠিক করুন: the day's total `target` set to `toPoisha` (the screen showed
+ * `fromPoisha`). A total_fixes row with the difference at `at` (that day); nothing else changes
+ * (domain/dayFix).
+ */
+export async function saveDayFix(db: Db, w: Writer, target: DayFixTarget, fromPoisha: number, toPoisha: number, at: number): Promise<string> {
+  const id = w.newId();
+  await insert(db, 'total_fixes', {
+    id,
+    target,
+    from_poisha: fromPoisha,
+    to_poisha: toPoisha,
+    amount_poisha: toPoisha - fromPoisha,
+    entry_at: at,
+    device_name: w.deviceName,
+    ...rowCols(w),
+  });
+  return id;
+}
+
 /** "আজ লাভ কত?": sales, the cost of goods with a known buy price, and expenses in [start, end). */
 export async function profitInput(db: Db, start: number, end: number): Promise<ProfitInput> {
   const r = await db.getFirstAsync<ProfitInput>(
     `SELECT
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_sales WHERE at >= ? AND at < ?)
-         + (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_adjustments WHERE target = 'sales' AND at >= ? AND at < ?) AS salesPoisha,
+         + (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_adjustments WHERE target = 'sales' AND at >= ? AND at < ?)
+         + (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_total_fixes WHERE target = 'sales' AND at >= ? AND at < ?) AS salesPoisha,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_sales WHERE cost_known = 1 AND at >= ? AND at < ?) AS knownSalesPoisha,
        (SELECT COALESCE(SUM(ROUND(cost_price_poisha * quantity)), 0) FROM v_sales WHERE cost_known = 1 AND at >= ? AND at < ?) AS knownCostPoisha,
        (SELECT COUNT(*) FROM v_sales WHERE cost_known = 0 AND at >= ? AND at < ?) AS unknownLines,
-       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_expenses WHERE at >= ? AND at < ?) AS expensesPoisha`,
-    ...Array.from({ length: 6 }, () => [start, end]).flat(),
+       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_expenses WHERE at >= ? AND at < ?)
+         + (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_total_fixes WHERE target = 'expense' AND at >= ? AND at < ?) AS expensesPoisha`,
+    ...Array.from({ length: 8 }, () => [start, end]).flat(),
   );
   return {
     salesPoisha: r?.salesPoisha ?? 0,
@@ -1008,6 +1039,10 @@ export const historyRows = (db: Db, start: number, end: number) =>
               a.target, NULL, NULL, NULL, CASE a.target WHEN 'cash' THEN '${ADJUST_LABEL.cash}' ELSE '${ADJUST_LABEL.sales}' END,
               NULL, NULL, a.amount_poisha, 0, NULL, NULL, a.from_poisha, a.device_id
        FROM adjustments a
+     UNION ALL
+       SELECT 'total_fixes', f.id, f.corrects_id, f.voided, COALESCE(f.entry_at, f.created_at), f.created_at,
+              f.target, NULL, NULL, NULL, '', NULL, NULL, f.amount_poisha, 0, NULL, NULL, f.from_poisha, f.device_id
+       FROM total_fixes f
      ) WHERE at >= ? AND at < ?`,
     start,
     end,
@@ -1366,6 +1401,10 @@ export const TABLE_OF: Record<RecentEntry['kind'], EntryTable> = {
   purchase: 'purchases',
   cash_adjust: 'adjustments',
   sales_adjust: 'adjustments',
+  sales_fix: 'total_fixes',
+  baki_fix: 'total_fixes',
+  joma_fix: 'total_fixes',
+  expense_fix: 'total_fixes',
 };
 
 // ── debug log, wipe ────────────────────────────────────────────
@@ -1377,7 +1416,7 @@ export const debugLog = (db: Db, limit = DEBUG_LOG_LIMIT) =>
 
 /** Tables emptied by a wipe, children before parents (foreign keys). */
 const WIPE_ORDER = [
-  'ledger', 'sales', 'purchases', 'expenses', 'owner_withdrawals', 'day_close', 'adjustments', 'savings',
+  'ledger', 'sales', 'purchases', 'expenses', 'owner_withdrawals', 'day_close', 'adjustments', 'savings', 'total_fixes',
   'product_aliases', 'products', 'customer_aliases', 'customers', 'voice_logs', 'shop',
 ] as const;
 

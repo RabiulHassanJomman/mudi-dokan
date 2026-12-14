@@ -69,7 +69,8 @@ export default function CashScreen() {
         if (!alive) return;
         setDay(c);
         setSaved(sv);
-        setOuts(h.filter((i) => !i.voided && matchesFilter(i, 'expense')));
+        // cash out only: a খরচ total set by hand in খাতা is not cash
+        setOuts(h.filter((i) => !i.voided && i.kind !== 'expense_fix' && matchesFilter(i, 'expense')));
       })();
       return () => {
         alive = false;

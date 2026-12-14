@@ -185,6 +185,8 @@ export function entryFromFixed(c: FixedCommand, ctx: Pick<EntryContext, 'product
   };
   if (c.kind === 'cash_sale') return finalize({ ...base, kind: 'goods_sale' });
   if (c.kind === 'purchase') return finalize({ ...base, kind: 'goods_purchase' });
+  // খরচ: what it was for is the item (the same card as ক্যাশ › খরচ)
+  if (c.kind === 'expense') return finalize({ ...base, kind: 'expense', customerName: null, customerOk: false, item: c.goods || null, note: null });
   return finalize({ ...base, kind: c.kind });
 }
 
@@ -198,7 +200,7 @@ export function fixedAsParsed(c: FixedCommand): ParsedCommand {
     intent: c.kind === 'cash_sale' ? 'sale' : c.kind,
     amount: c.amount,
     ...(c.customer ? { customer: c.customer } : {}),
-    ...(goods ? { note: goods } : {}),
+    ...(goods ? (c.kind === 'expense' ? { item: goods } : { note: goods }) : {}),
   };
 }
 

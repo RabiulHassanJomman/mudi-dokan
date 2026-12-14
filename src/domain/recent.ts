@@ -2,9 +2,10 @@
 import { formatQty, spokenQty, toBnDigits } from '../lib/bn';
 import type { Unit } from '../parser/types';
 import { adjustLine } from './adjust';
+import { dayFixLine, fixTargetOf, type DayFixKind } from './dayFix';
 
 /** cash_adjust / sales_adjust: হাতে ক্যাশ / আজ বিক্রি set by hand (domain/adjust); only in খাতা and the sales screen. */
-export type RecentKind = 'sale' | 'baki' | 'joma' | 'expense' | 'owner_withdrawal' | 'purchase' | 'cash_adjust' | 'sales_adjust';
+export type RecentKind = 'sale' | 'baki' | 'joma' | 'expense' | 'owner_withdrawal' | 'purchase' | 'cash_adjust' | 'sales_adjust' | DayFixKind;
 
 /** One row of repo.recentEntries: a sale basket or one other entry. */
 export interface RecentEntry {
@@ -72,6 +73,14 @@ export function recentLine(e: RecentEntry): RecentLine {
     case 'cash_adjust':
     case 'sales_adjust': {
       const l = adjustLine(e.kind === 'cash_adjust' ? 'cash' : 'sales', e.from_poisha ?? 0, e.amount_poisha);
+      return { title: l.title, detail: `${l.old} → ${l.now}`, badge: 'ঠিক করা', words: l.words };
+    }
+    // a day's total set by hand (খাতা › মোট হিসাব ঠিক করুন)
+    case 'sales_fix':
+    case 'baki_fix':
+    case 'joma_fix':
+    case 'expense_fix': {
+      const l = dayFixLine(fixTargetOf(e.kind)!, e.from_poisha ?? 0, e.amount_poisha);
       return { title: l.title, detail: `${l.old} → ${l.now}`, badge: 'ঠিক করা', words: l.words };
     }
   }

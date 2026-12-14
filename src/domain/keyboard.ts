@@ -40,7 +40,8 @@ export const leaveTo = (tab: string | undefined): '/stock' | '/' => (tab === 'pu
  * format the parser reads (tests check every one parses complete). Other types still work.
  */
 export const EXAMPLE_BN: Readonly<Record<Exclude<VoiceTab, 'expense'>, readonly string[]>> = {
-  sale: ['নগদ বিক্রি চাল, ডাল, তেল ৫২০ টাকা', 'নগদ বিক্রি ৩০০ টাকা'],
+  // the home 🎤: খরচ is said here too (Dec 14)
+  sale: ['নগদ বিক্রি চাল, ডাল, তেল ৫২০ টাকা', 'নগদ বিক্রি ৩০০ টাকা', 'চা নাস্তা খরচ ৫০ টাকা'],
   purchase: ['৫০০০ টাকার চাল কেনা হয়েছে', '৮০০ টাকার ডিম কেনা হয়েছে'],
   ledger: ['সাজু বাকি নিয়েছে চাল, তেল ২৫০ টাকা', 'সাজু ২০০ টাকা জমা দিয়েছে'],
 };
@@ -54,6 +55,7 @@ export const EXAMPLE_LABEL_BN: Readonly<Record<FixedKind | 'lookup', string>> = 
   baki: 'বাকি',
   joma: 'জমা',
   purchase: 'মাল কেনা',
+  expense: 'খরচ',
   lookup: 'হিসাব দেখা',
 };
 
@@ -168,10 +170,10 @@ export function readSaid(
 export function fixedProblemWords(cmd: FixedCommand): string {
   const out: string[] = [];
   for (const p of cmd.problems) {
-    if (p === 'no_match') out.push('বুঝিনি। বাকি, নগদ, কেনা বা জমা — কোনটা? নমুনার মতো বলুন।');
-    else if (p === 'two_types') out.push('একসাথে দুই রকম বলেছেন। বাকি, নগদ, কেনা বা জমা — একটা বলুন।');
+    if (p === 'no_match') out.push('বুঝিনি। বাকি, নগদ, কেনা, জমা বা খরচ — কোনটা? নমুনার মতো বলুন।');
+    else if (p === 'two_types') out.push('একসাথে দুই রকম বলেছেন। বাকি, নগদ, কেনা, জমা বা খরচ — একটা বলুন।');
     else if (p === 'no_customer') out.push('কার নাম বলুন।');
-    else if (p === 'no_goods') out.push('কী কী মাল, বলুন।');
+    else if (p === 'no_goods') out.push(cmd.kind === 'expense' ? 'কিসের খরচ, বলুন। যেমন: চা নাস্তা খরচ ৫০ টাকা।' : 'কী কী মাল, বলুন।');
     else if (p === 'no_amount') out.push('কত টাকা বলুন। যেমন: ১০০ টাকা।');
     else out.push('টাকা একবার বলুন: সব মিলিয়ে মোট কত।');
   }

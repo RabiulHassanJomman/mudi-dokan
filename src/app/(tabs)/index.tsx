@@ -51,6 +51,10 @@ function entryLook(e: RecentEntry): { icon: IconName; tile: string; ink: string;
       return { icon: productIcon(e.title), tile: colors.stockTint, ink: colors.stock, border: 'transparent' };
     case 'cash_adjust':
     case 'sales_adjust':
+    case 'sales_fix':
+    case 'baki_fix':
+    case 'joma_fix':
+    case 'expense_fix':
       return { icon: 'edit', tile: colors.neutralTint, ink: colors.ink, border: 'transparent' };
   }
 }
@@ -64,6 +68,10 @@ const KIND_LABEL: Record<RecentEntry['kind'], string> = {
   purchase: 'কেনা',
   cash_adjust: 'হাতে ক্যাশ ঠিক করা',
   sales_adjust: 'আজ বিক্রি ঠিক করা',
+  sales_fix: 'বিক্রি ঠিক করা',
+  baki_fix: 'বাকি ঠিক করা',
+  joma_fix: 'জমা ঠিক করা',
+  expense_fix: 'খরচ ঠিক করা',
 };
 
 /** Label/value rows shown when a recent row is tapped. */

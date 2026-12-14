@@ -7,9 +7,10 @@ import { clock12, dayLabel, formatQty, formatTaka, toBnDigits } from '../lib/bn'
 import type { Unit } from '../parser/types';
 import { adjustLine } from './adjust';
 import { settleDay } from './cash';
+import { FIX_KIND, dayFixLine, fixTargetOf, isDayFixTarget } from './dayFix';
 import { recentLine, type RecentEntry, type RecentKind } from './recent';
 
-export type EntryTable = 'sales' | 'ledger' | 'expenses' | 'owner_withdrawals' | 'purchases' | 'adjustments';
+export type EntryTable = 'sales' | 'ledger' | 'expenses' | 'owner_withdrawals' | 'purchases' | 'adjustments' | 'total_fixes';
 
 /** One row of one entry table (any version), as repo.historyRows gives it. */
 export interface RawEntry {
@@ -20,7 +21,7 @@ export interface RawEntry {
   /** When it happened (a correction keeps its original's time). */
   at: number;
   created_at: number;
-  /** ledger: 'baki' | 'joma'; adjustments: the target, 'cash' | 'sales'. */
+  /** ledger: 'baki' | 'joma'; adjustments: the target, 'cash' | 'sales'; total_fixes: 'sales' | 'baki' | 'joma' | 'expense'. */
   kind: string | null;
   basket_id: string | null;
   line_no: number | null;
@@ -94,7 +95,7 @@ function chains(rows: readonly RawEntry[]): { latest: RawEntry; root: RawEntry }
     });
 }
 
-const KIND_OF: Record<Exclude<EntryTable, 'sales' | 'ledger' | 'adjustments'>, RecentKind> = {
+const KIND_OF: Record<Exclude<EntryTable, 'sales' | 'ledger' | 'adjustments' | 'total_fixes'>, RecentKind> = {
   expenses: 'expense',
   owner_withdrawals: 'owner_withdrawal',
   purchases: 'purchase',
@@ -193,11 +194,39 @@ export function buildHistory(rows: readonly RawEntry[]): HistoryItem[] {
       voidedBy: byOf(latest),
     });
   }
+  // a day's total set by hand (খাতা › মোট হিসাব ঠিক করুন): one row each, from → to; মুছুন voids it
+  for (const { latest } of chains(tables.get('total_fixes') ?? [])) {
+    // a target a newer phone added is left out
+    if (!isDayFixTarget(latest.kind)) continue;
+    out.push({
+      table: 'total_fixes',
+      kind: FIX_KIND[latest.kind],
+      id: latest.id,
+      title: latest.title,
+      lines: 0,
+      quantity: null,
+      unit: null,
+      amount_poisha: latest.amount_poisha,
+      credit: 0,
+      customer: null,
+      audio_path: null,
+      created_at: latest.at,
+      from_poisha: latest.from_poisha ?? 0,
+      voided: !!latest.voided,
+      fixed: false,
+      oldQuantity: null,
+      oldAmountPoisha: null,
+      voidedBy: byOf(latest),
+    });
+  }
   return out.sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id));
 }
 
-/** A row's part of the day's sales: a sale's amount, a sales adjustment's difference. */
-export const salesPart = (i: HistoryItem): number => (i.kind === 'sale' || i.kind === 'sales_adjust' ? i.amount_poisha : 0);
+/** A row's part of the day's sales: a sale's amount, a sales adjustment's or fix's difference. */
+export const salesPart = (i: HistoryItem): number => (i.kind === 'sale' || i.kind === 'sales_adjust' || i.kind === 'sales_fix' ? i.amount_poisha : 0);
+
+/** A জমা's part of the day's জমা: a জমা's amount, a জমা fix's difference. */
+export const jomaPart = (i: HistoryItem): number => (i.kind === 'joma' || i.kind === 'joma_fix' ? i.amount_poisha : 0);
 
 // ── filters (সব / বিক্রি / বাকি / খরচ) ─────────────────────────
 
@@ -216,11 +245,11 @@ export function matchesFilter(i: HistoryItem, f: HistoryFilter): boolean {
     case 'all':
       return true;
     case 'sale':
-      return i.kind === 'sale' || i.kind === 'sales_adjust' || i.kind === 'joma';
+      return i.kind === 'sale' || i.kind === 'sales_adjust' || i.kind === 'joma' || i.kind === 'sales_fix' || i.kind === 'joma_fix';
     case 'baki':
-      return i.kind === 'baki' || i.kind === 'joma' || (i.kind === 'sale' && !!i.credit);
+      return i.kind === 'baki' || i.kind === 'joma' || (i.kind === 'sale' && !!i.credit) || i.kind === 'baki_fix' || i.kind === 'joma_fix';
     case 'expense':
-      return i.kind === 'expense' || i.kind === 'owner_withdrawal' || i.kind === 'purchase';
+      return i.kind === 'expense' || i.kind === 'owner_withdrawal' || i.kind === 'purchase' || i.kind === 'expense_fix';
   }
 }
 
@@ -243,6 +272,12 @@ export function historyLine(i: HistoryItem): HistoryLine {
   if (i.kind === 'cash_adjust' || i.kind === 'sales_adjust') {
     if (i.voided) return { ...base, old: null, now: null, badge: 'বাতিল', words: `বাতিল করা: ${base.words}` };
     const l = adjustLine(i.kind === 'cash_adjust' ? 'cash' : 'sales', i.from_poisha ?? 0, i.amount_poisha);
+    return { ...base, old: l.old, now: l.now };
+  }
+  const fixTarget = fixTargetOf(i.kind);
+  if (fixTarget) {
+    if (i.voided) return { ...base, old: null, now: null, badge: 'বাতিল', words: `বাতিল করা: ${base.words}` };
+    const l = dayFixLine(fixTarget, i.from_poisha ?? 0, i.amount_poisha);
     return { ...base, old: l.old, now: l.now };
   }
   if (i.fixed && i.oldQuantity !== null && i.quantity !== null && i.unit) {
@@ -274,10 +309,11 @@ export function daySummary(items: readonly HistoryItem[]): DaySummary {
   for (const i of items) {
     if (i.voided) continue;
     s.salesPoisha += salesPart(i);
+    s.jomaPoisha += jomaPart(i);
     if (i.kind === 'sale' && i.credit) s.bakiPoisha += i.amount_poisha;
-    if (i.kind === 'baki') s.bakiPoisha += i.amount_poisha;
-    if (i.kind === 'joma') s.jomaPoisha += i.amount_poisha;
-    if (i.kind === 'expense' || i.kind === 'owner_withdrawal' || i.kind === 'purchase') s.outPoisha += i.amount_poisha;
+    // a fix's amount is its difference (to − from)
+    if (i.kind === 'baki' || i.kind === 'baki_fix') s.bakiPoisha += i.amount_poisha;
+    if (i.kind === 'expense' || i.kind === 'owner_withdrawal' || i.kind === 'purchase' || i.kind === 'expense_fix') s.outPoisha += i.amount_poisha;
   }
   const t = settleDay(s.salesPoisha, s.bakiPoisha, s.jomaPoisha);
   s.salesPoisha = t.sales;

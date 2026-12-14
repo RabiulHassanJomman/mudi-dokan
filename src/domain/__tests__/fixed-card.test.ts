@@ -14,6 +14,7 @@ describe('the voice log keeps the Android parse', () => {
     ['১০০০ টাকার আলু কেনা হয়েছে', { intent: 'purchase', note: 'আলু', amount: 1000 }],
     ['সাজু ৫০ টাকা জমা দিয়েছে', { intent: 'joma', customer: 'সাজু', amount: 50 }],
     ['সাজু বাকি ১০০ টাকা', { intent: 'baki', customer: 'সাজু', amount: 100 }],
+    ['চা নাস্তা খরচ ৫০ টাকা', { intent: 'expense', item: 'চা নাস্তা', amount: 50 }],
   ])('%s', (said, expected) => {
     expect(fixedAsParsed(parseFixed(said))).toMatchObject({ ...expected, missing: [], confidence: 'high', raw: said });
   });
@@ -84,5 +85,16 @@ describe('the goods: one text on the card', () => {
   it('said again in the sheet: Google’s digits become Bangla; stray commas go', () => {
     const d = setEntryNote(draft('নগদ বিক্রি চাল ১০০ টাকা'), '2 কেজি আটা,, 5 কেজি চাল ,');
     expect(d.note).toBe('২ কেজি আটা, ৫ কেজি চাল');
+  });
+});
+
+describe('খরচ said into 🎤 (Dec 14)', () => {
+  it('opens the খরচ card: what for, how much', () => {
+    const d = draft('রিকশা ভাড়া দিলাম ৮০ টাকা');
+    expect(d).toMatchObject({ kind: 'expense', item: 'রিকশা ভাড়া', amountPoisha: 8000, note: null, customerName: null, problems: [] });
+    expect(entryReadback(d)).toBe('খরচ: রিকশা ভাড়া, ৮০ টাকা। ঠিক আছে?');
+  });
+  it('without what it was for: no card, the app asks', () => {
+    expect(entryFromFixed(parseFixed('খরচ ২০০ টাকা'), { products: new Map(), knownCustomers: [] })).toBeNull();
   });
 });

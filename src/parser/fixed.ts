@@ -7,6 +7,7 @@
  *   নগদ   "নগদ বিক্রি আদা, চাল ১০০ টাকা"
  *   কেনা   "১০০০ টাকার আলু কেনা হয়েছে", "২ কেজি আটা, ৫ কেজি চাল কেনা ৬০০ টাকা"
  *   জমা    "সাজু ৫০ টাকা জমা দিয়েছে"
+ *   খরচ    "চা নাস্তা খরচ ৫০ টাকা", "দোকান ভাড়া দিলাম ৩০০০ টাকা" (ভাড়া / বিল / বেতন … need no খরচ)
  *
  * বাকি / নগদ / কেনা goods are one text, kept as said with their quantities ("২ কেজি আটা, ৫ কেজি চাল"):
  * not split into products. Only the number next to টাকা is money.
@@ -20,7 +21,7 @@ import { parseNumber } from './numbers';
 import { fixSpelling } from './spelling';
 import { nfc, wordSet } from './util';
 
-export type FixedKind = 'baki' | 'cash_sale' | 'purchase' | 'joma';
+export type FixedKind = 'baki' | 'cash_sale' | 'purchase' | 'joma' | 'expense';
 
 export type FixedProblem =
   | 'no_match' // no type keyword
@@ -59,16 +60,20 @@ const KIND_WORDS: readonly (readonly [FixedKind, ReadonlySet<string>])[] = [
   ['cash_sale', wordSet(['নগদ', 'নগদে', 'নগদা'])],
   ['purchase', K.PURCHASE],
   ['joma', K.JOMA],
+  ['expense', K.EXPENSE],
 ];
 
 const kindOf = (t: string): FixedKind | undefined => KIND_WORDS.find(([, words]) => words.has(t))?.[0];
+
+/** ভাড়া, বিল, বেতন …, or a word ending in one ("ঘরভাড়া", "বিদ্যুৎবিল"). */
+const isExpenseHint = (t: string): boolean => K.EXPENSE_HINT.has(t) || K.EXPENSE_HINT_SUFFIXES.some((s) => t.length > s.length && t.endsWith(s));
 
 /** The sentence's verbs and glue: neither a name nor goods. */
 const VERBS = wordSet([
   ...K.TAKE, ...K.GAVE, ...K.SALE, ...K.TODAY, 'নিয়েছেন', 'দিয়েছেন', 'নিলেন', 'দিলেন', 'বিক্রিতে',
   'হয়েছে', 'হইছে', 'হলো', 'হল', 'হয়', 'করলাম', 'করেছি', 'করেছে', 'করল', 'করলো', 'করলেন', 'করেছেন', 'করা',
   'দিলাম', 'দিয়েছি', 'দিছি', 'দিয়ে', 'গেল', 'গেলো', 'গেছে', 'নিলাম', 'নিয়েছি', 'নিছি',
-  'মোট', 'টোটাল',
+  'মোট', 'টোটাল', 'বাবদ',
 ]);
 
 /** Between two goods. */
@@ -275,6 +280,8 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
   const base = { raw: text, normalized: all.map((w) => w.text).join(' ') };
 
   const kinds = new Set(all.map((w) => kindOf(w.text)).filter((k) => k !== undefined));
+  // no type word: ভাড়া / বিল / বেতন … with টাকা is a খরচ ("দোকান ভাড়া দিলাম ৩০০০ টাকা")
+  if (!kinds.size && all.some((w) => K.MONEY.has(w.text)) && all.some((w) => isExpenseHint(w.text))) kinds.add('expense');
   const [kind] = kinds;
   // "সাজুর বাকি কত" asks, it doesn't write
   const question = all.some((w) => K.HOW_MUCH.has(w.text));
@@ -301,7 +308,8 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
       goodsList(before, ctx).some((g) => products.has(g)) || before.some((w, i) => parseNumber(before.map((x) => x.text), i) !== null);
     if (!earlyAreGoods) customer = customerName(before, customers);
     goods = [goodsText(earlyAreGoods ? before : []), goodsText(after)].filter(Boolean).join(', ');
-  } else if (kind === 'purchase') {
+  } else if (kind === 'purchase' || kind === 'expense') {
+    // কেনা: the goods; খরচ: what it was for
     goods = goodsText(without(rest));
   } else {
     customer = customerName(without(rest), customers);
@@ -311,7 +319,7 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
   if ((kind === 'baki' || kind === 'joma') && !customer) problems.push('no_customer');
   // a বাকি may be only the name and the amount ("সাজু বাকি ১০০ টাকা")
   // only কেনা needs its product; বাকি and নগদ may be just the amount ("নগদ বিক্রি ১০০ টাকা")
-  if (kind === 'purchase' && !goods) problems.push('no_goods');
+  if ((kind === 'purchase' || kind === 'expense') && !goods) problems.push('no_goods');
   if (amounts.length > 1) problems.push('two_amounts');
   else if (amount === undefined) problems.push('no_amount');
 

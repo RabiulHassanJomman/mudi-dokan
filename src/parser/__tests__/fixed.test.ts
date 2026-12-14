@@ -251,3 +251,27 @@ describe('more mishearings from the debug log (Pixel 7, Nov 27–28)', () => {
 });
 
 
+
+describe('খরচ (Dec 14: said into the home 🎤 like a sale)', () => {
+  it('what it was for + টাকা, খরচ anywhere', () => {
+    ok('চা নাস্তা খরচ ৫০ টাকা', { kind: 'expense', goods: 'চা নাস্তা', amount: 50 }, shop);
+    ok('খরচ রিকশা ভাড়া ৮০ টাকা', { kind: 'expense', goods: 'রিকশা ভাড়া', amount: 80 }, shop);
+    ok('বিদ্যুৎ বিল ১২০০ টাকা খরচ হয়েছে', { kind: 'expense', goods: 'বিদ্যুৎ বিল', amount: 1200 }, shop);
+    ok('দোকানের ভাড়া বাবদ 5000 টাকা খরচা করলাম', { kind: 'expense', goods: 'দোকানের ভাড়া', amount: 5000 }, shop);
+  });
+  it('ভাড়া / বিল / বেতন name a খরচ without the word খরচ', () => {
+    ok('দোকান ভাড়া দিলাম ৩০০০ টাকা', { kind: 'expense', goods: 'দোকান ভাড়া', amount: 3000 }, shop);
+    ok('কর্মচারীর বেতন ৮০০০ টাকা', { kind: 'expense', goods: 'কর্মচারীর বেতন', amount: 8000 }, shop);
+    ok('ঘরভাড়া ২০০০ টাকা', { kind: 'expense', goods: 'ঘরভাড়া', amount: 2000 }, shop);
+  });
+  it('a hint word never turns another type into খরচ', () => {
+    ok('সাজু বাকি নিয়েছে বিল ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: 'বিল', amount: 100 }, shop);
+    bad('ভাড়া কত', { kind: null, problems: ['no_match'] }, shop);
+  });
+  it('asks what it was for, and how much', () => {
+    bad('খরচ ২০০ টাকা', { kind: 'expense', problems: ['no_goods'] }, shop);
+    bad('চা খরচ', { kind: 'expense', problems: ['no_amount'] }, shop);
+    bad('আজ খরচ কত', { kind: null, problems: ['no_match'] }, shop);
+    bad('চাল কেনা খরচ ৫০০ টাকা', { kind: null, problems: ['two_types'] }, shop);
+  });
+});
