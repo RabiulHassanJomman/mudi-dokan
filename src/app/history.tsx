@@ -7,6 +7,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { ListenButton } from '../components/ListenButton';
 import { Icon, productIcon, type IconName } from '../components/Icon';
 import { ClipIcon } from '../components/ClipIcon';
+import { EntryDetailSheet } from '../components/EntryDetailSheet';
 import { Txt } from '../components/Txt';
 import { historyRows, phoneNames } from '../db/repo';
 import { getDevice } from '../device';
@@ -77,6 +78,7 @@ export default function HistoryScreen() {
   const [date, setDate] = useState(params.date ?? today());
   const [filter, setFilter] = useState<HistoryFilter>(HISTORY_FILTERS.some((f) => f.key === params.filter) ? (params.filter as HistoryFilter) : 'all');
   const [items, setItems] = useState<HistoryItem[]>([]);
+  const [detail, setDetail] = useState<HistoryItem | null>(null);
   /** Phone names by device id: a cancelled row says which phone cancelled it. */
   const [phones, setPhones] = useState<Awaited<ReturnType<typeof phoneNames>>>(new Map());
   const [showVoided, setShowVoided] = useState(false);
@@ -281,7 +283,10 @@ export default function HistoryScreen() {
                 key={`${i.table}-${i.id}`}
                 accessibilityRole="button"
                 accessibilityLabel={`${line.words} শুনুন`}
-                onPress={() => void speak(line.words)}
+                onPress={() => {
+                  setDetail(i);
+                  void speak(line.words);
+                }}
                 style={({ pressed }) => [styles.row, i.fixed && styles.rowFixed, i.voided && styles.rowVoided, pressed && styles.pressed]}
               >
                 {i.audio_path ? (
@@ -412,6 +417,7 @@ export default function HistoryScreen() {
       {del.sheet}
       {restore.sheet}
       {totalsFix.sheets}
+      <EntryDetailSheet entry={detail} onClose={() => setDetail(null)} />
     </SafeAreaView>
   );
 }
