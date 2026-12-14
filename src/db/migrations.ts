@@ -502,14 +502,44 @@ ${rootFill('adjustments')}
 ${forkSafeView('adjustments')}
 `;
 
+/**
+ * v19 (Dec 14, user asked):
+ * - কেনা said as goods and one total, like নগদ বিক্রি: purchases.note keeps the goods text
+ *   ("২ কেজি আটা, ৫ কেজি চাল"); such a purchase points at the hidden goods product with
+ *   quantity 0, so it lowers cash but not any product's stock.
+ * - সঞ্চয়: money the owner puts aside from হাতে ক্যাশ at the end of a day. One live row per
+ *   day (entry_at = that day); a change is a correction row, 0 / বাতিল voids it. Lowers
+ *   expected cash from then on; not a cost (profit unchanged). Entry rules like adjustments.
+ */
+const V19 = `
+ALTER TABLE purchases ADD COLUMN note TEXT;
+DROP VIEW v_stock;
+DROP VIEW v_purchases;
+${forkSafeView('purchases')}
+${V_STOCK}
+CREATE TABLE savings (
+  amount_poisha INTEGER NOT NULL CHECK (amount_poisha >= 0),
+  voided INTEGER NOT NULL DEFAULT 0 CHECK (voided IN (0,1)),
+  entry_at INTEGER,
+  root_id TEXT,
+  rev INTEGER,
+  ${entry('savings')}
+);
+${noDeleteTrigger('savings')}
+CREATE INDEX savings_corrects ON savings(corrects_id);
+CREATE INDEX savings_created ON savings(created_at);
+${rootFill('savings')}
+${forkSafeView('savings')}
+`;
+
 /** Entry tables added after v11 (same columns, triggers and fork-safe view as ENTRY_TABLES). */
-export const LATER_ENTRY_TABLES = ['adjustments'] as const;
+export const LATER_ENTRY_TABLES = ['adjustments', 'savings'] as const;
 
 /**
  * Index i holds the SQL that takes the DB from user_version i to i + 1.
  * Append only; never edit or renumber a shipped one.
  */
-export const MIGRATIONS: readonly string[] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18];
+export const MIGRATIONS: readonly string[] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19];
 
 /**
  * Nov 14 fork: an early main build shipped v7 = customers.note (no Gemini columns) while

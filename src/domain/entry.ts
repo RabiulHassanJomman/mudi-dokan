@@ -11,8 +11,11 @@ import { customerStatus } from './customers';
 import { convertQuantity, quantityStep } from './units';
 
 export type LedgerKind = 'baki' | 'joma';
-/** goods_sale = a নগদ sale said as goods and one total (no quantities). */
-export type EntryKind = LedgerKind | 'expense' | 'owner_withdrawal' | 'purchase' | 'goods_sale';
+/**
+ * goods_sale = a নগদ sale said as goods and one total; goods_purchase = a কেনা said the same
+ * way. The goods are one text (note), quantities and all; no product, no stock.
+ */
+export type EntryKind = LedgerKind | 'expense' | 'owner_withdrawal' | 'purchase' | 'goods_sale' | 'goods_purchase';
 
 /**
  * The product every goods sale's sales row points at (sales need one). Archived, so it is in
@@ -94,6 +97,9 @@ function problemsOf(d: Omit<EntryDraft, 'problems'>): EntryProblem[] {
   } else if (d.kind === 'goods_sale') {
     // the buyer is optional, but a name that is there must be a real one
     if (d.customerName && !d.customerOk) p.push('customer_unknown');
+    if (noAmount) p.push('no_amount');
+  } else if (d.kind === 'goods_purchase') {
+    if (!d.note) p.push('no_product');
     if (noAmount) p.push('no_amount');
   } else if (d.purchase?.amountOnly) {
     if (!d.purchase.productName) p.push('no_product');
@@ -178,21 +184,8 @@ export function entryFromFixed(c: FixedCommand, ctx: Pick<EntryContext, 'product
     purchase: null,
   };
   if (c.kind === 'cash_sale') return finalize({ ...base, kind: 'goods_sale' });
-  if (c.kind !== 'purchase') return finalize({ ...base, kind: c.kind });
-  const spoken = c.goods;
-  const product = ctx.products.get(spoken) ?? null;
-  const line: PurchaseLine = {
-    productName: product?.name ?? spoken,
-    product,
-    quantity: null,
-    unit: product?.unit ?? 'piece',
-    buyPricePoisha: null,
-    sellPricePoisha: null,
-    unitWarning: false,
-    alias: null,
-    amountOnly: true,
-  };
-  return finalize({ ...base, note: null, kind: 'purchase', purchase: line });
+  if (c.kind === 'purchase') return finalize({ ...base, kind: 'goods_purchase' });
+  return finalize({ ...base, kind: c.kind });
 }
 
 /** The Android parse in the shape the voice log keeps (parsed_json). */
@@ -205,7 +198,7 @@ export function fixedAsParsed(c: FixedCommand): ParsedCommand {
     intent: c.kind === 'cash_sale' ? 'sale' : c.kind,
     amount: c.amount,
     ...(c.customer ? { customer: c.customer } : {}),
-    ...(c.kind === 'purchase' ? { product: goods } : goods ? { note: goods } : {}),
+    ...(goods ? { note: goods } : {}),
   };
 }
 
@@ -314,6 +307,7 @@ export const KIND_BN: Record<EntryKind, string> = {
   owner_withdrawal: 'মালিক নিল',
   purchase: 'মাল কেনা',
   goods_sale: 'নগদ বিক্রি',
+  goods_purchase: 'মাল কেনা',
 };
 
 export function entryReadback(d: EntryDraft): string {
@@ -345,6 +339,12 @@ export function entryReadback(d: EntryDraft): string {
     const who = d.customerName ? `${d.customerName}, ` : '';
     let s = `${who}নগদ বিক্রি${d.note ? `: ${d.note}` : ''}${d.amountPoisha !== null ? `, ${taka(d.amountPoisha)}` : ''}।`;
     if (has('customer_unknown')) s += ` ${d.customerName} নামে কাউকে চিনি না। নিচে বেছে নিন।`;
+    else if (has('no_amount')) s += ' কত টাকা?';
+    return s + end;
+  }
+  if (d.kind === 'goods_purchase') {
+    let s = `কেনা${d.note ? `: ${d.note}` : ''}${d.amountPoisha !== null ? `, ${taka(d.amountPoisha)}` : ''}।`;
+    if (has('no_product')) s += ' কী কী মাল?';
     else if (has('no_amount')) s += ' কত টাকা?';
     return s + end;
   }

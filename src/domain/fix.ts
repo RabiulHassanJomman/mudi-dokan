@@ -62,7 +62,7 @@ export interface StoredEntry {
   /** sales: a goods sale only (id = its basket). Other sales are fixed as baskets. */
   table: 'ledger' | 'expenses' | 'owner_withdrawals' | 'purchases' | 'sales';
   id: string;
-  /** ledger: 'baki' | 'joma'. */
+  /** ledger: 'baki' | 'joma'; purchases: 'goods' when said as one goods text (no product). */
   kind: string | null;
   customer: string | null;
   amount_poisha: number;
@@ -84,7 +84,8 @@ const KIND_OF_TABLE: Record<Exclude<StoredEntry['table'], 'ledger'>, EntryKind> 
 };
 
 export function entryFromStored(s: StoredEntry): EntryDraft {
-  const kind: EntryKind = s.table === 'ledger' ? (s.kind === 'joma' ? 'joma' : 'baki') : KIND_OF_TABLE[s.table];
+  const kind: EntryKind =
+    s.table === 'ledger' ? (s.kind === 'joma' ? 'joma' : 'baki') : s.table === 'purchases' && s.kind === 'goods' ? 'goods_purchase' : KIND_OF_TABLE[s.table];
   // money-only কেনা is stored as quantity 0
   const amountOnly = s.quantity === 0;
   const d: EntryDraft = {

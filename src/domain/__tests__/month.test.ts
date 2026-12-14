@@ -1,6 +1,6 @@
 /** মাসের হিসাব: one month's days for the bar chart, totals, best day, and what 🔊 says. */
 import { buildHistory, type RawEntry } from '../history';
-import { addMonths, dayAtX, monthDays, monthLabel, monthOf, monthRange, monthSummary, monthWords, niceMax } from '../month';
+import { addMonths, dateMonthsAgo, dayAtX, monthDays, monthLabel, monthOf, monthRange, monthSummary, monthWords, niceMax } from '../month';
 
 const at = (d: number, h = 10) => new Date(2026, 11, d, h).getTime();
 const raw = (r: Partial<RawEntry> & Pick<RawEntry, 'table' | 'id'>): RawEntry => ({
@@ -84,6 +84,34 @@ describe('monthSummary', () => {
       'ডিসেম্বর ২০২৬। মোট বিক্রি ১১০০ টাকা, ৩ দিন বিক্রি হয়েছে। দিনে গড় ১০০ টাকা। সবচেয়ে বেশি ১ তারিখে, ৭০০ টাকা। বাকি দিলাম ৩০০। জমা পেলাম ১০০। খরচ ৪০০। কোনো দিনের দাগে চাপলে সেই দিনের বিক্রি শুনবেন।',
     );
     expect(monthWords(monthSummary([], '2026-11', '2026-12-11'), 'নভেম্বর ২০২৬')).toBe('নভেম্বর ২০২৬। এই মাসে কোনো বিক্রি নেই।');
+  });
+});
+
+describe('খাতা: a month back or on', () => {
+  it('the same day of the other month (the last day when it is shorter); never after today', () => {
+    expect(dateMonthsAgo('2026-12-14', -1, '2026-12-14')).toBe('2026-11-14');
+    expect(dateMonthsAgo('2026-03-31', -1, '2026-12-14')).toBe('2026-02-28');
+    expect(dateMonthsAgo('2026-01-10', -1, '2026-12-14')).toBe('2025-12-10');
+    expect(dateMonthsAgo('2026-11-20', 1, '2026-12-14')).toBe('2026-12-14');
+    expect(dateMonthsAgo('2026-10-05', 1, '2026-12-14')).toBe('2026-11-05');
+  });
+});
+
+describe('সঞ্চয় in the month', () => {
+  it('each day’s সঞ্চয় and the month’s total; other months left out', () => {
+    const saved = [
+      { at: at(1), amountPoisha: 50000 },
+      { at: at(3), amountPoisha: 20000 },
+      { at: new Date(2026, 10, 30, 12).getTime(), amountPoisha: 99900 },
+    ];
+    const m = monthSummary([], '2026-12', '2026-12-11', saved);
+    expect(m.savingsPoisha).toBe(70000);
+    expect(m.days.slice(0, 3).map((d) => d.savingsPoisha)).toEqual([50000, 0, 20000]);
+    expect(monthSummary([], '2026-12', '2026-12-11').savingsPoisha).toBe(0);
+  });
+  it('🔊 says it when there is any', () => {
+    const m = monthSummary(buildHistory([raw({ table: 'sales', id: 'x', amount_poisha: 10000, at: at(1) })]), '2026-12', '2026-12-11', [{ at: at(1), amountPoisha: 50000 }]);
+    expect(monthWords(m, 'ডিসেম্বর ২০২৬')).toContain('খরচ ০। সঞ্চয় ৫০০।');
   });
 });
 

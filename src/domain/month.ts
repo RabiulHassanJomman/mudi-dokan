@@ -36,6 +36,13 @@ export const monthDays = (ym: YearMonth): number => {
   return new Date(y, m, 0).getDate();
 };
 
+/** খাতা ⏪ ⏩: the same day `n` months on (the month's last day when shorter), never after `today`. */
+export function dateMonthsAgo(date: string, n: number, today: string): string {
+  const ym = addMonths(monthOf(date), n);
+  const d = `${ym}-${pad2(Math.min(Number(date.slice(8)), monthDays(ym)))}`;
+  return d > today ? today : d;
+}
+
 const MONTHS_FULL = [
   "জানুয়ারি",
   "ফেব্রুয়ারি",
@@ -61,6 +68,8 @@ export interface MonthDay {
   day: number;
   date: string;
   salesPoisha: number;
+  /** সঞ্চয় put aside that day. */
+  savingsPoisha: number;
   /** After today: no bar, not in the average. */
   future: boolean;
 }
@@ -72,6 +81,8 @@ export interface MonthSummary {
   daysWithSales: number;
   /** বিক্রি per day, over the days so far (the whole month once it is over). */
   avgPoisha: number;
+  /** সঞ্চয় over the month. */
+  savingsPoisha: number;
 }
 
 /** `items`: buildHistory of the month's rows; `today`: "2026-12-11". */
@@ -79,7 +90,14 @@ export function monthSummary(
   items: readonly HistoryItem[],
   ym: YearMonth,
   today: string,
+  /** The month's সঞ্চয় rows (repo.savingsIn). */
+  savings: readonly { at: number; amountPoisha: number }[] = [],
 ): MonthSummary {
+  const savedOn = new Map<string, number>();
+  for (const v of savings) {
+    const d = businessDate(v.at);
+    if (monthOf(d) === ym) savedOn.set(d, (savedOn.get(d) ?? 0) + v.amountPoisha);
+  }
   const byDate = new Map<string, HistoryItem[]>();
   for (const i of items) {
     const d = businessDate(i.created_at);
@@ -100,7 +118,7 @@ export function monthSummary(
     total.bakiPoisha += s.bakiPoisha;
     total.jomaPoisha += s.jomaPoisha;
     total.outPoisha += s.outPoisha;
-    days.push({ day, date, salesPoisha: s.salesPoisha, future: date > today });
+    days.push({ day, date, salesPoisha: s.salesPoisha, savingsPoisha: savedOn.get(date) ?? 0, future: date > today });
   }
   const sofar = days.filter((d) => !d.future);
   const best = sofar.reduce<MonthDay | null>(
@@ -120,6 +138,7 @@ export function monthSummary(
     avgPoisha: sofar.length
       ? Math.round(total.salesPoisha / sofar.length / 100) * 100
       : 0, // whole taka
+    savingsPoisha: [...savedOn.values()].reduce((a, b) => a + b, 0),
   };
 }
 
@@ -136,6 +155,7 @@ export function monthWords(s: MonthSummary, label: string): string {
       ? ` সবচেয়ে বেশি ${toBnDigits(s.best.day)} তারিখে, ${say(s.best.salesPoisha)} টাকা।`
       : "") +
     ` বাকি দিলাম ${say(t.bakiPoisha)}। জমা পেলাম ${say(t.jomaPoisha)}। খরচ ${say(t.outPoisha)}।` +
+    (s.savingsPoisha ? ` সঞ্চয় ${say(s.savingsPoisha)}।` : '') +
     " কোনো দিনের দাগে চাপলে সেই দিনের বিক্রি শুনবেন।"
   );
 }

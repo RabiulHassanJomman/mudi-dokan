@@ -46,12 +46,14 @@ export interface CashFlows {
   withdrawals: number;
   /** হাতে ক্যাশ set by hand (domain/adjust): the differences, + or −. */
   cashAdjust: number;
+  /** সঞ্চয়: money the owner put aside from the cash (not a cost). */
+  savings: number;
 }
 
-export const ZERO_FLOWS: CashFlows = { sales: 0, cashSales: 0, bakiGiven: 0, joma: 0, expenses: 0, cashPurchases: 0, withdrawals: 0, cashAdjust: 0 };
+export const ZERO_FLOWS: CashFlows = { sales: 0, cashSales: 0, bakiGiven: 0, joma: 0, expenses: 0, cashPurchases: 0, withdrawals: 0, cashAdjust: 0, savings: 0 };
 
 /** Cash in minus cash out. */
-export const netCash = (f: CashFlows) => f.cashSales + f.joma - f.expenses - f.cashPurchases - f.withdrawals + f.cashAdjust;
+export const netCash = (f: CashFlows) => f.cashSales + f.joma - f.expenses - f.cashPurchases - f.withdrawals + f.cashAdjust - f.savings;
 
 export const expectedCash = (openingPoisha: number, f: CashFlows) => openingPoisha + netCash(f);
 
@@ -89,7 +91,7 @@ export type OpeningSource = 'setup' | 'close' | 'carry' | 'none';
 
 const openingLabel = (s: OpeningSource) => (s === 'setup' ? 'শুরুর ক্যাশ' : 'গতকালের ক্যাশ');
 
-export type CashRowKey = 'opening' | 'cashSales' | 'joma' | 'expenses' | 'cashPurchases' | 'withdrawals' | 'cashAdjust';
+export type CashRowKey = 'opening' | 'cashSales' | 'joma' | 'expenses' | 'cashPurchases' | 'withdrawals' | 'cashAdjust' | 'savings';
 
 export interface CashRow {
   key: CashRowKey;
@@ -109,6 +111,7 @@ export function cashRows(openingPoisha: number, source: OpeningSource, f: CashFl
   if (f.cashPurchases) rows.push({ key: 'cashPurchases', label: 'মাল কেনা (নগদ)', sign: -1, poisha: f.cashPurchases });
   if (f.withdrawals) rows.push({ key: 'withdrawals', label: 'মালিক নিল', sign: -1, poisha: f.withdrawals });
   if (f.cashAdjust) rows.push({ key: 'cashAdjust', label: 'হাতে ক্যাশ ঠিক করা', sign: f.cashAdjust < 0 ? -1 : 1, poisha: Math.abs(f.cashAdjust) });
+  if (f.savings) rows.push({ key: 'savings', label: 'সঞ্চয়', sign: -1, poisha: f.savings });
   return rows;
 }
 
@@ -216,5 +219,28 @@ export function daySummaryWords(f: CashFlows, expectedPoisha: number, day: { sal
   if (f.cashPurchases) s += ` মাল কেনা ${say(f.cashPurchases)}।`;
   if (f.withdrawals) s += ` মালিক নিল ${say(f.withdrawals)}।`;
   if (f.cashAdjust) s += ` হাতে ক্যাশ ঠিক করে ${say(Math.abs(f.cashAdjust))} ${f.cashAdjust < 0 ? 'কমানো' : 'বাড়ানো'}।`;
+  if (f.savings) s += ` সঞ্চয় ${say(f.savings)}।`;
   return `${s} হাতে থাকার কথা ${say(expectedPoisha)} টাকা।`;
 }
+
+// ── সঞ্চয় ──────────────────────────────────────────────────────
+
+/** The হ্যাঁ / না question; `day` = "আজ" or "১০ ডিসেম্বর". 0 = take the day's সঞ্চয় away. */
+export const savingsAsk = (day: string, poisha: number): string =>
+  poisha > 0 ? `${day} ${say(poisha)} টাকা সঞ্চয় রাখবো? হাতে ক্যাশ থেকে বাদ যাবে।` : `${day} এর সঞ্চয় বাদ দেবো?`;
+
+/** 🔊 on the সঞ্চয় row. */
+export const savingsWords = (day: string, poisha: number): string =>
+  poisha > 0 ? `${day} সঞ্চয় ${say(poisha)} টাকা।` : `${day} এখনো সঞ্চয় নেই। টাকা লিখতে সঞ্চয় চাপুন।`;
+
+/** When a day's সঞ্চয় happened: now for today, else that day at 8 pm (end of the day's work). */
+export const savingsAt = (date: string, now = Date.now()): number => (date === today(now) ? now : dayStart(date) + 20 * 3_600_000);
+
+// ── entries for an earlier day (from খাতা) ─────────────────────
+
+/** When an entry for `date` is saved: noon of that day; null (= now) for today, the future or no day. */
+export const pastEntryAt = (date: string | undefined, now = Date.now()): number | null =>
+  date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date < today(now) ? dayStart(date) + 12 * 3_600_000 : null;
+
+/** The big line on বলুন and the card: "২০ নভেম্বর এর হিসাব". */
+export const pastDayBanner = (day: string): string => `${day} এর হিসাব`;

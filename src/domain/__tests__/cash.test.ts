@@ -15,6 +15,11 @@ import {
   profitOf,
   profitWords,
   stepNote,
+  pastEntryAt,
+  pastDayBanner,
+  savingsAsk,
+  savingsAt,
+  savingsWords,
   type CashFlows,
 } from '../cash';
 
@@ -27,6 +32,7 @@ const flows = (f: Partial<CashFlows> = {}): CashFlows => ({
   cashPurchases: 0,
   withdrawals: 0,
   cashAdjust: 0,
+  savings: 0,
   ...f,
 });
 
@@ -178,5 +184,44 @@ describe('হাতে ক্যাশ set by hand (cashAdjust)', () => {
     expect(daySummaryWords(flows({ cashAdjust: 5000 }), 505000)).toBe(
       'আজ বিক্রি ০ টাকা। বাকি দিলাম ০। জমা পেলাম ০। খরচ ০। হাতে ক্যাশ ঠিক করে ৫০ বাড়ানো। হাতে থাকার কথা ৫০৫০ টাকা।',
     );
+  });
+});
+
+describe('সঞ্চয় (money put aside from হাতে ক্যাশ)', () => {
+  const f = flows({ cashSales: 300000, savings: 50000 });
+  it('lowers the cash in hand; it is not a cost', () => {
+    expect(netCash(f)).toBe(250000);
+    expect(expectedCash(100000, f)).toBe(350000);
+  });
+  it('its own row on the হিসাব card, and in 🔊', () => {
+    expect(cashRows(100000, 'close', f).map((r) => [r.key, r.label, r.sign, r.poisha]).at(-1)).toEqual(['savings', 'সঞ্চয়', -1, 50000]);
+    expect(cashRows(100000, 'close', flows()).some((r) => r.key === 'savings')).toBe(false);
+    expect(cashWords(100000, 'close', f)).toContain('সঞ্চয় ৫০০।');
+    expect(daySummaryWords(f, 350000)).toContain('সঞ্চয় ৫০০।');
+  });
+  it('the হ্যাঁ / না question and the read-out', () => {
+    expect(savingsAsk('আজ', 50000)).toBe('আজ ৫০০ টাকা সঞ্চয় রাখবো? হাতে ক্যাশ থেকে বাদ যাবে।');
+    expect(savingsAsk('১০ ডিসেম্বর', 0)).toBe('১০ ডিসেম্বর এর সঞ্চয় বাদ দেবো?');
+    expect(savingsWords('আজ', 50000)).toBe('আজ সঞ্চয় ৫০০ টাকা।');
+    expect(savingsWords('আজ', 0)).toBe('আজ এখনো সঞ্চয় নেই। টাকা লিখতে সঞ্চয় চাপুন।');
+  });
+  it('saved today: now; for an earlier day: that day, in the evening', () => {
+    const now = new Date(2026, 11, 14, 10, 30).getTime();
+    expect(savingsAt('2026-12-14', now)).toBe(now);
+    expect(savingsAt('2026-12-10', now)).toBe(dayStart('2026-12-10') + 20 * 3_600_000);
+  });
+});
+
+describe('entries for an earlier day (from খাতা)', () => {
+  const now = new Date(2026, 11, 14, 10, 30).getTime();
+  it('saved at noon of that day; today or no day: the normal time', () => {
+    expect(pastEntryAt('2026-11-20', now)).toBe(dayStart('2026-11-20') + 12 * 3_600_000);
+    expect(pastEntryAt('2026-12-14', now)).toBeNull();
+    expect(pastEntryAt(undefined, now)).toBeNull();
+    expect(pastEntryAt('2026-12-20', now)).toBeNull(); // never the future
+    expect(pastEntryAt('bad', now)).toBeNull();
+  });
+  it('the big date line on বলুন and the card', () => {
+    expect(pastDayBanner('২০ নভেম্বর')).toBe('২০ নভেম্বর এর হিসাব');
   });
 });

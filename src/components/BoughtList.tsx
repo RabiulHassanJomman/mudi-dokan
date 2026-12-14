@@ -11,6 +11,7 @@ import { boughtLine, boughtRows, boughtTotal } from '../domain/bought';
 import { addDays, dayStart } from '../domain/cash';
 import { buildHistory, type HistoryItem } from '../domain/history';
 import { formatTaka } from '../lib/bn';
+import { nav } from '../lib/nav';
 import { speak, stopSpeaking } from '../lib/speak';
 import { useDataVersion } from '../sync/app';
 import { colors, fontSize, productTiles, radius, size, spacing } from '../theme/tokens';
@@ -42,7 +43,7 @@ export function useBoughtDay(date: string): { rows: HistoryItem[]; reload: () =>
 
 /**
  * One row per purchase, newest first, like the home rows: tap = hear it, ▶️ = the spoken
- * clip (when there is one), 🗑 = মুছুন (হ্যাঁ / না first). The day's total stays under the list.
+ * clip (when there is one), ✏️ = ঠিক করুন (goods text, taka), 🗑 = মুছুন (হ্যাঁ / না first). The day's total stays under the list.
  */
 export function BoughtList({ rows, empty, onDeleted }: { rows: readonly HistoryItem[]; empty: string; onDeleted: () => void }) {
   const clip = useClipPlayer();
@@ -124,6 +125,17 @@ function Row({ i, clip, onDelete }: { i: HistoryItem; clip: ReturnType<typeof us
         // no clip (typed, Pick, or past 30 days): ▶️ hidden, the row keeps its shape
         <View style={[styles.play, styles.noClip]} />
       )}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${line.title}, ঠিক করুন`}
+        onPress={() => {
+          stopSpeaking();
+          nav.push({ pathname: '/confirm', params: { fix: `${i.table}:${i.id}` } });
+        }}
+        style={styles.edit}
+      >
+        <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
+      </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`${line.title}, মুছুন`} onPress={onDelete} style={styles.trash}>
         <Icon name="trash" size={22} color={colors.bakiInk} />
       </Pressable>
@@ -157,6 +169,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   noClip: { opacity: 0 },
+  edit: { width: size.iconButton, height: size.iconButton, alignItems: 'center', justifyContent: 'center' },
   trash: { width: 44, height: 52, alignItems: 'center', justifyContent: 'center' },
   total: {
     minHeight: size.iconButton,

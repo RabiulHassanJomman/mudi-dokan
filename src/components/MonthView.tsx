@@ -12,7 +12,7 @@ import Svg, { Line, Path, Text as SvgText } from "react-native-svg";
 
 import { Icon } from "./Icon";
 import { Txt } from "./Txt";
-import { historyRows } from "../db/repo";
+import { historyRows, savingsIn } from "../db/repo";
 import { today } from "../domain/cash";
 import { buildHistory } from "../domain/history";
 import {
@@ -55,7 +55,7 @@ const bar = (x: number, w: number, h: number, base: number) => {
 
 /**
  * মাসের হিসাব (আজকের বিক্রি › এই মাস): ◀ month ▶, the month's বিক্রি, a bar per day (tap the
- * chart = that day, said aloud; খাতা দেখুন opens that day), and বাকি / জমা / খরচ / গড় tiles.
+ * chart = that day, said aloud; খাতা দেখুন opens that day), and বাকি / জমা / খরচ / সঞ্চয় / সেরা দিন tiles.
  * `summaryRef` hands the month to the screen, for its 🔊.
  */
 export function MonthView({
@@ -82,6 +82,7 @@ export function MonthView({
           buildHistory(await historyRows(db, start, end)),
           ym,
           now,
+          await savingsIn(db, start, end),
         );
         if (!alive) return;
         setS(sum);
@@ -243,6 +244,11 @@ export function MonthView({
             <Txt size={fontSize.label} weight="bold">
               {`বিক্রি ${formatTaka(pickedDay.salesPoisha)}`}
             </Txt>
+            {pickedDay.savingsPoisha > 0 && (
+              <Txt size={fontSize.body} weight="bold" color={colors.stock}>
+                {`সঞ্চয় ${formatTaka(pickedDay.savingsPoisha)}`}
+              </Txt>
+            )}
           </View>
           <Pressable
             accessibilityRole="button"
@@ -283,6 +289,12 @@ export function MonthView({
               poisha: s.total.outPoisha,
               bg: colors.neutralTint,
               ink: colors.ink,
+            },
+            {
+              label: "সঞ্চয়",
+              poisha: s.savingsPoisha,
+              bg: colors.stockTint,
+              ink: colors.stock,
             },
             {
               label: s.best

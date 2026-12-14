@@ -10,6 +10,11 @@ describe('which screen the 🎤 opens', () => {
     });
   });
 
+  it('an earlier day (from খাতা): the date goes along', () => {
+    expect(voiceRoute('sale', { date: '2026-11-20' })).toEqual({ pathname: '/say', params: { tab: 'sale', date: '2026-11-20' } });
+    expect(voiceRoute('expense', { date: '2026-11-20' })).toEqual({ pathname: '/confirm', params: { text: '', tab: 'expense', date: '2026-11-20' } });
+  });
+
   it('no খরচ sentence: the number pad', () => {
     expect(voiceRoute('expense')).toEqual({ pathname: '/confirm', params: { text: '', tab: 'expense' } });
   });
@@ -45,7 +50,6 @@ describe('what to say when it is not clear', () => {
     ['সাজু নগদ বাকি চাল ১০০ টাকা', 'একসাথে দুই রকম বলেছেন। বাকি, নগদ, কেনা বা জমা — একটা বলুন।'],
     ['বাকি নিয়েছে চাল ১০০ টাকা', 'কার নাম বলুন।'],
     ['১০০০ টাকার কেনা হয়েছে', 'কী কী মাল, বলুন।'],
-    ['১০০০ টাকার আলু আর চাল কেনা', 'একবারে একটা মাল কেনা বলুন।'],
     ['নগদ বিক্রি চাল', 'কত টাকা বলুন। যেমন: ১০০ টাকা।'],
     ['নগদ বিক্রি চাল ১০০ টাকা ডাল ৫০ টাকা', 'টাকা একবার বলুন: সব মিলিয়ে মোট কত।'],
   ])('"%s"', (text, said) => {

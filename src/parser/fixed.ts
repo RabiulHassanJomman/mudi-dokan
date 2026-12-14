@@ -5,10 +5,10 @@
  *   বাকি   "সাজু বাকি নিয়েছে ২ কেজি আটা, ৫ কেজি চাল, ২ টা চিপস ১০০ টাকা"
  *          "সাজু বাকি ১০০ টাকা" (goods may be left out)
  *   নগদ   "নগদ বিক্রি আদা, চাল ১০০ টাকা"
- *   কেনা   "১০০০ টাকার আলু কেনা হয়েছে"
+ *   কেনা   "১০০০ টাকার আলু কেনা হয়েছে", "২ কেজি আটা, ৫ কেজি চাল কেনা ৬০০ টাকা"
  *   জমা    "সাজু ৫০ টাকা জমা দিয়েছে"
  *
- * বাকি / নগদ goods are one text, kept as said with their quantities ("২ কেজি আটা, ৫ কেজি চাল"):
+ * বাকি / নগদ / কেনা goods are one text, kept as said with their quantities ("২ কেজি আটা, ৫ কেজি চাল"):
  * not split into products. Only the number next to টাকা is money.
  *
  * Nothing is guessed: anything missing or doubled is a problem, and the app asks again.
@@ -27,7 +27,6 @@ export type FixedProblem =
   | 'two_types'
   | 'no_customer'
   | 'no_goods'
-  | 'many_goods' // কেনা takes one product
   | 'no_amount'
   | 'two_amounts';
 
@@ -36,9 +35,8 @@ export interface FixedCommand {
   kind: FixedKind | null;
   customer?: string;
   /**
-   * বাকি / নগদ: every good in one text, as said, with quantities, commas between
-   * ("২ কেজি আটা, ৫ কেজি চাল"); '' when none was said. কেনা: its one product (a known name
-   * or alias becomes the product's name).
+   * Every good in one text, as said, with quantities, commas between ("২ কেজি আটা, ৫ কেজি
+   * চাল"); '' when none was said.
    */
   goods: string;
   /** Total taka. */
@@ -293,7 +291,6 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
 
   let customer: string | undefined;
   let goods = '';
-  let bought: string[] = [];
   if (kind === 'baki') {
     customer = customerName(before, customers);
     goods = goodsText(after);
@@ -305,8 +302,7 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
     if (!earlyAreGoods) customer = customerName(before, customers);
     goods = [goodsText(earlyAreGoods ? before : []), goodsText(after)].filter(Boolean).join(', ');
   } else if (kind === 'purchase') {
-    bought = goodsList(without(rest), ctx);
-    goods = bought.join(', ');
+    goods = goodsText(without(rest));
   } else {
     customer = customerName(without(rest), customers);
   }
@@ -315,8 +311,7 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
   if ((kind === 'baki' || kind === 'joma') && !customer) problems.push('no_customer');
   // a বাকি may be only the name and the amount ("সাজু বাকি ১০০ টাকা")
   // only কেনা needs its product; বাকি and নগদ may be just the amount ("নগদ বিক্রি ১০০ টাকা")
-  if (kind === 'purchase' && !bought.length) problems.push('no_goods');
-  if (kind === 'purchase' && bought.length > 1) problems.push('many_goods');
+  if (kind === 'purchase' && !goods) problems.push('no_goods');
   if (amounts.length > 1) problems.push('two_amounts');
   else if (amount === undefined) problems.push('no_amount');
 

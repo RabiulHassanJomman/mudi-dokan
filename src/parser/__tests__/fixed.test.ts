@@ -151,8 +151,10 @@ describe('ask again', () => {
     expect(r.problems).toEqual(['two_amounts']);
     expect(r.amount).toBeUndefined();
   });
-  it('one product per stock purchase', () => {
-    bad('১০০০ টাকার আলু আর চাল কেনা হয়েছে', { kind: 'purchase', problems: ['many_goods'] });
+  it('কেনা: several goods with quantities in one text, like বাকি / নগদ', () => {
+    ok('১০০০ টাকার আলু আর চাল কেনা হয়েছে', { kind: 'purchase', goods: 'আলু, চাল', amount: 1000 });
+    ok('২ কেজি আটা, ৫ কেজি চাল কেনা ৬০০ টাকা', { kind: 'purchase', goods: '২ কেজি আটা, ৫ কেজি চাল', amount: 600 }, shop);
+    ok('আজকে 10 কেজি চাউল কিনলাম 650 টাকা', { kind: 'purchase', goods: '১০ কেজি চাউল', amount: 650 }, shop);
   });
   it.each(['সাজু বাকি ৫০ টাকা জমা দিয়েছে', 'নগদ ১০০০ টাকার আলু কেনা', 'সাজু নগদ বাকি চাল ১০০ টাকা'])('two types: %s', (text) => {
     bad(text, { kind: null, problems: ['two_types'] });

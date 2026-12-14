@@ -11,7 +11,7 @@ describe('the voice log keeps the Android parse', () => {
     ['সাজু বাকি নিয়েছে চাল ১০০ টাকা', { intent: 'baki', customer: 'সাজু', amount: 100, note: 'চাল' }],
     ['নগদ বিক্রি চাল, ডাল ১০০ টাকা', { intent: 'sale', amount: 100, note: 'চাল, ডাল' }],
     ['নগদ বিক্রি ১০০ টাকা', { intent: 'sale', amount: 100 }],
-    ['১০০০ টাকার আলু কেনা হয়েছে', { intent: 'purchase', product: 'আলু', amount: 1000 }],
+    ['১০০০ টাকার আলু কেনা হয়েছে', { intent: 'purchase', note: 'আলু', amount: 1000 }],
     ['সাজু ৫০ টাকা জমা দিয়েছে', { intent: 'joma', customer: 'সাজু', amount: 50 }],
     ['সাজু বাকি ১০০ টাকা', { intent: 'baki', customer: 'সাজু', amount: 100 }],
   ])('%s', (said, expected) => {
@@ -55,6 +55,19 @@ describe('lists', () => {
     expect(stockQtyText(view({ stock: 5, known: true, spentPoisha: 100000 }))).toBe('৫ কেজি');
     expect(stockQtyText(view({ stock: 0, known: true }))).toBe('শেষ');
     expect(stockQtyText(view({}))).toBe('কেনা লেখা নেই');
+  });
+});
+
+describe('কেনা: goods as one text, like নগদ বিক্রি', () => {
+  it('the whole list said is the note; no product, no stock', () => {
+    const d = draft('২ কেজি আটা, ৫ কেজি চাল কেনা ৬০০ টাকা');
+    expect(d).toMatchObject({ kind: 'goods_purchase', note: '২ কেজি আটা, ৫ কেজি চাল', amountPoisha: 60000, purchase: null, problems: [] });
+    expect(entryReadback(d)).toBe('কেনা: ২ কেজি আটা, ৫ কেজি চাল, ৬০০ টাকা। ঠিক আছে?');
+  });
+  it('the goods may not be left empty on the card', () => {
+    const d = setEntryNote(draft('১০০০ টাকার আলু কেনা হয়েছে'), ' ');
+    expect(d.problems).toEqual(['no_product']);
+    expect(entryReadback(d)).toBe('কেনা, ১০০০ টাকা। কী কী মাল?');
   });
 });
 

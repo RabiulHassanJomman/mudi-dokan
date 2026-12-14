@@ -103,7 +103,7 @@ describe('cash day', () => {
     await enter(db, w, 'মালিক ২০০ টাকা নিল', 'sale'); // −200
     const d = await cashDay(db, D1);
     expect(d).toMatchObject({ openingPoisha: 500000, source: 'setup', close: null });
-    expect(d.flows).toEqual({ sales: 18000, cashSales: 12000, bakiGiven: 6000, joma: 5000, expenses: 30000, cashPurchases: 250000, withdrawals: 20000, cashAdjust: 0 });
+    expect(d.flows).toEqual({ sales: 18000, cashSales: 12000, bakiGiven: 6000, joma: 5000, expenses: 30000, cashPurchases: 250000, withdrawals: 20000, cashAdjust: 0, savings: 0 });
     expect(d.expectedPoisha).toBe(500000 + 12000 + 5000 - 30000 - 250000 - 20000);
   });
 

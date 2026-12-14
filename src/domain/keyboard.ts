@@ -13,16 +13,19 @@ export type VoiceTab = 'sale' | 'purchase' | 'ledger' | 'expense';
 export interface Carry {
   customer?: string;
   kind?: string;
+  /** An earlier day (YYYY-MM-DD, from খাতা): what is said is saved on that day. */
+  date?: string;
 }
 
 export type VoiceRoute =
   | { pathname: '/say'; params: { tab: VoiceTab } & Carry }
-  | { pathname: '/confirm'; params: { text: ''; tab: 'expense' } };
+  | { pathname: '/confirm'; params: { text: ''; tab: 'expense'; date?: string } };
 
 /** Where 🎤 goes. There is no খরচ sentence, so খরচ opens the number pad. */
 export function voiceRoute(tab: VoiceTab, carry: Carry = {}): VoiceRoute {
-  const params = { tab, ...(carry.customer ? { customer: carry.customer } : {}), ...(carry.kind ? { kind: carry.kind } : {}) };
-  if (tab === 'expense') return { pathname: '/confirm', params: { text: '', tab: 'expense' } };
+  const date = carry.date ? { date: carry.date } : {};
+  const params = { tab, ...(carry.customer ? { customer: carry.customer } : {}), ...(carry.kind ? { kind: carry.kind } : {}), ...date };
+  if (tab === 'expense') return { pathname: '/confirm', params: { text: '', tab: 'expense', ...date } };
   return { pathname: '/say', params };
 }
 
@@ -169,7 +172,6 @@ export function fixedProblemWords(cmd: FixedCommand): string {
     else if (p === 'two_types') out.push('একসাথে দুই রকম বলেছেন। বাকি, নগদ, কেনা বা জমা — একটা বলুন।');
     else if (p === 'no_customer') out.push('কার নাম বলুন।');
     else if (p === 'no_goods') out.push('কী কী মাল, বলুন।');
-    else if (p === 'many_goods') out.push('একবারে একটা মাল কেনা বলুন।');
     else if (p === 'no_amount') out.push('কত টাকা বলুন। যেমন: ১০০ টাকা।');
     else out.push('টাকা একবার বলুন: সব মিলিয়ে মোট কত।');
   }

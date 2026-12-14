@@ -22,6 +22,8 @@ import { queueClip } from '../db/understand';
 import { canRecordWav, recordWav, stopWav } from '../../modules/audio-compress';
 import { CAN_READ_LATER, checkOnline, queueChanged, setMicBusy } from '../lib/understand';
 import { nav } from '../lib/nav';
+import { pastDayBanner, pastEntryAt } from '../domain/cash';
+import { dayLabel } from '../lib/bn';
 import { speak, stopSpeaking } from '../lib/speak';
 import { colors, fonts, fontSize, radius, spacing } from '../theme/tokens';
 
@@ -39,7 +41,10 @@ type Tab = keyof typeof EXAMPLE_BN;
  */
 export default function SayScreen() {
   const db = useSQLiteContext();
-  const { tab: tabParam = 'sale', customer, kind } = useLocalSearchParams<{ tab?: string; customer?: string; kind?: string }>();
+  const { tab: tabParam = 'sale', customer, kind, date } = useLocalSearchParams<{ tab?: string; customer?: string; kind?: string; date?: string }>();
+  /** From খাতা for an earlier day: saved on that day. */
+  const pastAt = pastEntryAt(date);
+  const pastDay = pastAt ? dayLabel(pastAt) : null;
   const tab: Tab = tabParam === 'purchase' || tabParam === 'ledger' ? tabParam : 'sale';
   /** Any tab, no customer chosen: a name alone ("সাজুর হিসাব") opens that customer's হিসাব. */
   const canLookup = !customer;
@@ -82,7 +87,7 @@ export default function SayScreen() {
    */
   const clips = useRef<NonNullable<Clip>[]>([]);
 
-  const intro = `${customer ? `${customer}। ` : ''}মাইক চেপে বলুন। ${examplesSpeech(examples)}`;
+  const intro = `${pastDay ? `${pastDayBanner(pastDay)}। ` : ''}${customer ? `${customer}। ` : ''}মাইক চেপে বলুন। ${examplesSpeech(examples)}`;
 
   const showProblem = useCallback((words: string) => {
     setProblem(words);
@@ -326,7 +331,7 @@ export default function SayScreen() {
       }
       leaving.current = true;
       stopSpeaking();
-      nav.replace({ pathname: '/confirm', params: { logId, tab: tabParam, ...(customer ? { customer } : {}), ...(kind ? { kind } : {}) } });
+      nav.replace({ pathname: '/confirm', params: { logId, tab: tabParam, ...(customer ? { customer } : {}), ...(kind ? { kind } : {}), ...(pastAt && date ? { date } : {}) } });
     } catch (e) {
       console.warn('voice entry failed', e);
       showProblem('রাখা গেল না। আবার চাপুন।');
@@ -412,7 +417,7 @@ export default function SayScreen() {
         if (!leaving.current) showProblem(OFFLINE_NOTHING_WORDS);
         return;
       }
-      await queueClip(db, writer(), { audioPath: r.uri, tab: tabParam, customer: customer ?? null, kind: kind ?? null, at: r.startedAt });
+      await queueClip(db, writer(), { audioPath: r.uri, tab: tabParam, customer: customer ?? null, kind: kind ?? null, at: pastAt ?? r.startedAt });
       queueChanged();
       leaving.current = true;
       keepSpeaking.current = true;
@@ -456,6 +461,15 @@ export default function SayScreen() {
             />
           </View>
         </View>
+
+        {pastDay && (
+          <View accessible accessibilityLabel={pastDayBanner(pastDay)} style={styles.pastDay}>
+            <Icon name="book" size={26} color={colors.onColor} />
+            <Txt wrap size={fontSize.heading} weight="bold" color={colors.onColor}>
+              {pastDayBanner(pastDay)}
+            </Txt>
+          </View>
+        )}
 
         <ScrollView ref={scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <View style={styles.example}>
@@ -560,6 +574,7 @@ export default function SayScreen() {
 }
 
 const styles = StyleSheet.create({
+  pastDay: { backgroundColor: colors.stock, borderRadius: radius.card, paddingVertical: spacing.sm, paddingHorizontal: spacing.lg, marginHorizontal: spacing.screen, marginBottom: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   screen: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.screen },

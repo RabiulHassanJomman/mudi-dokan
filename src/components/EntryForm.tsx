@@ -41,9 +41,10 @@ const KIND_LOOK: Record<string, { icon: IconName; ink: string; tint: string }> =
   owner_withdrawal: { icon: 'cash', ink: colors.stock, tint: colors.stockTint },
   purchase: { icon: 'box', ink: colors.stock, tint: colors.stockTint },
   goods_sale: { icon: 'cash', ink: colors.saleDark, tint: colors.saleTint },
+  goods_purchase: { icon: 'box', ink: colors.stock, tint: colors.stockTint },
 };
 
-/** The confirm card body for বাকি / জমা / খরচ / মালিক নিল / মাল কেনা / নগদ goods sale. Numbers are typed on the big pad. */
+/** The confirm card body for বাকি / জমা / খরচ / মালিক নিল / মাল কেনা / নগদ goods sale / goods কেনা. Numbers are typed on the big pad. */
 export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods }: Props) {
   const [pad, setPad] = useState<PadFor>(null);
   const ledger = entry.kind === null || entry.kind === 'baki' || entry.kind === 'joma';
@@ -95,6 +96,13 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods
             known={known}
             onChange={(n, ok) => onChange(withEntryCustomer(entry, n, ok))}
           />
+        </>
+      )}
+
+      {entry.kind === 'goods_purchase' && (
+        <>
+          <Goods label="কী কী কেনা?" text={entry.note} onEdit={onEditGoods} />
+          {bad('no_product') && <Hint text="কী কী মাল কেনা হলো? উপরে লিখুন বা বলুন।" />}
         </>
       )}
 

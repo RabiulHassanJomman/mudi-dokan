@@ -311,8 +311,8 @@ describe('v7–v9 (shared by main and exp/gemini-audio)', () => {
     expect(() => db.exec("UPDATE sales SET quantity = 1 WHERE id = 's1'")).toThrow(/append-only/);
   }
 
-  it('v7–v9 are shared by every branch (the latest is now 18)', () => {
-    expect(SCHEMA_VERSION).toBe(18);
+  it('v7–v9 are shared by every branch (the latest is now 19)', () => {
+    expect(SCHEMA_VERSION).toBe(19);
   });
 
   it('v6 shop phone (main) → v9: data kept, new columns null', async () => {
@@ -708,7 +708,9 @@ describe('v10: voided + entry_at (corrections and undo)', () => {
     await expect(migrate(adapter(old))).resolves.toBe(17);
     expect(old.prepare('PRAGMA user_version').get()).toEqual({ user_version: SCHEMA_VERSION });
     const after = dumpAll(old);
-    for (const t of [...TABLES, 'device_events']) expect(after[t]).toEqual(before[t]);
+    // purchases.note comes in v19
+    for (const t of [...TABLES, 'device_events'])
+      expect(t === 'purchases' ? after[t]!.map(({ note: _note, ...r }) => r) : after[t]).toEqual(before[t]);
     expect(old.prepare('SELECT * FROM v_stock ORDER BY product_id').all()).toEqual(stock);
     expect(old.prepare('SELECT * FROM sync_state').all()).toEqual([{ tbl: 'device_events', row_id: 'ev1', pushed_at: 1763000000000 }]);
     // the new table: entry rules like the others
@@ -725,4 +727,40 @@ describe('v10: voided + entry_at (corrections and undo)', () => {
     expect(() => insert(old, 'adjustments', { ...entry('a3'), target: 'baki', from_poisha: 0, to_poisha: 1, amount_poisha: 1 })).toThrow(/CHECK/);
     old.close();
   });
+  it('v18 shop phone → v19: every row kept, cash and stock the same; purchases.note; savings empty and append-only', async () => {
+    const old = v9Shop();
+    for (let v = 9; v < 18; v++) old.exec(`${MIGRATIONS[v]}\nPRAGMA user_version = ${v + 1};`);
+    insert(old, 'adjustments', { ...entry('adj1'), target: 'cash', from_poisha: 500000, to_poisha: 480000, amount_poisha: -20000 });
+    const before = dumpAll(old);
+    expect(before.purchases!.length).toBeGreaterThan(0);
+    const stock = old.prepare('SELECT * FROM v_stock ORDER BY product_id').all();
+    const purchases = old.prepare('SELECT id, total_poisha FROM v_purchases ORDER BY id').all();
+    await expect(migrate(adapter(old))).resolves.toBe(18);
+    expect(old.prepare('PRAGMA user_version').get()).toEqual({ user_version: SCHEMA_VERSION });
+    const after = dumpAll(old);
+    for (const t of TABLES) {
+      if (t !== 'purchases') expect(after[t]).toEqual(before[t]);
+    }
+    // purchases: every old column kept, the new note empty
+    expect(after.purchases!.map(({ note, ...r }) => (expect(note).toBeNull(), r))).toEqual(before.purchases);
+    expect(old.prepare('SELECT id, amount_poisha FROM v_adjustments').all()).toEqual([{ id: 'adj1', amount_poisha: -20000 }]);
+    expect(old.prepare('SELECT * FROM v_stock ORDER BY product_id').all()).toEqual(stock);
+    expect(old.prepare('SELECT id, total_poisha FROM v_purchases ORDER BY id').all()).toEqual(purchases);
+    // old purchases have no goods text; the view shows the new column
+    expect(old.prepare('SELECT COUNT(*) AS n FROM v_purchases WHERE note IS NOT NULL').get()).toEqual({ n: 0 });
+    // সঞ্চয়: entry rules like adjustments
+    expect(old.prepare('SELECT COUNT(*) AS n FROM savings').get()).toEqual({ n: 0 });
+    insert(old, 'savings', { ...entry('s1'), amount_poisha: 50000, entry_at: now });
+    insert(old, 'savings', { ...entry('s2'), amount_poisha: 70000, entry_at: now, corrects_id: 's1' });
+    expect(old.prepare('SELECT id, root_id, rev FROM savings ORDER BY id').all()).toEqual([
+      { id: 's1', root_id: 's1', rev: 0 },
+      { id: 's2', root_id: 's1', rev: 1 },
+    ]);
+    expect(old.prepare('SELECT id, amount_poisha, at FROM v_savings').all()).toEqual([{ id: 's2', amount_poisha: 70000, at: now }]);
+    expect(() => old.exec('UPDATE savings SET amount_poisha = 1')).toThrow(/append-only/);
+    expect(() => old.exec('DELETE FROM savings')).toThrow(/append-only/);
+    expect(() => insert(old, 'savings', { ...entry('s3'), amount_poisha: -1 })).toThrow(/CHECK/);
+    old.close();
+  });
+
 });

@@ -49,7 +49,7 @@ import {
   type LedgerKind,
   setEntryNote,
 } from '../domain/entry';
-import { addDays, dayStart, daySummaryWords, profitOf, profitWords, today } from '../domain/cash';
+import { addDays, dayStart, daySummaryWords, pastDayBanner, pastEntryAt, profitOf, profitWords, today } from '../domain/cash';
 import { basketFromStored, entryFromStored, type StoredEntry } from '../domain/fix';
 import { filterProducts, type PickProduct } from '../domain/pick';
 import { recentLine, type RecentEntry } from '../domain/recent';
@@ -89,7 +89,7 @@ import {
   voidEntry,
 } from '../db/repo';
 import { getDevice, writer } from '../device';
-import { UNIT_BN, formatNumber, formatQty, formatTaka, parseTakaInput, toBnDigits } from '../lib/bn';
+import { UNIT_BN, dayLabel, formatNumber, formatQty, formatTaka, parseTakaInput, toBnDigits } from '../lib/bn';
 import { speak, stopSpeaking } from '../lib/speak';
 import { pickedCommand, pickText, type PickedItem } from '../domain/pick';
 import { parseCommand } from '../parser';
@@ -162,7 +162,10 @@ export default function ConfirmScreen() {
    * logId = voice (from the বলুন screen); text = typed; pick = chosen on ছবি দেখে (JSON PickedItem).
    * customer / kind: from the customer screen (জমা নিন / বাকি দিন), used when not said.
    */
-  const params = useLocalSearchParams<{ logId?: string; text?: string; tab?: string; pick?: string; customer?: string; kind?: string; fix?: string; queued?: string }>();
+  const params = useLocalSearchParams<{ logId?: string; text?: string; tab?: string; pick?: string; customer?: string; kind?: string; fix?: string; queued?: string; date?: string }>();
+  /** From খাতা for an earlier day: saved at noon of that day (pastEntryAt). */
+  const pastAt = pastEntryAt(params.date);
+  const pastDay = pastAt ? dayLabel(pastAt) : null;
   /** Offline 🎤: a sentence recorded with no internet, read later (from the home card). Saved with the time it was said. */
   const queued = params.queued === '1' && !!params.logId;
   const queuedAt = useRef<number | null>(null);
@@ -214,8 +217,9 @@ export default function ConfirmScreen() {
     if (state.kind === 'undo') return undoWords(state.target);
     if (fixing && entry) return `ঠিক করুন। ${entryReadback(entry).replace(/ ঠিক আছে\?$/, '')} বদলে হ্যাঁ চাপুন।`;
     if (fixing && basket) return `ঠিক করুন। ${readback(basket).replace(/ ঠিক আছে\?$/, '')} বদলে হ্যাঁ চাপুন।`;
-    if (entry) return entryReadback(entry);
-    if (basket) return readback(basket);
+    const on = pastDay ? `${pastDayBanner(pastDay)}। ` : '';
+    if (entry) return on + entryReadback(entry);
+    if (basket) return on + readback(basket);
     return null;
   };
 
@@ -287,8 +291,8 @@ export default function ConfirmScreen() {
           }
           await setParsed(db, w, logId.current!, fixedAsParsed(cmd));
           heardCustomer.current = cmd.customer ?? null;
-          const products = await findProducts(db, cmd.kind === 'purchase' && cmd.goods ? [cmd.goods] : []);
-          const e = entryFromFixed(cmd, { products, knownCustomers: names.customers });
+          // goods are one text (no products to look up)
+          const e = entryFromFixed(cmd, { products: new Map(), knownCustomers: names.customers });
           if (!alive) return;
           if (e) return showEntry(transcript, e);
           await setOutcome(db, w, logId.current!, 'unsupported');
@@ -683,7 +687,7 @@ export default function ConfirmScreen() {
     setSaving(true);
     decided.current = true;
     try {
-      await saveBasket(db, writer(), b, logId.current, first.current ? diffBaskets(first.current, b) : []);
+      await saveBasket(db, writer(), b, logId.current, first.current ? diffBaskets(first.current, b) : [], pastAt);
       await learnCustomerAlias(heardCustomer.current, b.customerName);
       syncAfterSave();
       void speak('রাখা হয়েছে।');
@@ -705,7 +709,7 @@ export default function ConfirmScreen() {
     setSaving(true);
     decided.current = true;
     try {
-      await saveEntry(db, writer(), e, logId.current, firstEntry.current ? diffEntries(firstEntry.current, e) : [], queuedAt.current);
+      await saveEntry(db, writer(), e, logId.current, firstEntry.current ? diffEntries(firstEntry.current, e) : [], pastAt ?? queuedAt.current);
       await learnCustomerAlias(heardCustomer.current, e.customerName);
       await doneQueued();
       syncAfterSave();
@@ -747,7 +751,7 @@ export default function ConfirmScreen() {
     if (logId.current) void setOutcome(db, writer(), logId.current, 'cancelled');
     void doneQueued();
     const t = tab === 'purchase' || tab === 'ledger' || tab === 'expense' ? tab : 'sale';
-    nav.replace(voiceTarget(t, { ...(params.customer ? { customer: params.customer } : {}), ...(defaultKind ? { kind: defaultKind } : {}) }));
+    nav.replace(voiceTarget(t, { ...(params.customer ? { customer: params.customer } : {}), ...(defaultKind ? { kind: defaultKind } : {}), ...(pastAt && params.date ? { date: params.date } : {}) }));
   };
 
   /** Voice did not work out: choose by picture instead. */
@@ -810,6 +814,15 @@ export default function ConfirmScreen() {
           </ListenButton>
         )}
       </View>
+
+      {pastDay && !fixing && (
+        <View accessible accessibilityLabel={pastDayBanner(pastDay)} style={styles.pastDay}>
+          <Icon name="book" size={26} color={colors.onColor} />
+          <Txt wrap size={fontSize.heading} weight="bold" color={colors.onColor}>
+            {pastDayBanner(pastDay)}
+          </Txt>
+        </View>
+      )}
 
       {queuedInfo && (
         <View style={styles.queued}>
@@ -1400,6 +1413,7 @@ function Unsupported(props: { transcript: string; how: How; intent: Intent; onAg
 }
 
 const styles = StyleSheet.create({
+  pastDay: { backgroundColor: colors.stock, borderRadius: radius.card, paddingVertical: spacing.sm, paddingHorizontal: spacing.lg, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   queued: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.dark, borderRadius: radius.card, paddingVertical: spacing.sm, paddingHorizontal: spacing.lg },
   queuedPlay: { width: size.iconButton, height: size.iconButton, borderRadius: radius.pill, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   screen: { flex: 1, backgroundColor: colors.bg, padding: spacing.screen, paddingBottom: 18, gap: spacing.md },

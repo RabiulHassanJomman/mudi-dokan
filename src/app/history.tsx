@@ -13,6 +13,8 @@ import { getDevice } from '../device';
 import { useDeleteEntry, useRestoreEntry } from '../components/DeleteEntry';
 import { emptyDayText, entryDeleteText, entryRestoreText, visibleHistory, voidedCount } from '../domain/delete';
 import { addDays, dayStart, today } from '../domain/cash';
+import { dateMonthsAgo, monthLabel, monthOf } from '../domain/month';
+import { openVoice } from '../lib/voice';
 import { HISTORY_FILTERS, buildHistory, daySummary, daySummaryWords, historyLine, historyWords, matchesFilter, voidedByText, type HistoryFilter, type HistoryItem } from '../domain/history';
 import { dayLabel, formatNumber, formatTaka } from '../lib/bn';
 import { signedTaka } from '../domain/adjust';
@@ -110,6 +112,18 @@ export default function HistoryScreen() {
     setDate(next);
     void speak(next === today() ? 'আজ' : dayLabel(dayStart(next)));
   };
+  /** ⏪ ⏩: a month back or on, to enter older days. */
+  const goMonth = (n: number) => {
+    const next = dateMonthsAgo(date, n, today());
+    if (next === date) return;
+    setDate(next);
+    void speak(next === today() ? 'আজ' : `${dayLabel(dayStart(next))}, ${monthLabel(monthOf(next))}`);
+  };
+  /** An earlier day: what is said now is saved on that day. */
+  const addOnDay = (tab: 'sale' | 'expense') => {
+    stopSpeaking();
+    openVoice(tab, { date });
+  };
   const fix = (i: HistoryItem) => {
     stopSpeaking();
     nav.push({ pathname: '/confirm', params: { fix: `${i.table}:${i.id}` } });
@@ -144,6 +158,25 @@ export default function HistoryScreen() {
           style={[styles.dayButton, isToday && styles.disabled]}
         >
           <Icon name="forward" size={26} color={colors.ink} strokeWidth={2.4} />
+        </Pressable>
+      </View>
+
+      <View style={styles.dayRow}>
+        <Pressable accessibilityRole="button" accessibilityLabel="এক মাস আগে" onPress={() => goMonth(-1)} style={[styles.dayLabel, styles.monthButton]}>
+          <Txt size={fontSize.body} weight="bold">
+            ⏪ এক মাস আগে
+          </Txt>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="এক মাস পরে"
+          accessibilityState={{ disabled: isToday }}
+          onPress={() => goMonth(1)}
+          style={[styles.dayLabel, styles.monthButton, isToday && styles.disabled]}
+        >
+          <Txt size={fontSize.body} weight="bold">
+            এক মাস পরে ⏩
+          </Txt>
         </Pressable>
       </View>
 
@@ -304,6 +337,31 @@ export default function HistoryScreen() {
           নীল দাগ = শুনে ঠিক করা হয়েছে
         </Txt>
       </View>
+      {!isToday && (
+        <View style={styles.addRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${dayLabel(dayStart(date))} এই দিনে যোগ করুন`}
+            onPress={() => addOnDay('sale')}
+            style={({ pressed }) => [styles.addDay, pressed && styles.pressed]}
+          >
+            <Icon name="mic" size={28} color={colors.onColor} />
+            <Txt wrap size={fontSize.bodyLg} weight="bold" color={colors.onColor} style={styles.flexShrink}>
+              {`${dayLabel(dayStart(date))} এই দিনে যোগ করুন`}
+            </Txt>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="এই দিনের খরচ"
+            onPress={() => addOnDay('expense')}
+            style={({ pressed }) => [styles.addExpense, pressed && styles.pressed]}
+          >
+            <Txt size={fontSize.bodyLg} weight="bold" color={colors.onColor}>
+              খরচ
+            </Txt>
+          </Pressable>
+        </View>
+      )}
       {del.sheet}
       {restore.sheet}
     </SafeAreaView>
@@ -317,6 +375,11 @@ const styles = StyleSheet.create({
   square: { width: size.iconButton, height: size.iconButton, borderRadius: radius.icon, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   listen: { width: size.iconButton, height: size.iconButton, borderRadius: radius.pill, backgroundColor: colors.dark, alignItems: 'center', justifyContent: 'center' },
   dayRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  monthButton: { minHeight: size.iconButton, height: undefined, paddingVertical: 4 },
+  addRow: { flexDirection: 'row', gap: spacing.sm },
+  addDay: { flex: 1, minHeight: 64, borderRadius: radius.button, backgroundColor: colors.sale, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
+  addExpense: { width: 96, minHeight: 64, borderRadius: radius.button, backgroundColor: colors.baki, alignItems: 'center', justifyContent: 'center' },
+  flexShrink: { flexShrink: 1 },
   dayButton: { width: 64, height: size.iconButton, borderRadius: radius.icon, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   dayLabel: { flex: 1, height: size.iconButton, borderRadius: radius.icon, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   filters: { flexDirection: 'row', gap: spacing.xxs },

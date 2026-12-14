@@ -1,10 +1,11 @@
 /** Android parsing, saved: নগদ goods sale and money-only কেনা, next to বাকি and জমা. */
 import { dayStart, today } from '../../domain/cash';
-import { entryFromFixed, entryReadback, setEntryAmount, setEntryNote, stepPurchase, withEntryCustomer, GOODS_PRODUCT_ID } from '../../domain/entry';
+import { entryFromFixed, entryFromParse, entryReadback, setEntryAmount, setEntryNote, stepPurchase, withEntryCustomer, GOODS_PRODUCT_ID } from '../../domain/entry';
 import { entryFromStored } from '../../domain/fix';
 import { buildHistory } from '../../domain/history';
 import { recentLine } from '../../domain/recent';
 import { stockView, stockWords } from '../../domain/stock';
+import { parseCommand } from '../../parser';
 import { parseFixed } from '../../parser/fixed';
 import { FakeCloud } from '../../sync/__tests__/fakeRemote';
 import {
@@ -57,12 +58,13 @@ describe('drafts', () => {
     expect((await draftOf(p.db, 'সাজু নগদ নিয়েছে চাল ১০০ টাকা'))!.problems).toEqual(['customer_unknown']);
   });
 
-  it('a money-only purchase has no quantity to step; its total can be changed', async () => {
+  it('a goods purchase has no quantity to step; its total can be changed', async () => {
     const p = await phoneOf('A', null);
     const d = (await draftOf(p.db, BOUGHT))!;
+    expect(d).toMatchObject({ kind: 'goods_purchase', note: 'আলু', purchase: null });
     expect(stepPurchase(d, 1)).toEqual(d);
-    expect(setEntryAmount(d, 90000)).toMatchObject({ amountPoisha: 90000, problems: [], purchase: { quantity: null } });
-    expect(setEntryAmount(d, null).problems).toEqual(['no_price']);
+    expect(setEntryAmount(d, 90000)).toMatchObject({ amountPoisha: 90000, problems: [] });
+    expect(setEntryAmount(d, null).problems).toEqual(['no_amount']);
   });
 });
 
@@ -134,38 +136,48 @@ describe('নগদ goods sale', () => {
   });
 });
 
-describe('money-only কেনা', () => {
-  it('lowers cash, adds no quantity, leaves the average cost alone', async () => {
+describe('কেনা said as goods (one text)', () => {
+  it('lowers cash; no product, no stock; the hidden goods product shows nowhere', async () => {
     const p = await phoneOf('A', null);
     await say(p, BOUGHT);
-    await say(p, '৫০০ টাকার আলু কিনলাম');
+    await say(p, '২ কেজি আটা, ৫ কেজি চাল কেনা ৫০০ টাকা');
     expect(await flows(p.db)).toMatchObject({ cashPurchases: 150000 });
-    expect(await p.db.getAllAsync('SELECT quantity, buy_price_poisha, total_poisha, paid_cash FROM v_purchases ORDER BY at')).toEqual([
-      { quantity: 0, buy_price_poisha: 0, total_poisha: 100000, paid_cash: 1 },
-      { quantity: 0, buy_price_poisha: 0, total_poisha: 50000, paid_cash: 1 },
+    expect(await p.db.getAllAsync('SELECT product_id, quantity, buy_price_poisha, total_poisha, paid_cash, note FROM v_purchases ORDER BY at')).toEqual([
+      { product_id: GOODS_PRODUCT_ID, quantity: 0, buy_price_poisha: 0, total_poisha: 100000, paid_cash: 1, note: 'আলু' },
+      { product_id: GOODS_PRODUCT_ID, quantity: 0, buy_price_poisha: 0, total_poisha: 50000, paid_cash: 1, note: '২ কেজি আটা, ৫ কেজি চাল' },
     ]);
-    const [row] = await stockList(p.db);
-    expect(row).toMatchObject({ name: 'আলু', purchases: 0, spentPoisha: 150000, costPricePoisha: null });
-    const view = stockView(row!);
-    expect(view).toMatchObject({ stock: null, low: false, spentPoisha: 150000 });
-    expect(stockWords(view)).toBe('আলু কিনতে মোট ১৫০০ টাকা খরচ হয়েছে।');
+    expect(await stockList(p.db)).toEqual([]);
+    expect(await p.db.getFirstAsync("SELECT COUNT(*) AS n FROM products WHERE archived = 0")).toEqual({ n: 0 });
   });
 
-  it('history shows the money without a quantity; ✏️ changes the total', async () => {
+  it('lists show the goods text; ✏️ changes the text and the total (a correction row)', async () => {
     const p = await phoneOf('A', null);
-    const id = await say(p, BOUGHT);
-    expect((await recentEntries(p.db))[0]).toMatchObject({ kind: 'purchase', title: 'আলু', quantity: null, amount_poisha: 100000 });
-    expect(buildHistory(await historyRows(p.db, START, START + 2 * 86_400_000))[0]).toMatchObject({ quantity: null, amount_poisha: 100000 });
+    const id = await say(p, '২ কেজি আটা, ৫ কেজি চাল কেনা ৫০০ টাকা');
+    expect((await recentEntries(p.db))[0]).toMatchObject({ kind: 'purchase', title: '২ কেজি আটা, ৫ কেজি চাল', quantity: null, amount_poisha: 50000 });
+    expect(buildHistory(await historyRows(p.db, START, START + 2 * 86_400_000))[0]).toMatchObject({ title: '২ কেজি আটা, ৫ কেজি চাল', quantity: null });
     const stored = (await entryForFix(p.db, 'purchases', id))!;
     const d = entryFromStored(stored);
-    expect(d.purchase).toMatchObject({ amountOnly: true, quantity: null });
+    expect(d).toMatchObject({ kind: 'goods_purchase', note: '২ কেজি আটা, ৫ কেজি চাল', amountPoisha: 50000, purchase: null, problems: [] });
     expect(await saveEntryFix(p.db, p.w, stored, d)).toBe(false);
-    expect(await saveEntryFix(p.db, p.w, stored, setEntryAmount(d, 80000))).toBe(true);
-    expect(await flows(p.db)).toMatchObject({ cashPurchases: 80000 });
+    expect(await saveEntryFix(p.db, p.w, stored, setEntryAmount(setEntryNote(d, '২ কেজি আটা, ৬ কেজি চাল'), 56000))).toBe(true);
+    expect(await flows(p.db)).toMatchObject({ cashPurchases: 56000 });
+    expect(await p.db.getAllAsync('SELECT note, total_poisha, corrects_id FROM purchases ORDER BY created_at')).toEqual([
+      { note: '২ কেজি আটা, ৫ কেজি চাল', total_poisha: 50000, corrects_id: null },
+      { note: '২ কেজি আটা, ৬ কেজি চাল', total_poisha: 56000, corrects_id: id },
+    ]);
+  });
+
+  it('a product purchase (typed, with quantity) still opens as a product purchase', async () => {
+    const p = await phoneOf('A', null);
+    const said = 'নতুন চাল ৫০ কেজি কেনা ৫৫ বেচা ৬০';
+    const d = entryFromParse(parseCommand(said, { tab: 'purchase' }), { products: new Map(), knownCustomers: [], tab: 'purchase' })!;
+    const log = await createVoiceLog(p.db, p.w, { transcript: 'x', source: 'voice', contextTab: 'purchase' });
+    const id = await saveEntry(p.db, p.w, d, log, []);
+    expect(entryFromStored((await entryForFix(p.db, 'purchases', id))!)).toMatchObject({ kind: 'purchase', purchase: { productName: 'চাল', quantity: 50 } });
   });
 });
 
-it('both phones get the goods text and the money-only purchase', async () => {
+it('both phones get the goods text of sales and purchases', async () => {
   const cloud = new FakeCloud();
   const a = await phoneOf('A', cloud);
   const b = await phoneOf('B', cloud, 'shop-uid', DAY0 + 5000);
@@ -178,6 +190,7 @@ it('both phones get the goods text and the money-only purchase', async () => {
   for (const p of [a, b]) {
     expect(await p.db.getAllAsync('SELECT note FROM v_sales ORDER BY note')).toEqual([{ note: 'আদা, চাল' }, { note: 'ডাল' }].sort((x, y) => x.note.localeCompare(y.note)));
     expect(await flows(p.db)).toMatchObject({ cashSales: 15000, cashPurchases: 100000 });
+    expect(await p.db.getAllAsync('SELECT note FROM v_purchases')).toEqual([{ note: 'আলু' }]);
     expect(await p.db.getFirstAsync("SELECT COUNT(*) AS n FROM products WHERE id = 'goods-sale'")).toEqual({ n: 1 });
   }
 });

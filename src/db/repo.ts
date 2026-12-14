@@ -442,7 +442,7 @@ export async function saveBasket(
 
 // ── other entries (বাকি, জমা, খরচ, মালিক নিল, মাল কেনা) ─────────────
 
-const ENTRY_TABLE = { baki: 'ledger', joma: 'ledger', expense: 'expenses', owner_withdrawal: 'owner_withdrawals', purchase: 'purchases', goods_sale: 'sales' } as const;
+const ENTRY_TABLE = { baki: 'ledger', joma: 'ledger', expense: 'expenses', owner_withdrawal: 'owner_withdrawals', purchase: 'purchases', goods_sale: 'sales', goods_purchase: 'purchases' } as const;
 
 /**
  * Saves a confirmed non-sale entry in one transaction with its voice log outcome
@@ -482,6 +482,19 @@ export async function saveEntry(db: Db, w: Writer, d: EntryDraft, voiceLogId: st
         note: d.note,
         ...entry(),
       });
+    } else if (kind === 'goods_purchase') {
+      // goods said as one text: the hidden goods product, quantity 0 (cash only, no stock)
+      await ensureGoodsProduct(db, w);
+      await insert(db, 'purchases', {
+        product_id: GOODS_PRODUCT_ID,
+        quantity: 0,
+        buy_price_poisha: 0,
+        sell_price_poisha: null,
+        total_poisha: amount,
+        paid_cash: 1,
+        note: d.note,
+        ...entry(),
+      });
     } else {
       const l = d.purchase!;
       const stored = storedPurchase(l);
@@ -508,7 +521,7 @@ export async function saveEntry(db: Db, w: Writer, d: EntryDraft, voiceLogId: st
       final: entrySummary(d),
       entryTable: ENTRY_TABLE[kind],
       entryId: id,
-      intent: kind === 'goods_sale' ? 'sale' : kind,
+      intent: kind === 'goods_sale' ? 'sale' : kind === 'goods_purchase' ? 'purchase' : kind,
     });
   });
   return id;
@@ -704,7 +717,7 @@ export const recentEntries = (db: Db, limit = 3) =>
        SELECT 'owner_withdrawal', o.id, COALESCE(o.person, 'মালিক'), 0, NULL, NULL, o.amount_poisha, 0, NULL, ${CLIP_SQL}, o.at
        FROM v_owner_withdrawals o LEFT JOIN voice_logs v ON v.id = o.voice_log_id
      UNION ALL
-       SELECT 'purchase', pu.id, p.name, 0, NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, pu.at
+       SELECT 'purchase', pu.id, COALESCE(pu.note, p.name), 0, NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, pu.at
        FROM v_purchases pu JOIN products p ON p.id = pu.product_id
        LEFT JOIN voice_logs v ON v.id = pu.voice_log_id
      )
@@ -751,23 +764,87 @@ export async function cashFlows(db: Db, start: number, end: number): Promise<Cas
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_expenses WHERE at >= ? AND at < ?) AS expenses,
        (SELECT COALESCE(SUM(total_poisha), 0) FROM v_purchases WHERE paid_cash = 1 AND at >= ? AND at < ?) AS cashPurchases,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_owner_withdrawals WHERE at >= ? AND at < ?) AS withdrawals,
-       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_adjustments WHERE target = 'cash' AND at >= ? AND at < ?) AS cashAdjust`,
-    ...Array.from({ length: 9 }, () => [start, end]).flat(),
+       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_adjustments WHERE target = 'cash' AND at >= ? AND at < ?) AS cashAdjust,
+       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_savings WHERE at >= ? AND at < ?) AS savings`,
+    ...Array.from({ length: 10 }, () => [start, end]).flat(),
   );
   return r ?? { ...ZERO_FLOWS };
 }
 
 /** Setup's opening cash and every counted close (effective rows). */
 export async function cashAnchors(db: Db): Promise<CashAnchor[]> {
-  const rows = await db.getAllAsync<{ business_date: string; kind: 'opening' | 'close'; opening_cash_poisha: number; counted_cash_poisha: number | null }>(
+  const rows = await db.getAllAsync<{ business_date: string; kind: 'opening' | 'close'; opening_cash_poisha: number; counted_cash_poisha: number | null; created_at: number }>(
     // latest first: of two phones' closes (or openings) for the same day, the later one counts
-    'SELECT business_date, kind, opening_cash_poisha, counted_cash_poisha FROM v_day_close ORDER BY created_at DESC, id DESC',
+    'SELECT business_date, kind, opening_cash_poisha, counted_cash_poisha, created_at FROM v_day_close ORDER BY created_at DESC, id DESC',
   );
-  return rows.map((r) => ({
-    date: r.business_date,
-    kind: r.kind,
-    amountPoisha: r.kind === 'close' ? (r.counted_cash_poisha ?? r.opening_cash_poisha) : r.opening_cash_poisha,
-  }));
+  const out: CashAnchor[] = [];
+  for (const r of rows) {
+    let amountPoisha = r.kind === 'close' ? (r.counted_cash_poisha ?? r.opening_cash_poisha) : r.opening_cash_poisha;
+    // সঞ্চয় first put in after this count was still in the counted cash: the next day opens without it
+    if (r.kind === 'close') amountPoisha -= await savingsAfter(db, r.business_date, r.created_at);
+    out.push({ date: r.business_date, kind: r.kind, amountPoisha });
+  }
+  return out;
+}
+
+// ── সঞ্চয় ───────────────────────────────────────────────────────
+
+const savingsOfDay = (db: Db, date: string) =>
+  db.getAllAsync<{ id: string; amount_poisha: number }>(
+    'SELECT id, amount_poisha FROM v_savings WHERE at >= ? AND at < ? ORDER BY created_at, id',
+    dayStart(date),
+    dayStart(nextDate(date)),
+  );
+
+/** The day's সঞ্চয় first written (root row) after `t`. */
+async function savingsAfter(db: Db, date: string, t: number): Promise<number> {
+  const r = await db.getFirstAsync<{ n: number }>(
+    `SELECT COALESCE(SUM(s.amount_poisha), 0) AS n FROM v_savings s
+     WHERE s.at >= ? AND s.at < ? AND (SELECT r.created_at FROM savings r WHERE r.id = s.root_id) > ?`,
+    dayStart(date),
+    dayStart(nextDate(date)),
+    t,
+  );
+  return r?.n ?? 0;
+}
+
+/** সঞ্চয় of `date` (0 when none). */
+export async function daySavings(db: Db, date: string): Promise<number> {
+  return (await savingsOfDay(db, date)).reduce((s, r) => s + r.amount_poisha, 0);
+}
+
+/**
+ * Sets `date`'s সঞ্চয় to `amountPoisha`: the first time a new row (at = `at`); later a
+ * correction row of it; 0 voids it. Two phones' rows for one day become one. Returns the
+ * live row id, or null when there is none.
+ */
+export async function setDaySavings(db: Db, w: Writer, date: string, amountPoisha: number, at: number): Promise<string | null> {
+  let out: string | null = null;
+  await db.withTransactionAsync(async () => {
+    const [first, ...rest] = await savingsOfDay(db, date);
+    for (const r of rest) await correct(db, w, 'savings', r.id, {}, true);
+    if (!first) {
+      if (amountPoisha <= 0) return;
+      out = w.newId();
+      await insert(db, 'savings', { id: out, amount_poisha: amountPoisha, entry_at: at, device_name: w.deviceName, ...rowCols(w) });
+      return;
+    }
+    if (amountPoisha <= 0) {
+      await correct(db, w, 'savings', first.id, {}, true);
+      return;
+    }
+    out = first.amount_poisha === amountPoisha ? first.id : await correct(db, w, 'savings', first.id, { amount_poisha: amountPoisha });
+  });
+  return out;
+}
+
+/** The সঞ্চয় rows of a period (মাসের হিসাব). */
+export async function savingsIn(db: Db, start: number, end: number): Promise<{ at: number; amountPoisha: number }[]> {
+  return db.getAllAsync<{ at: number; amountPoisha: number }>(
+    'SELECT at, amount_poisha AS amountPoisha FROM v_savings WHERE at >= ? AND at < ? ORDER BY at',
+    start,
+    end,
+  );
 }
 
 export interface DayClose {
@@ -924,7 +1001,7 @@ export const historyRows = (db: Db, start: number, end: number) =>
        FROM owner_withdrawals o LEFT JOIN voice_logs v ON v.id = o.voice_log_id
      UNION ALL
        SELECT 'purchases', pu.id, pu.corrects_id, pu.voided, COALESCE(pu.entry_at, pu.created_at), pu.created_at,
-              NULL, NULL, NULL, NULL, p.name, NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, NULL, pu.device_id
+              NULL, NULL, NULL, NULL, COALESCE(pu.note, p.name), NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, NULL, pu.device_id
        FROM purchases pu JOIN products p ON p.id = pu.product_id LEFT JOIN voice_logs v ON v.id = pu.voice_log_id
      UNION ALL
        SELECT 'adjustments', a.id, a.corrects_id, a.voided, COALESCE(a.entry_at, a.created_at), a.created_at,
@@ -950,7 +1027,7 @@ type Row = Record<string, Bind>;
  * A correction of `oldId`: a copy of its row with `changes`, corrects_id = oldId and the
  * original time (entry_at). voided = the entry is cancelled from now on.
  */
-async function correct(db: Db, w: Writer, table: EntryTable | 'day_close', oldId: string, changes: Row, voided = false): Promise<string> {
+async function correct(db: Db, w: Writer, table: EntryTable | 'day_close' | 'savings', oldId: string, changes: Row, voided = false): Promise<string> {
   const old = await db.getFirstAsync<Row>(`SELECT * FROM ${table} WHERE id = ?`, oldId);
   if (!old) throw new Error(`${table} ${oldId} not found`);
   const id = w.newId();
@@ -1104,11 +1181,13 @@ export async function entryForFix(db: Db, table: FixTable, id: string): Promise<
   const r = await db.getFirstAsync<Row>(`SELECT * FROM v_${table} WHERE id = ?`, id);
   if (!r) return null;
   const customer = table === 'ledger' ? await db.getFirstAsync<{ name: string }>('SELECT name FROM customers WHERE id = ?', r.party_id as string) : null;
-  const product = table === 'purchases' ? await productInfoById(db, r.product_id as string) : null;
+  const goods = table === 'purchases' && r.product_id === GOODS_PRODUCT_ID;
+  const product = table === 'purchases' && !goods ? await productInfoById(db, r.product_id as string) : null;
   return {
     table,
     id,
-    kind: (r.kind as string | undefined) ?? null,
+    // purchases: 'goods' = said as one goods text (no product)
+    kind: goods ? 'goods' : ((r.kind as string | undefined) ?? null),
     customer: customer?.name ?? null,
     amount_poisha: (table === 'purchases' ? r.total_poisha : r.amount_poisha) as number,
     item: (r.item as string | undefined) ?? null,
@@ -1161,6 +1240,8 @@ export async function saveEntryFix(db: Db, w: Writer, s: StoredEntry, d: EntryDr
     } else if (s.table === 'sales') {
       const customerId = d.customerName ? await findOrCreateCustomer(db, w, d.customerName) : null;
       changes = { customer_id: customerId, sell_price_poisha: d.amountPoisha, amount_poisha: d.amountPoisha, note: d.note };
+    } else if (d.kind === 'goods_purchase') {
+      changes = { total_poisha: d.amountPoisha, note: d.note };
     } else {
       const l = d.purchase!;
       const stored = storedPurchase(l);
@@ -1296,7 +1377,7 @@ export const debugLog = (db: Db, limit = DEBUG_LOG_LIMIT) =>
 
 /** Tables emptied by a wipe, children before parents (foreign keys). */
 const WIPE_ORDER = [
-  'ledger', 'sales', 'purchases', 'expenses', 'owner_withdrawals', 'day_close', 'adjustments',
+  'ledger', 'sales', 'purchases', 'expenses', 'owner_withdrawals', 'day_close', 'adjustments', 'savings',
   'product_aliases', 'products', 'customer_aliases', 'customers', 'voice_logs', 'shop',
 ] as const;
 

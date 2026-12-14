@@ -1,23 +1,26 @@
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
+import { ConfirmSheet } from '../components/ConfirmSheet';
 import { ListenButton } from '../components/ListenButton';
+import { NumberPadSheet } from '../components/NumberPadSheet';
 import { Icon, type IconName } from '../components/Icon';
 import { ClipIcon } from '../components/ClipIcon';
 import { Txt } from '../components/Txt';
-import { cashDay, historyRows, type CashDay } from '../db/repo';
-import { addDays, cashRows, type CashRowKey, cashWords, dayStart, gapOf, today } from '../domain/cash';
+import { cashDay, daySavings, historyRows, setDaySavings, type CashDay } from '../db/repo';
+import { writer } from '../device';
+import { addDays, cashRows, type CashRowKey, cashWords, dayStart, gapOf, savingsAsk, savingsAt, savingsWords, today } from '../domain/cash';
 import { buildHistory, historyLine, matchesFilter, type HistoryItem } from '../domain/history';
-import { formatTaka } from '../lib/bn';
+import { dayLabel, formatTaka } from '../lib/bn';
 import { speak, stopSpeaking } from '../lib/speak';
 import { useClipPlayer } from '../lib/useClipPlayer';
 import { colors, fontSize, radius, size, spacing } from '../theme/tokens';
 import { nav } from '../lib/nav';
 import { openVoice } from '../lib/voice';
-import { useDataVersion } from '../sync/app';
+import { syncAfterSave, useDataVersion } from '../sync/app';
 
 const ROW_LOOK: Record<CashRowKey, { icon: IconName; tile: string; ink: string }> = {
   opening: { icon: 'wallet', tile: colors.neutralTint, ink: colors.ink },
@@ -28,6 +31,7 @@ const ROW_LOOK: Record<CashRowKey, { icon: IconName; tile: string; ink: string }
   withdrawals: { icon: 'person', tile: colors.bakiTint, ink: colors.bakiInk },
   // হাতে ক্যাশ set by hand on home (domain/adjust)
   cashAdjust: { icon: 'edit', tile: colors.neutralTint, ink: colors.ink },
+  savings: { icon: 'wallet', tile: colors.stockTint, ink: colors.stock },
 };
 
 /**
@@ -40,26 +44,63 @@ export default function CashScreen() {
   /** Rows from another phone came in: reload. */
   const synced = useDataVersion();
   const clip = useClipPlayer();
+  /** date=YYYY-MM-DD opens an earlier day; ◀ ▶ move (never past today). */
+  const params = useLocalSearchParams<{ date?: string }>();
+  const [date, setDate] = useState(params.date && params.date < today() ? params.date : today());
   const [day, setDay] = useState<CashDay | null>(null);
   const [outs, setOuts] = useState<HistoryItem[]>([]);
+  /** সঞ্চয়: the day's amount, the number pad, the হ্যাঁ / না (taka typed, as poisha). */
+  const [saved, setSaved] = useState(0);
+  const [pad, setPad] = useState(false);
+  const [ask, setAsk] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [reload, setReload] = useState(0);
+  const isToday = date === today();
+  const label = isToday ? 'আজ' : dayLabel(dayStart(date));
 
   useFocusEffect(
     useCallback(() => {
       let alive = true;
       void (async () => {
-        const d = today();
+        const d = date;
         const c = await cashDay(db, d);
         const h = buildHistory(await historyRows(db, dayStart(d), dayStart(addDays(d, 1))));
+        const sv = await daySavings(db, d);
         if (!alive) return;
         setDay(c);
+        setSaved(sv);
         setOuts(h.filter((i) => !i.voided && matchesFilter(i, 'expense')));
       })();
       return () => {
         alive = false;
         stopSpeaking();
       };
-    }, [db, synced]),
+    }, [db, synced, date, reload]),
   );
+
+  const goDay = (n: number) => {
+    const next = addDays(date, n);
+    if (next > today()) return;
+    setDay(null);
+    setDate(next);
+    void speak(next === today() ? 'আজ' : dayLabel(dayStart(next)));
+  };
+  const saveSavings = async () => {
+    if (ask === null || busy) return;
+    setBusy(true);
+    try {
+      await setDaySavings(db, writer(), date, ask, savingsAt(date));
+      syncAfterSave();
+      void speak(ask > 0 ? `${label} সঞ্চয় ${formatTaka(ask).replace('৳ ', '')} টাকা রাখা হয়েছে।` : 'সঞ্চয় বাদ দেওয়া হয়েছে।');
+      setReload((n) => n + 1);
+    } catch (e) {
+      void speak('রাখা গেল না।');
+      console.warn('savings failed', e);
+    } finally {
+      setBusy(false);
+      setAsk(null);
+    }
+  };
 
   const rows = day ? cashRows(day.openingPoisha, day.source, day.flows) : [];
   const gap = day?.close ? gapOf(day.close.counted_cash_poisha, day.expectedPoisha) : null;
@@ -82,9 +123,29 @@ export default function CashScreen() {
           <Icon name="back" size={26} color={colors.ink} strokeWidth={2.2} />
         </Pressable>
         <Txt accessibilityRole="header" size={fontSize.heading} weight="bold" style={styles.flex}>
-          আজকের ক্যাশ
+          {isToday ? 'আজকের ক্যাশ' : 'আগের দিনের ক্যাশ'}
         </Txt>
 <ListenButton page name="হিসাব" text={readScreen} style={styles.listen} />
+      </View>
+
+      <View style={styles.dayRow}>
+        <Pressable accessibilityRole="button" accessibilityLabel="আগের দিন" onPress={() => goDay(-1)} style={styles.dayButton}>
+          <Icon name="back" size={26} color={colors.ink} strokeWidth={2.4} />
+        </Pressable>
+        <View style={styles.dayLabel}>
+          <Txt size={fontSize.label} weight="bold">
+            {label}
+          </Txt>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="পরের দিন"
+          accessibilityState={{ disabled: isToday }}
+          onPress={() => goDay(1)}
+          style={[styles.dayButton, isToday && styles.disabled]}
+        >
+          <Icon name="forward" size={26} color={colors.ink} strokeWidth={2.4} />
+        </Pressable>
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>
@@ -128,6 +189,32 @@ export default function CashScreen() {
           </Txt>
         </View>
 
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${savingsWords(label, saved)} বদলাতে চাপুন`}
+          onPress={() => {
+            void speak(savingsWords(label, saved));
+            setPad(true);
+          }}
+          style={({ pressed }) => [styles.savings, pressed && styles.pressed]}
+        >
+          <View style={[styles.tile, { backgroundColor: colors.surface }]}>
+            <Icon name="wallet" size={26} color={colors.stock} strokeWidth={1.8} />
+          </View>
+          <View style={styles.flex}>
+            <Txt size={fontSize.label} weight="bold" color={colors.stock}>
+              {`${label} সঞ্চয়`}
+            </Txt>
+            <Txt wrap size={fontSize.captionLg} weight="medium" color={colors.ink2}>
+              হাতে ক্যাশ থেকে সরিয়ে রাখা টাকা
+            </Txt>
+          </View>
+          <Txt size={fontSize.button} weight="bold" color={colors.stock}>
+            {saved ? formatTaka(saved) : '৳ ০'}
+          </Txt>
+          <Icon name="edit" size={22} color={colors.stock} strokeWidth={1.8} />
+        </Pressable>
+
         {day?.close && gap && (
           <View style={[styles.closed, gap.kind !== 'ok' && styles.closedGap]}>
             <Icon name="check" size={24} color={gap.kind === 'ok' ? colors.saleDark : colors.bakiInk} strokeWidth={2.6} />
@@ -147,7 +234,7 @@ export default function CashScreen() {
 
         <View style={styles.card}>
           <Txt size={fontSize.body} weight="bold" color={colors.bakiInk} style={styles.cardTitle}>
-            আজকের খরচ
+            {isToday ? 'আজকের খরচ' : `${label} এর খরচ`}
           </Txt>
           {!outs.length && (
             <Txt size={fontSize.body} weight="medium" color={colors.muted} style={styles.cardTitle}>
@@ -191,12 +278,12 @@ export default function CashScreen() {
 
         <Pressable
           accessibilityRole="button"
-          onPress={() => go(() => nav.push('/history'))}
+          onPress={() => go(() => nav.push({ pathname: '/history', params: { date } }))}
           style={({ pressed }) => [styles.historyLink, pressed && styles.pressed]}
         >
           <Icon name="list" size={26} color={colors.stock} />
           <Txt size={fontSize.label} weight="bold" color={colors.stock} style={styles.flex}>
-            আজকের খাতা
+            {isToday ? 'আজকের খাতা' : `${label} এর খাতা`}
           </Txt>
           <Icon name="forward" size={24} color={colors.stock} strokeWidth={2.4} />
         </Pressable>
@@ -205,7 +292,7 @@ export default function CashScreen() {
       <View style={styles.actions}>
         <Pressable
           accessibilityRole="button"
-          onPress={() => go(() => openVoice('expense'))}
+          onPress={() => go(() => openVoice('expense', isToday ? {} : { date }))}
           style={({ pressed }) => [styles.action, { backgroundColor: colors.baki }, pressed && styles.pressed]}
         >
           <Icon name="mic" size={30} color={colors.onColor} />
@@ -224,6 +311,20 @@ export default function CashScreen() {
           </Txt>
         </Pressable>
       </View>
+      <NumberPadSheet
+        visible={pad}
+        title={`${label} সঞ্চয় কত টাকা?`}
+        prefix="৳"
+        initial={saved ? Math.round(saved / 100) : null}
+        onDone={(taka) => {
+          setPad(false);
+          const p = Math.round((taka ?? 0) * 100);
+          if (p === saved) return void speak(savingsWords(label, saved));
+          setAsk(p);
+        }}
+        onClose={() => setPad(false)}
+      />
+      <ConfirmSheet visible={ask !== null} text={ask !== null ? savingsAsk(label, ask) : ''} busy={busy} onYes={() => void saveSavings()} onNo={() => setAsk(null)} />
     </SafeAreaView>
   );
 }
@@ -250,6 +351,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
   },
+  savings: {
+    backgroundColor: colors.stockTint,
+    borderRadius: radius.section,
+    padding: spacing.md,
+    minHeight: 72,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  dayRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  dayButton: { width: 64, height: size.iconButton, borderRadius: radius.icon, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  dayLabel: { flex: 1, height: size.iconButton, borderRadius: radius.icon, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   closed: { backgroundColor: colors.saleTint, borderRadius: radius.card, padding: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   closedGap: { backgroundColor: colors.bakiTint },
   outRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: size.iconButton },
