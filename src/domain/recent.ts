@@ -26,6 +26,8 @@ export interface RecentEntry {
   created_at: number;
   /** cash_adjust / sales_adjust: the total before; amount_poisha is then the difference (to − from). */
   from_poisha?: number | null;
+  /** বাকি: the goods as said ("২ কেজি আটা, ৫ কেজি চাল"); null when none were said. */
+  note?: string | null;
 }
 
 export interface RecentLine {
@@ -56,7 +58,10 @@ export function recentLine(e: RecentEntry): RecentLine {
       };
     }
     case 'baki':
-      return { title: e.title, detail: 'বাকি', badge: 'বাকি', words: `${e.title} বাকি ${money}।` };
+      // the goods under the name (shown on home and in খাতা), read after the amount
+      return e.note
+        ? { title: e.title, detail: e.note, badge: 'বাকি', words: `${e.title} বাকি ${money}: ${e.note}।` }
+        : { title: e.title, detail: 'বাকি', badge: 'বাকি', words: `${e.title} বাকি ${money}।` };
     case 'joma':
       return { title: e.title, detail: 'জমা দিল', badge: 'জমা', words: `${e.title} জমা দিল ${money}।` };
     case 'expense':

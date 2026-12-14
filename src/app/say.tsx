@@ -287,7 +287,7 @@ export default function SayScreen() {
     }
     setBusy(true);
     try {
-      const names = await knownNames(db);
+      const names = await knownNames(db, { learned: true });
       const aliases = await customerAliasMap(db);
       const cmd = readKeyboardText(
         said,

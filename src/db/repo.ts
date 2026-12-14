@@ -21,6 +21,8 @@ import { ADJUST_LABEL, type AdjustTarget } from '../domain/adjust';
 import type { DayFixTarget } from '../domain/dayFix';
 import { enqueueClip } from '../drive/queue';
 import type { ParsedCommand, Unit } from '../parser/types';
+import { goodsNames } from '../parser/goodsNames';
+import { bakiGoodsFromSaid } from '../domain/reparse';
 
 type Bind = string | number | null;
 
@@ -154,14 +156,16 @@ export async function pickProducts(db: Db): Promise<PickProduct[]> {
   }));
 }
 
-export async function knownNames(db: Db): Promise<{ products: string[]; customers: string[] }> {
+export async function knownNames(db: Db, opts: { learned?: boolean } = {}): Promise<{ products: string[]; customers: string[] }> {
   const products = await db.getAllAsync<{ n: string }>(
     'SELECT name AS n FROM products WHERE archived = 0 UNION SELECT alias FROM product_aliases',
   );
   const customers = await db.getAllAsync<{ n: string }>(
     "SELECT name AS n FROM customers WHERE archived = 0 AND party_type = 'customer'",
   );
-  return { products: products.map((r) => r.n), customers: customers.map((r) => r.n) };
+  // learned: also the goods names saved entries taught this phone (for the parser)
+  const learned = opts.learned ? await learnedGoods(db) : [];
+  return { products: [...new Set([...products.map((r) => r.n), ...learned])], customers: customers.map((r) => r.n) };
 }
 
 /** Spoken name → product name, for the parser (ctx.productAliases). */
@@ -525,6 +529,7 @@ export async function saveEntry(db: Db, w: Writer, d: EntryDraft, voiceLogId: st
       intent: kind === 'goods_sale' ? 'sale' : kind === 'goods_purchase' ? 'purchase' : kind,
     });
   });
+  await learnFromEntry(db, d);
   return id;
 }
 
@@ -700,25 +705,26 @@ export const recentEntries = (db: Db, limit = 3) =>
               MAX(s.credit) AS credit,
               MAX(c.name) AS customer,
               MAX(${CLIP_SQL}) AS audio_path,
-              MAX(s.at) AS created_at
+              MAX(s.at) AS created_at,
+              NULL AS note
        FROM (SELECT * FROM v_sales ORDER BY at, line_no) s
        JOIN products p ON p.id = s.product_id
        LEFT JOIN customers c ON c.id = s.customer_id
        LEFT JOIN voice_logs v ON v.id = s.voice_log_id
        GROUP BY COALESCE(s.basket_id, s.id)
      UNION ALL
-       SELECT l.kind, l.id, c.name, 0, NULL, NULL, l.amount_poisha, 0, NULL, ${CLIP_SQL}, l.at
+       SELECT l.kind, l.id, c.name, 0, NULL, NULL, l.amount_poisha, 0, NULL, ${CLIP_SQL}, l.at, l.note
        FROM v_ledger l JOIN customers c ON c.id = l.party_id
        LEFT JOIN voice_logs v ON v.id = l.voice_log_id
        WHERE l.basket_id IS NULL AND l.sale_id IS NULL
      UNION ALL
-       SELECT 'expense', e.id, e.item, 0, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, e.at
+       SELECT 'expense', e.id, e.item, 0, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, e.at, NULL
        FROM v_expenses e LEFT JOIN voice_logs v ON v.id = e.voice_log_id
      UNION ALL
-       SELECT 'owner_withdrawal', o.id, COALESCE(o.person, 'মালিক'), 0, NULL, NULL, o.amount_poisha, 0, NULL, ${CLIP_SQL}, o.at
+       SELECT 'owner_withdrawal', o.id, COALESCE(o.person, 'মালিক'), 0, NULL, NULL, o.amount_poisha, 0, NULL, ${CLIP_SQL}, o.at, NULL
        FROM v_owner_withdrawals o LEFT JOIN voice_logs v ON v.id = o.voice_log_id
      UNION ALL
-       SELECT 'purchase', pu.id, COALESCE(pu.note, p.name), 0, NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, pu.at
+       SELECT 'purchase', pu.id, COALESCE(pu.note, p.name), 0, NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, pu.at, NULL
        FROM v_purchases pu JOIN products p ON p.id = pu.product_id
        LEFT JOIN voice_logs v ON v.id = pu.voice_log_id
      )
@@ -1014,34 +1020,34 @@ export const historyRows = (db: Db, start: number, end: number) =>
               NULL AS kind, s.basket_id, s.line_no, NULL AS sale_id, COALESCE(s.note, CASE WHEN s.product_id = '${GOODS_PRODUCT_ID}' THEN 'নগদ বিক্রি' ELSE p.name END) AS title,
               CASE WHEN s.product_id <> '${GOODS_PRODUCT_ID}' THEN s.quantity END AS quantity,
               CASE WHEN s.product_id <> '${GOODS_PRODUCT_ID}' THEN p.unit END AS unit,
-              s.amount_poisha, s.credit, c.name AS customer, ${CLIP_SQL} AS audio_path, NULL AS from_poisha, s.device_id
+              s.amount_poisha, s.credit, c.name AS customer, ${CLIP_SQL} AS audio_path, NULL AS from_poisha, s.device_id, NULL AS note
        FROM sales s JOIN products p ON p.id = s.product_id
        LEFT JOIN customers c ON c.id = s.customer_id LEFT JOIN voice_logs v ON v.id = s.voice_log_id
      UNION ALL
        SELECT 'ledger', l.id, l.corrects_id, l.voided, COALESCE(l.entry_at, l.created_at), l.created_at,
-              l.kind, l.basket_id, NULL, l.sale_id, c.name, NULL, NULL, l.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, l.device_id
+              l.kind, l.basket_id, NULL, l.sale_id, c.name, NULL, NULL, l.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, l.device_id, l.note
        FROM ledger l JOIN customers c ON c.id = l.party_id LEFT JOIN voice_logs v ON v.id = l.voice_log_id
        WHERE l.party_type = 'customer'
      UNION ALL
        SELECT 'expenses', e.id, e.corrects_id, e.voided, COALESCE(e.entry_at, e.created_at), e.created_at,
-              NULL, NULL, NULL, NULL, e.item, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, e.device_id
+              NULL, NULL, NULL, NULL, e.item, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, e.device_id, NULL
        FROM expenses e LEFT JOIN voice_logs v ON v.id = e.voice_log_id
      UNION ALL
        SELECT 'owner_withdrawals', o.id, o.corrects_id, o.voided, COALESCE(o.entry_at, o.created_at), o.created_at,
-              NULL, NULL, NULL, NULL, COALESCE(o.person, 'মালিক'), NULL, NULL, o.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, o.device_id
+              NULL, NULL, NULL, NULL, COALESCE(o.person, 'মালিক'), NULL, NULL, o.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, o.device_id, NULL
        FROM owner_withdrawals o LEFT JOIN voice_logs v ON v.id = o.voice_log_id
      UNION ALL
        SELECT 'purchases', pu.id, pu.corrects_id, pu.voided, COALESCE(pu.entry_at, pu.created_at), pu.created_at,
-              NULL, NULL, NULL, NULL, COALESCE(pu.note, p.name), NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, NULL, pu.device_id
+              NULL, NULL, NULL, NULL, COALESCE(pu.note, p.name), NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, NULL, pu.device_id, NULL
        FROM purchases pu JOIN products p ON p.id = pu.product_id LEFT JOIN voice_logs v ON v.id = pu.voice_log_id
      UNION ALL
        SELECT 'adjustments', a.id, a.corrects_id, a.voided, COALESCE(a.entry_at, a.created_at), a.created_at,
               a.target, NULL, NULL, NULL, CASE a.target WHEN 'cash' THEN '${ADJUST_LABEL.cash}' ELSE '${ADJUST_LABEL.sales}' END,
-              NULL, NULL, a.amount_poisha, 0, NULL, NULL, a.from_poisha, a.device_id
+              NULL, NULL, a.amount_poisha, 0, NULL, NULL, a.from_poisha, a.device_id, NULL
        FROM adjustments a
      UNION ALL
        SELECT 'total_fixes', f.id, f.corrects_id, f.voided, COALESCE(f.entry_at, f.created_at), f.created_at,
-              f.target, NULL, NULL, NULL, '', NULL, NULL, f.amount_poisha, 0, NULL, NULL, f.from_poisha, f.device_id
+              f.target, NULL, NULL, NULL, '', NULL, NULL, f.amount_poisha, 0, NULL, NULL, f.from_poisha, f.device_id, NULL
        FROM total_fixes f
      ) WHERE at >= ? AND at < ?`,
     start,
@@ -1300,6 +1306,7 @@ export async function saveEntryFix(db: Db, w: Writer, s: StoredEntry, d: EntryDr
     await correct(db, w, s.table, s.id, changes);
     changed = true;
   });
+  if (changed) await learnFromEntry(db, d);
   return changed;
 }
 
@@ -1556,8 +1563,9 @@ const LEARNED_GOODS = 'learned_goods';
 const LEARNED_MAX = 300;
 
 /**
- * Goods names the user typed or said with ✏️ / ➕ on a saved বাকি / নগদ card ("পোলাওর চাল").
- * Known to the goods splitter so they stay whole next time. Kept on this phone (sync_meta).
+ * Product names learned from every saved entry ("চিকেন নাগেট" from "একটা চিকেন নাগেট, ২ কেজি
+ * আটা"): known to the parser (knownNames learned) and offered as chips in the goods box.
+ * Kept on this phone (sync_meta), newest last.
  */
 export async function learnedGoods(db: Db): Promise<string[]> {
   const r = await db.getFirstAsync<{ value: string | null }>('SELECT value FROM sync_meta WHERE key = ?', LEARNED_GOODS);
@@ -1567,12 +1575,51 @@ export async function learnedGoods(db: Db): Promise<string[]> {
 export async function learnGoods(db: Db, names: readonly string[]): Promise<void> {
   const add = names.map((n) => n.normalize('NFC').replace(/\s+/g, ' ').trim()).filter(Boolean);
   if (!add.length) return;
-  const all = [...new Set([...(await learnedGoods(db)), ...add])].slice(-LEARNED_MAX);
+  // a name said again moves to the end, so the oldest unused ones drop off first
+  const all = [...new Set([...(await learnedGoods(db)).filter((n) => !add.includes(n)), ...add])].slice(-LEARNED_MAX);
   await db.runAsync(
     'INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
     LEARNED_GOODS,
     JSON.stringify(all),
   );
+}
+
+/** A saved (or fixed) entry teaches its product names: the goods text's, or a কেনা's product. */
+export async function learnFromEntry(db: Db, d: EntryDraft): Promise<void> {
+  if (d.kind === 'purchase') await learnGoods(db, d.purchase?.productName ? [d.purchase.productName] : []);
+  else if (d.note && (d.kind === 'baki' || d.kind === 'goods_sale' || d.kind === 'goods_purchase')) await learnGoods(db, goodsNames(d.note));
+}
+
+/**
+ * Old বাকি lines that show only "বাকি" (said before goods were kept, Dec 14): the sentence this
+ * phone heard is read again (domain/reparse) and its goods written as a correction row (the
+ * original is never changed); the names are learned too. Only this phone's own clips, so two
+ * phones never fix the same line. Returns how many lines got goods.
+ */
+export async function addMissingBakiGoods(db: Db, w: Writer): Promise<number> {
+  const rows = await db.getAllAsync<{ id: string; transcript: string }>(
+    `SELECT l.id, v.transcript FROM v_ledger l JOIN voice_logs v ON v.id = l.voice_log_id
+     WHERE l.kind = 'baki' AND l.basket_id IS NULL AND l.sale_id IS NULL AND (l.note IS NULL OR TRIM(l.note) = '') AND v.device_id = ?`,
+    w.deviceId,
+  );
+  const found = rows.map((r) => ({ id: r.id, goods: bakiGoodsFromSaid(r.transcript) })).filter((r) => r.goods !== null);
+  if (!found.length) return 0;
+  await db.withTransactionAsync(async () => {
+    for (const r of found) await correct(db, w, 'ledger', r.id, { note: r.goods });
+  });
+  await learnGoods(db, found.flatMap((r) => goodsNames(r.goods!)));
+  return found.length;
+}
+
+/** Learns the product names of every goods text saved so far (once, when learning started). */
+export async function learnFromSaved(db: Db): Promise<void> {
+  const rows = await db.getAllAsync<{ note: string }>(
+    `SELECT note FROM v_ledger WHERE kind = 'baki' AND note IS NOT NULL
+     UNION ALL SELECT note FROM v_sales WHERE note IS NOT NULL
+     UNION ALL SELECT note FROM v_purchases WHERE note IS NOT NULL
+     ORDER BY 1`,
+  );
+  await learnGoods(db, rows.flatMap((r) => goodsNames(r.note)));
 }
 
 const MERGE_NO = 'merge_no';

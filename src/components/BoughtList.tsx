@@ -17,6 +17,7 @@ import { useDataVersion } from '../sync/app';
 import { colors, fontSize, productTiles, radius, size, spacing } from '../theme/tokens';
 import { Icon, productIcon } from './Icon';
 import { ClipIcon } from './ClipIcon';
+import { RowLines } from './RowLines';
 import { Txt } from './Txt';
 
 /** The purchases (কেনা) of one business day, reloaded on focus, after মুছুন and when another phone's rows come in. */
@@ -97,48 +98,60 @@ function Row({ i, clip, onDelete }: { i: HistoryItem; clip: ReturnType<typeof us
       onPress={() => void speak(line.words)}
       style={({ pressed }) => [styles.row, i.fixed && styles.rowFixed, pressed && styles.pressed]}
     >
-      <View style={[styles.tile, { backgroundColor: productTiles[i.title] ?? colors.stockTint }]}>
-        <Icon name={productIcon(i.title)} size={30} color={colors.ink} strokeWidth={1.6} />
-      </View>
-      {/* name (up to 2 lines), then ৳, then quantity and time: nothing is cut short */}
-      <View style={styles.flex}>
-        <Txt size={21} weight="bold">
-          {line.title}
-        </Txt>
-        <Txt size={fontSize.button} weight="bold">
-          {line.amount}
-        </Txt>
-        <Txt size={fontSize.bodyLg} weight="medium" color={colors.ink2}>
-          {line.detail}
-        </Txt>
-      </View>
-      {i.audio_path ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${line.title}, রেকর্ড শুনুন`}
-          onPress={() => clip.toggle(i.audio_path)}
-          style={styles.play}
-        >
-          <ClipIcon state={clip.icon(i.audio_path)} size={22} color={colors.stock} />
-        </Pressable>
-      ) : (
-        // no clip (typed, Pick, or past 30 days): ▶️ hidden, the row keeps its shape
-        <View style={[styles.play, styles.noClip]} />
-      )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${line.title}, ঠিক করুন`}
-        onPress={() => {
-          stopSpeaking();
-          nav.push({ pathname: '/confirm', params: { fix: `${i.table}:${i.id}` } });
-        }}
-        style={styles.edit}
-      >
-        <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${line.title}, মুছুন`} onPress={onDelete} style={styles.trash}>
-        <Icon name="trash" size={22} color={colors.bakiInk} />
-      </Pressable>
+      <RowLines
+        leadWidth={size.listTile}
+        lead={
+          <View style={[styles.tile, { backgroundColor: productTiles[i.title] ?? colors.stockTint }]}>
+            <Icon name={productIcon(i.title)} size={30} color={colors.ink} strokeWidth={1.6} />
+          </View>
+        }
+        text={
+          <>
+            <Txt size={21} weight="bold">
+              {line.title}
+            </Txt>
+            <Txt size={fontSize.bodyLg} weight="medium" color={colors.ink2}>
+              {line.detail}
+            </Txt>
+          </>
+        }
+        money={
+          <Txt size={fontSize.button} weight="bold">
+            {line.amount}
+          </Txt>
+        }
+        buttons={
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${line.title}, ঠিক করুন`}
+              onPress={() => {
+                stopSpeaking();
+                nav.push({ pathname: '/confirm', params: { fix: `${i.table}:${i.id}` } });
+              }}
+              style={styles.edit}
+            >
+              <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${line.title}, মুছুন`} onPress={onDelete} style={styles.trash}>
+              <Icon name="trash" size={22} color={colors.bakiInk} />
+            </Pressable>
+            {i.audio_path ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${line.title}, রেকর্ড শুনুন`}
+                onPress={() => clip.toggle(i.audio_path)}
+                style={styles.play}
+              >
+                <ClipIcon state={clip.icon(i.audio_path)} size={22} color={colors.stock} />
+              </Pressable>
+            ) : (
+              // no clip (typed, Pick, or past 30 days): ▶️ hidden, the row keeps its shape
+              <View style={[styles.play, styles.noClip]} />
+            )}
+          </>
+        }
+      />
     </Pressable>
   );
 }
@@ -152,9 +165,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: radius.card,
     padding: spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
+    gap: spacing.xxs,
     borderWidth: 3,
     borderColor: 'transparent',
   },

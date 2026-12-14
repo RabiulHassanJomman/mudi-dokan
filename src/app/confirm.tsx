@@ -67,6 +67,7 @@ import {
   getVoiceLog,
   goodsSaleForFix,
   knownNames,
+  learnedGoods,
   ownerNames,
   pickProducts,
   productAliasMap,
@@ -93,6 +94,7 @@ import { UNIT_BN, dayLabel, formatNumber, formatQty, formatTaka, parseTakaInput,
 import { speak, stopSpeaking } from '../lib/speak';
 import { pickedCommand, pickText, type PickedItem } from '../domain/pick';
 import { parseCommand } from '../parser';
+import { completeGoods, goodsItemName } from '../parser/goodsNames';
 import { leaveTo, readKeyboardText, readSaid } from '../domain/keyboard';
 import { voiceTarget } from '../lib/voice';
 import type { Intent, ParseContext, ParsedCommand } from '../parser/types';
@@ -183,6 +185,8 @@ export default function ConfirmScreen() {
   const [known, setKnown] = useState<string[]>([]);
   /** Products with aliases, for the closest-name chips. */
   const [catalog, setCatalog] = useState<PickProduct[]>([]);
+  /** Product names saved entries taught this phone: chips in the goods box. */
+  const [learned, setLearned] = useState<string[]>([]);
   /** The parsed sale had a customer: keep the name box on a cash sale too. */
   const [showCustomer, setShowCustomer] = useState(false);
   const how: How = params.pick || params.text === '' ? 'pick' : params.logId ? 'voice' : 'typed';
@@ -231,7 +235,7 @@ export default function ConfirmScreen() {
       const device = getDevice();
       let transcript = '';
       let parsed;
-      const names = await knownNames(db);
+      const names = await knownNames(db, { learned: true });
       const aliasesNow = await customerAliasMap(db);
       customersBefore.current = names.customers;
       custAliases.current = aliasesNow;
@@ -239,6 +243,7 @@ export default function ConfirmScreen() {
       setKnown(owed);
       const catalogNow = await pickProducts(db);
       setCatalog(catalogNow);
+      setLearned(await learnedGoods(db));
       if (params.fix) {
         await loadFix(params.fix, names.customers);
         return;
@@ -1124,7 +1129,8 @@ export default function ConfirmScreen() {
         visible={goodSheet !== null}
         title="কী কী মাল? — লিখুন বা বলুন"
         initial={goodSheet ?? ''}
-        suggest={() => []}
+        suggest={(t) => completeGoods(t, learned)}
+        chipLabel={goodsItemName}
         onDone={editGoods}
         long
         placeholder="যেমন: ২ কেজি আটা, ৫ কেজি চাল"

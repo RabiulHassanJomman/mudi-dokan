@@ -38,6 +38,8 @@ export interface RawEntry {
   audio_path: string | null;
   /** adjustments: the total before (amount_poisha = the difference). */
   from_poisha?: number | null;
+  /** ledger: a বাকি's goods as said ("২ কেজি আটা, ৫ কেজি চাল"). */
+  note?: string | null;
   /** The phone that wrote this version (a voided one = the phone that cancelled). */
   device_id: string;
 }
@@ -163,6 +165,7 @@ export function buildHistory(rows: readonly RawEntry[]): HistoryItem[] {
         customer: null,
         audio_path: latest.audio_path,
         created_at: latest.at,
+        note: table === 'ledger' ? (latest.note ?? null) : null,
         voided: !!latest.voided,
         fixed,
         oldQuantity: fixed && root.quantity !== latest.quantity ? root.quantity : null,

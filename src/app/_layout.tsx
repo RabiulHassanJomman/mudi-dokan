@@ -4,6 +4,8 @@ import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 
 import { DATABASE_NAME, initDatabase } from '../db/client';
+import { addMissingBakiGoods, learnFromSaved } from '../db/repo';
+import { isBakiGoodsDone, markBakiGoodsDone, writer } from '../device';
 import { nav } from '../lib/nav';
 import { mergePairs, onFirstSync, startSync } from '../sync/app';
 import { startDrive } from '../drive/app';
@@ -82,6 +84,15 @@ function SyncBoot() {
     startUnderstand(db);
     // remote app update: listen for the admin's "everyone, install this version"
     startUpdates();
+    // once: old বাকি lines that show only "বাকি" get the goods their sentence had; saved goods teach their names
+    if (!isBakiGoodsDone()) {
+      void (async () => {
+        const n = await addMissingBakiGoods(db, writer());
+        await learnFromSaved(db);
+        markBakiGoodsDone();
+        console.log(`MUDI_REPARSE baki goods added: ${n}`);
+      })().catch((e) => console.warn('baki goods reparse failed', e));
+    }
     return onFirstSync(() => {
       void mergePairs(db).then((p) => {
         if (p.length) nav.push('/merge');

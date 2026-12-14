@@ -7,6 +7,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Icon, productIcon, type IconName } from '../../components/Icon';
 import { ClipIcon } from '../../components/ClipIcon';
 import { EntryDetailSheet } from '../../components/EntryDetailSheet';
+import { RowLines } from '../../components/RowLines';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { Txt } from '../../components/Txt';
 import { buildLabel } from '../../lib/buildInfo';
@@ -243,51 +244,63 @@ export default function SaleScreen() {
               }}
               style={({ pressed }) => [styles.entry, { borderColor: look.border }, pressed && styles.pressed]}
             >
-              <View style={[styles.entryTile, { backgroundColor: look.tile }]}>
-                <Icon name={look.icon} size={30} color={r.kind === 'sale' || r.kind === 'purchase' ? colors.ink : look.ink} strokeWidth={1.6} />
-              </View>
-              {/* title on its own (up to 2 lines), then ৳ and the detail: nothing is cut short */}
-              <View style={styles.flex}>
-                <Txt size={21} weight="bold">
-                  {line.title}
-                </Txt>
-                <View style={styles.entryMoney}>
-                  <Txt size={fontSize.button} weight="bold">
-                    {formatTaka(r.amount_poisha)}
-                  </Txt>
-                  {line.badge && line.badge !== line.detail && (
-                    <Txt size={fontSize.caption} weight="bold" color={look.ink}>
-                      {line.badge}
+              <RowLines
+                leadWidth={size.listTile}
+                lead={
+                  <View style={[styles.entryTile, { backgroundColor: look.tile }]}>
+                    <Icon name={look.icon} size={30} color={r.kind === 'sale' || r.kind === 'purchase' ? colors.ink : look.ink} strokeWidth={1.6} />
+                  </View>
+                }
+                text={
+                  <>
+                    <Txt size={21} weight="bold">
+                      {line.title}
                     </Txt>
-                  )}
-                </View>
-                {line.detail !== '' && line.detail !== line.title && (
-                  <Txt size={fontSize.bodyLg} weight="medium" color={colors.ink2}>
-                    {line.detail}
-                  </Txt>
-                )}
-              </View>
-              {r.audio_path ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${line.title}, রেকর্ড শুনুন`}
-                  onPress={() => clip.toggle(r.audio_path)}
-                  style={styles.play}
-                >
-                  <ClipIcon state={clip.icon(r.audio_path)} size={22} color={colors.sale} />
-                </Pressable>
-              ) : (
-                // no clip (typed, or past 30 days): ▶️ hidden, the row keeps its shape
-                <View style={[styles.play, styles.noClip]} />
-              )}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${line.title}, মুছুন`}
-                onPress={() => del.ask({ table: TABLE_OF[r.kind], id: r.id, text: entryDeleteText(r) })}
-                style={styles.trash}
-              >
-                <Icon name="trash" size={22} color={colors.bakiInk} />
-              </Pressable>
+                    {line.detail !== '' && line.detail !== line.title && (
+                      <Txt size={fontSize.bodyLg} weight="medium" color={colors.ink2}>
+                        {line.detail}
+                      </Txt>
+                    )}
+                  </>
+                }
+                money={
+                  <>
+                    <Txt size={fontSize.button} weight="bold">
+                      {formatTaka(r.amount_poisha)}
+                    </Txt>
+                    {line.badge && line.badge !== line.detail && (
+                      <Txt size={fontSize.caption} weight="bold" color={look.ink}>
+                        {line.badge}
+                      </Txt>
+                    )}
+                  </>
+                }
+                buttons={
+                  <>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${line.title}, মুছুন`}
+                      onPress={() => del.ask({ table: TABLE_OF[r.kind], id: r.id, text: entryDeleteText(r) })}
+                      style={styles.trash}
+                    >
+                      <Icon name="trash" size={22} color={colors.bakiInk} />
+                    </Pressable>
+                    {r.audio_path ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${line.title}, রেকর্ড শুনুন`}
+                        onPress={() => clip.toggle(r.audio_path)}
+                        style={styles.play}
+                      >
+                        <ClipIcon state={clip.icon(r.audio_path)} size={22} color={colors.sale} />
+                      </Pressable>
+                    ) : (
+                      // no clip (typed, or past 30 days): ▶️ hidden, the row keeps its shape
+                      <View style={[styles.play, styles.noClip]} />
+                    )}
+                  </>
+                }
+              />
             </Pressable>
           );
         })}
@@ -379,9 +392,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: radius.card,
     padding: spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
+    gap: spacing.xxs,
     borderWidth: 2,
     borderColor: 'transparent',
   },
@@ -406,7 +417,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  entryMoney: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   play: {
     width: size.iconButton,
     height: size.iconButton,

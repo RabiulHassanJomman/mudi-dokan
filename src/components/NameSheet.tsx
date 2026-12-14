@@ -19,13 +19,15 @@ interface Props {
   /** Several lines and an empty answer allowed: the বাকি / নগদ goods text ("২ কেজি আটা, ৫ কেজি চাল"). */
   long?: boolean;
   placeholder?: string;
+  /** What a chip shows (default: the suggestion itself), e.g. only the goods item it finishes. */
+  chipLabel?: (suggestion: string) => string;
 }
 
 /**
  * A name typed or said (🎤), not only picked from chips: the confirm card's product name
  * (a new product, or a known one by another spelling). Closest known names as chips.
  */
-export function NameSheet({ visible, title, initial, suggest, onDone, onClose, long = false, placeholder = 'নাম লিখুন' }: Props) {
+export function NameSheet({ visible, title, initial, suggest, onDone, onClose, long = false, placeholder = 'নাম লিখুন', chipLabel }: Props) {
   const [text, setText] = useState(initial);
   const voice = useVoiceOnce();
   useEffect(() => {
@@ -90,9 +92,15 @@ export function NameSheet({ visible, title, initial, suggest, onDone, onClose, l
           {chips.length > 0 && (
             <View style={styles.chips}>
               {chips.map((n) => (
-                <Pressable key={n} accessibilityRole="button" onPress={() => done(n)} style={({ pressed }) => [styles.chip, pressed && styles.pressed]}>
+                // goods text (long): a chip finishes the item being typed and the box stays open for the next
+                <Pressable
+                  key={n}
+                  accessibilityRole="button"
+                  onPress={() => (long ? setText(`${n}, `) : done(n))}
+                  style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
+                >
                   <Txt size={fontSize.body} weight="bold">
-                    {n}
+                    {chipLabel ? chipLabel(n) : n}
                   </Txt>
                 </Pressable>
               ))}

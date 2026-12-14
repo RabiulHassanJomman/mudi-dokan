@@ -7,6 +7,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { ListenButton } from '../components/ListenButton';
 import { Icon, productIcon, type IconName } from '../components/Icon';
 import { ClipIcon } from '../components/ClipIcon';
+import { RowLines } from '../components/RowLines';
 import { EntryDetailSheet } from '../components/EntryDetailSheet';
 import { Txt } from '../components/Txt';
 import { historyRows, phoneNames } from '../db/repo';
@@ -289,73 +290,85 @@ export default function HistoryScreen() {
                 }}
                 style={({ pressed }) => [styles.row, i.fixed && styles.rowFixed, i.voided && styles.rowVoided, pressed && styles.pressed]}
               >
-                {i.audio_path ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${line.title}, রেকর্ড শুনুন`}
-                    onPress={() => clip.toggle(i.audio_path)}
-                    style={styles.play}
-                  >
-                    <ClipIcon state={clip.icon(i.audio_path)} size={22} color={colors.sale} />
-                  </Pressable>
-                ) : (
-                  // no clip (typed, Android < 13, or past 30 days): ▶️ hidden, the row keeps its shape
-                  <View style={[styles.play, styles.noClip]} />
-                )}
-                <View style={[styles.tile, { backgroundColor: lk.tile }]}>
-                  <Icon name={lk.icon} size={26} color={i.kind === 'sale' || i.kind === 'purchase' ? colors.ink : lk.ink} strokeWidth={1.6} />
-                </View>
-                {/* title on its own (up to 2 lines), ৳ under it, then old → new or the detail: nothing is cut short */}
-                <View style={styles.flex}>
-                  <Txt size={fontSize.bodyLg} weight="bold" style={i.voided && styles.struck}>
-                    {line.title}
-                  </Txt>
-                  <Txt size={fontSize.label} weight="bold" color={i.voided ? colors.muted : lk.ink} style={i.voided && styles.struck}>
-                    {i.table === 'adjustments' || i.table === 'total_fixes' ? signedTaka(i.amount_poisha) : `${isOut(i) ? '− ' : ''}${formatTaka(i.amount_poisha)}`}
-                  </Txt>
-                  {line.old && line.now ? (
-                    <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
-                      <Txt size={fontSize.caption} weight="medium" color={colors.muted} style={styles.struck}>
-                        {line.old}
+                <RowLines
+                  leadWidth={44}
+                  lead={
+                    <View style={[styles.tile, { backgroundColor: lk.tile }]}>
+                      <Icon name={lk.icon} size={26} color={i.kind === 'sale' || i.kind === 'purchase' ? colors.ink : lk.ink} strokeWidth={1.6} />
+                    </View>
+                  }
+                  text={
+                    <>
+                      <Txt size={fontSize.bodyLg} weight="bold" style={i.voided && styles.struck}>
+                        {line.title}
                       </Txt>
-                      {` → ${line.now}`}
+                      {line.old && line.now ? (
+                        <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
+                          <Txt size={fontSize.caption} weight="medium" color={colors.muted} style={styles.struck}>
+                            {line.old}
+                          </Txt>
+                          {` → ${line.now}`}
+                        </Txt>
+                      ) : (i.voided || line.detail !== '') && (
+                        <Txt size={fontSize.captionLg} weight="medium" color={colors.ink2}>
+                          {i.voided ? voidedByText(i.voidedBy, phones, getDevice().id, i.created_at) : line.detail}
+                        </Txt>
+                      )}
+                    </>
+                  }
+                  money={
+                    <Txt size={fontSize.label} weight="bold" color={i.voided ? colors.muted : lk.ink} style={i.voided && styles.struck}>
+                      {i.table === 'adjustments' || i.table === 'total_fixes' ? signedTaka(i.amount_poisha) : `${isOut(i) ? '− ' : ''}${formatTaka(i.amount_poisha)}`}
                     </Txt>
-                  ) : (i.voided || line.detail !== '') && (
-                    <Txt size={fontSize.captionLg} weight="medium" color={colors.ink2}>
-                      {i.voided ? voidedByText(i.voidedBy, phones, getDevice().id, i.created_at) : line.detail}
-                    </Txt>
-                  )}
-                </View>
-                {/* set by hand in ⚙ › হিসাব ঠিক করা: no ✏️ here (set it again there, or মুছুন), so the long title has room */}
-                {i.voided ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${line.title} ফেরত আনুন`}
-                    onPress={() => restore.ask({ table: i.table, id: i.id, text: entryRestoreText(i) })}
-                    style={({ pressed }) => [styles.restore, pressed && styles.pressed]}
-                  >
-                    <Icon name="undo" size={22} color={colors.saleDark} strokeWidth={2} />
-                    <Txt size={fontSize.caption} weight="bold" color={colors.saleDark}>
-                      ফেরত আনুন
-                    </Txt>
-                  </Pressable>
-                ) : (
-                  i.table !== 'adjustments' && i.table !== 'total_fixes' && (
-                    <Pressable accessibilityRole="button" accessibilityLabel={`${line.title} ঠিক করুন`} onPress={() => fix(i)} style={styles.edit}>
-                      <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
-                    </Pressable>
-                  )
-                )}
-                {!i.voided && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${line.title} মুছুন`}
-                    onPress={() => del.ask({ table: i.table, id: i.id, text: entryDeleteText(i) })}
-                    style={styles.edit}
-                  >
-                    <Icon name="trash" size={22} color={colors.bakiInk} strokeWidth={1.8} />
-                  </Pressable>
-                )}
+                  }
+                  buttons={
+                    <>
+                      {/* set by hand in ⚙ › হিসাব ঠিক করা: no ✏️ here (set it again there, or মুছুন) */}
+                      {i.voided ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`${line.title} ফেরত আনুন`}
+                          onPress={() => restore.ask({ table: i.table, id: i.id, text: entryRestoreText(i) })}
+                          style={({ pressed }) => [styles.restore, pressed && styles.pressed]}
+                        >
+                          <Icon name="undo" size={22} color={colors.saleDark} strokeWidth={2} />
+                          <Txt size={fontSize.caption} weight="bold" color={colors.saleDark}>
+                            ফেরত আনুন
+                          </Txt>
+                        </Pressable>
+                      ) : (
+                        i.table !== 'adjustments' && i.table !== 'total_fixes' && (
+                          <Pressable accessibilityRole="button" accessibilityLabel={`${line.title} ঠিক করুন`} onPress={() => fix(i)} style={styles.edit}>
+                            <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
+                          </Pressable>
+                        )
+                      )}
+                      {!i.voided && (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`${line.title} মুছুন`}
+                          onPress={() => del.ask({ table: i.table, id: i.id, text: entryDeleteText(i) })}
+                          style={styles.edit}
+                        >
+                          <Icon name="trash" size={22} color={colors.bakiInk} strokeWidth={1.8} />
+                        </Pressable>
+                      )}
+                      {i.audio_path ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`${line.title}, রেকর্ড শুনুন`}
+                          onPress={() => clip.toggle(i.audio_path)}
+                          style={styles.play}
+                        >
+                          <ClipIcon state={clip.icon(i.audio_path)} size={22} color={colors.sale} />
+                        </Pressable>
+                      ) : (
+                        // no clip (typed, Android < 13, or past 30 days): ▶️ hidden, the row keeps its shape
+                        <View style={[styles.play, styles.noClip]} />
+                      )}
+                    </>
+                  }
+                />
               </Pressable>
             );
           })}
@@ -462,9 +475,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     paddingVertical: spacing.xs,
     paddingHorizontal: spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
+    gap: spacing.xxs,
     borderWidth: 3,
     borderColor: 'transparent',
   },

@@ -2,12 +2,12 @@
 import { learnGoods, learnedGoods } from '../repo';
 import { migratedDb } from './nodeDb';
 
-it('remembers new names once, in order', async () => {
+it('remembers each name once; a name said again moves to the newest end', async () => {
   const db = await migratedDb();
   expect(await learnedGoods(db)).toEqual([]);
   await learnGoods(db, [' পোলাওর  চাল ', 'কাপ নুডুলস', '']);
   await learnGoods(db, ['পোলাওর চাল']);
-  expect(await learnedGoods(db)).toEqual(['পোলাওর চাল', 'কাপ নুডুলস']);
+  expect(await learnedGoods(db)).toEqual(['কাপ নুডুলস', 'পোলাওর চাল']);
 });
 
 it('keeps the newest 300', async () => {

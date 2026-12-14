@@ -61,6 +61,11 @@ const KEY_TUTORIAL = 'tutorial_seen';
 export const isTutorialSeen = () => Storage.getItemSync(KEY_TUTORIAL) === '1';
 export const markTutorialSeen = () => Storage.setItemSync(KEY_TUTORIAL, '1');
 
+/** Old বাকি lines read again for their goods, and names learned from saved goods (once per phone). */
+const KEY_BAKI_GOODS = 'baki_goods_reparsed';
+export const isBakiGoodsDone = () => Storage.getItemSync(KEY_BAKI_GOODS) === '1';
+export const markBakiGoodsDone = () => Storage.setItemSync(KEY_BAKI_GOODS, '1');
+
 /**
  * ফোনগুলো: this phone's sign-in session. A new one on each Google sign-in (kept across
  * restarts, cleared at লগ আউট), so an admin's remote logout ends only the session it saw.

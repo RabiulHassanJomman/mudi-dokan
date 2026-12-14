@@ -79,7 +79,7 @@ async function kick() {
       const clip = await dueClip(db, Date.now());
       if (!clip) break;
       const heard = clip.audio_path && new File(clip.audio_path).exists ? await readFile(clip.audio_path) : { text: null, error: 'missing' };
-      const names = await knownNames(db);
+      const names = await knownNames(db, { learned: true });
       const aliases = await customerAliasMap(db);
       const ctx = { knownProducts: names.products, knownCustomers: [...names.customers, ...Object.keys(aliases)], productAliases: await productAliasMap(db) };
       // a whole entry, or a customer's name ("সাজুর হিসাব": the card opens their হিসাব)
