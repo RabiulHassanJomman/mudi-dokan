@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { speak, stopSpeaking } from '../lib/speak';
 import { useVoiceOnce } from '../lib/useVoiceOnce';
@@ -50,7 +50,7 @@ export function NameSheet({ visible, title, initial, suggest, onDone, onClose, l
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView behavior="height" style={styles.backdrop}>
         <View style={styles.sheet}>
           <View style={styles.top}>
             <Txt size={fontSize.label} weight="bold" style={styles.flex}>
@@ -110,7 +110,7 @@ export function NameSheet({ visible, title, initial, suggest, onDone, onClose, l
             </Txt>
           </Pressable>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
