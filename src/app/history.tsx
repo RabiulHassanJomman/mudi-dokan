@@ -14,7 +14,8 @@ import { useDeleteEntry, useRestoreEntry } from '../components/DeleteEntry';
 import { useDayTotalsFix } from '../components/DayTotalsFix';
 import { emptyDayText, entryDeleteText, entryRestoreText, visibleHistory, voidedCount } from '../domain/delete';
 import { addDays, dayStart, today } from '../domain/cash';
-import { dateMonthsAgo, monthLabel, monthOf } from '../domain/month';
+import { MonthView } from '../components/MonthView';
+import { dateMonthsAgo, monthLabel, monthOf, monthWords, type MonthSummary } from '../domain/month';
 import { openVoice } from '../lib/voice';
 import { HISTORY_FILTERS, buildHistory, daySummary, daySummaryWords, historyLine, historyWords, matchesFilter, voidedByText, type HistoryFilter, type HistoryItem } from '../domain/history';
 import { dayLabel, formatNumber, formatTaka } from '../lib/bn';
@@ -72,7 +73,7 @@ export default function HistoryScreen() {
   /** Rows from another phone came in: reload. */
   const synced = useDataVersion();
   const clip = useClipPlayer();
-  const params = useLocalSearchParams<{ filter?: string; date?: string }>();
+  const params = useLocalSearchParams<{ filter?: string; date?: string; view?: string }>();
   const [date, setDate] = useState(params.date ?? today());
   const [filter, setFilter] = useState<HistoryFilter>(HISTORY_FILTERS.some((f) => f.key === params.filter) ? (params.filter as HistoryFilter) : 'all');
   const [items, setItems] = useState<HistoryItem[]>([]);
@@ -84,8 +85,11 @@ export default function HistoryScreen() {
   const restore = useRestoreEntry(() => setReload((n) => n + 1));
   /** মোট হিসাব ঠিক করুন: the day's totals set by hand. */
   const totalsFix = useDayTotalsFix(() => setReload((n) => n + 1));
+  /** দিনের খাতা = one day's entries; মাসের হিসাব = the month with the chart (moved here from আজকের বিক্রি). */
+  const [view, setView] = useState<'day' | 'month'>(params.view === 'month' ? 'month' : 'day');
+  const [month, setMonth] = useState<{ summary: MonthSummary; label: string } | null>(null);
   const isToday = date === today();
-  const title = isToday ? 'আজকের খাতা' : `${dayLabel(dayStart(date))}-এর খাতা`;
+  const title = view === 'month' ? 'মাসের হিসাব' : isToday ? 'আজকের খাতা' : `${dayLabel(dayStart(date))}-এর খাতা`;
 
   useFocusEffect(
     useCallback(() => {
@@ -145,244 +149,291 @@ export default function HistoryScreen() {
         <Txt accessibilityRole="header" size={fontSize.heading} weight="bold" style={styles.flex}>
           {title}
         </Txt>
-        <ListenButton page name="খাতা" text={() => historyWords(shown, title)} style={styles.listen} />
+        <ListenButton
+          page
+          name="খাতা"
+          text={() => (view === 'month' ? (month ? monthWords(month.summary, month.label) : null) : historyWords(shown, title))}
+          style={styles.listen}
+        />
       </View>
 
-      <View style={styles.dayRow}>
-        <Pressable accessibilityRole="button" accessibilityLabel="আগের দিন" onPress={() => goDay(-1)} style={styles.dayButton}>
-          <Icon name="back" size={26} color={colors.ink} strokeWidth={2.4} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="আজকে ফিরুন" onPress={() => setDate(today())} style={styles.dayLabel}>
-          <Txt size={fontSize.label} weight="bold">
-            {dayLabel(dayStart(date))}
-          </Txt>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="পরের দিন"
-          accessibilityState={{ disabled: isToday }}
-          onPress={() => goDay(1)}
-          style={[styles.dayButton, isToday && styles.disabled]}
-        >
-          <Icon name="forward" size={26} color={colors.ink} strokeWidth={2.4} />
-        </Pressable>
+      <View style={styles.switch} accessibilityRole="tablist">
+        {(
+          [
+            ['day', 'book', 'দিনের খাতা'],
+            ['month', 'chart', 'মাসের হিসাব'],
+          ] as const
+        ).map(([k, icon, label]) => (
+          <Pressable
+            key={k}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: view === k }}
+            onPress={() => {
+              stopSpeaking();
+              setView(k);
+              void speak(label);
+            }}
+            style={[styles.switchBtn, view === k && styles.switchOn]}
+          >
+            <Icon name={icon} size={22} color={view === k ? colors.onColor : colors.ink} />
+            <Txt size={fontSize.body} weight="bold" color={view === k ? colors.onColor : colors.ink}>
+              {label}
+            </Txt>
+          </Pressable>
+        ))}
       </View>
 
-      <View style={styles.dayRow}>
-        <Pressable accessibilityRole="button" accessibilityLabel="এক মাস আগে" onPress={() => goMonth(-1)} style={[styles.dayLabel, styles.monthButton]}>
-          <Txt size={fontSize.body} weight="bold">
-            ⏪ এক মাস আগে
-          </Txt>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="এক মাস পরে"
-          accessibilityState={{ disabled: isToday }}
-          onPress={() => goMonth(1)}
-          style={[styles.dayLabel, styles.monthButton, isToday && styles.disabled]}
-        >
-          <Txt size={fontSize.body} weight="bold">
-            এক মাস পরে ⏩
-          </Txt>
-        </Pressable>
-      </View>
-
-      <View accessibilityRole="radiogroup" accessibilityLabel="কোনগুলো দেখবেন" style={styles.filters}>
-        {HISTORY_FILTERS.map((f) => {
-          const on = filter === f.key;
-          const l = FILTER_LOOK[f.key];
-          return (
-            <Pressable
-              key={f.key}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: on }}
-              onPress={() => setFilter(f.key)}
-              style={[styles.filter, { backgroundColor: on ? colors.dark : l.bg, borderColor: on ? colors.dark : l.bg }]}
-            >
-              <Txt size={fontSize.body} weight="bold" color={on ? colors.onColor : l.ink}>
-                {f.label}
-              </Txt>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <ScrollView contentContainerStyle={styles.list}>
-        {/* the day at a glance (cancelled ones left out); a tile shows its entries */}
-        <View accessibilityLabel={`সারাংশ: ${daySummaryWords(sum)}`} style={styles.summary}>
-          {SUM_TILES.map((t) => (
-            <Pressable
-              key={t.label}
-              accessibilityRole="button"
-              accessibilityLabel={`${t.label} ${formatTaka(t.poisha)}, দেখুন`}
-              onPress={() => {
-                setFilter(t.key);
-                void speak(`${t.label} ${formatNumber(Math.round(t.poisha / 100))} টাকা`);
-              }}
-              style={({ pressed }) => [styles.sumTile, { backgroundColor: t.bg }, pressed && styles.pressed]}
-            >
-              <Txt size={fontSize.caption} weight="medium" color={t.ink}>
-                {t.label}
-              </Txt>
-              <Txt size={fontSize.label} weight="bold" color={t.ink}>
-                {formatTaka(t.poisha)}
-              </Txt>
-            </Pressable>
-          ))}
-        </View>
-        {/* the day's totals set by hand (not each entry): any day, earlier months too */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${dayLabel(dayStart(date))}: মোট হিসাব ঠিক করুন`}
-          onPress={() => {
+      {view === 'month' ? (
+        <MonthView
+          summaryRef={setMonth}
+          startDate={date}
+          onOpenDay={(d) => {
+            // the picked day's খাতা, here
             stopSpeaking();
-            totalsFix.start(date, sum);
+            setDate(d);
+            setView('day');
+            void speak(d === today() ? 'আজকের খাতা' : `${dayLabel(dayStart(d))}-এর খাতা`);
           }}
-          style={({ pressed }) => [styles.fixTotals, pressed && styles.pressed]}
-        >
-          <Icon name="edit" size={22} color={colors.stock} strokeWidth={2} />
-          <Txt wrap size={fontSize.body} weight="bold" color={colors.stock} style={styles.flexShrink}>
-            মোট হিসাব ঠিক করুন
-          </Txt>
-        </Pressable>
-        {!shown.length && (
-          <Txt wrap size={fontSize.body} weight="medium" color={colors.muted} style={styles.empty}>
-            {emptyDayText(nVoided, showVoided)}
-          </Txt>
-        )}
-        {shown.map((i) => {
-          const line = historyLine(i);
-          const lk = look(i);
-          return (
-            <Pressable
-              key={`${i.table}-${i.id}`}
-              accessibilityRole="button"
-              accessibilityLabel={`${line.words} শুনুন`}
-              onPress={() => void speak(line.words)}
-              style={({ pressed }) => [styles.row, i.fixed && styles.rowFixed, i.voided && styles.rowVoided, pressed && styles.pressed]}
-            >
-              {i.audio_path ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${line.title}, রেকর্ড শুনুন`}
-                  onPress={() => clip.toggle(i.audio_path)}
-                  style={styles.play}
-                >
-                  <ClipIcon state={clip.icon(i.audio_path)} size={22} color={colors.sale} />
-                </Pressable>
-              ) : (
-                // no clip (typed, Android < 13, or past 30 days): ▶️ hidden, the row keeps its shape
-                <View style={[styles.play, styles.noClip]} />
-              )}
-              <View style={[styles.tile, { backgroundColor: lk.tile }]}>
-                <Icon name={lk.icon} size={26} color={i.kind === 'sale' || i.kind === 'purchase' ? colors.ink : lk.ink} strokeWidth={1.6} />
-              </View>
-              {/* title on its own (up to 2 lines), ৳ under it, then old → new or the detail: nothing is cut short */}
-              <View style={styles.flex}>
-                <Txt size={fontSize.bodyLg} weight="bold" style={i.voided && styles.struck}>
-                  {line.title}
-                </Txt>
-                <Txt size={fontSize.label} weight="bold" color={i.voided ? colors.muted : lk.ink} style={i.voided && styles.struck}>
-                  {i.table === 'adjustments' || i.table === 'total_fixes' ? signedTaka(i.amount_poisha) : `${isOut(i) ? '− ' : ''}${formatTaka(i.amount_poisha)}`}
-                </Txt>
-                {line.old && line.now ? (
-                  <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
-                    <Txt size={fontSize.caption} weight="medium" color={colors.muted} style={styles.struck}>
-                      {line.old}
-                    </Txt>
-                    {` → ${line.now}`}
-                  </Txt>
-                ) : (i.voided || line.detail !== '') && (
-                  <Txt size={fontSize.captionLg} weight="medium" color={colors.ink2}>
-                    {i.voided ? voidedByText(i.voidedBy, phones, getDevice().id, i.created_at) : line.detail}
-                  </Txt>
-                )}
-              </View>
-              {/* set by hand in ⚙ › হিসাব ঠিক করা: no ✏️ here (set it again there, or মুছুন), so the long title has room */}
-              {i.voided ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${line.title} ফেরত আনুন`}
-                  onPress={() => restore.ask({ table: i.table, id: i.id, text: entryRestoreText(i) })}
-                  style={({ pressed }) => [styles.restore, pressed && styles.pressed]}
-                >
-                  <Icon name="undo" size={22} color={colors.saleDark} strokeWidth={2} />
-                  <Txt size={fontSize.caption} weight="bold" color={colors.saleDark}>
-                    ফেরত আনুন
-                  </Txt>
-                </Pressable>
-              ) : (
-                i.table !== 'adjustments' && i.table !== 'total_fixes' && (
-                  <Pressable accessibilityRole="button" accessibilityLabel={`${line.title} ঠিক করুন`} onPress={() => fix(i)} style={styles.edit}>
-                    <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
-                  </Pressable>
-                )
-              )}
-              {!i.voided && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${line.title} মুছুন`}
-                  onPress={() => del.ask({ table: i.table, id: i.id, text: entryDeleteText(i) })}
-                  style={styles.edit}
-                >
-                  <Icon name="trash" size={22} color={colors.bakiInk} strokeWidth={1.8} />
-                </Pressable>
-              )}
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      {nVoided > 0 && (
-        <Pressable
-          accessibilityRole="switch"
-          accessibilityState={{ checked: showVoided }}
-          onPress={() => {
-            setShowVoided((v) => !v);
-            void speak(showVoided ? 'মোছা গুলো লুকানো হলো।' : `${formatNumber(nVoided)}টা মোছা লেখা দেখানো হচ্ছে।`);
-          }}
-          style={({ pressed }) => [styles.voidedToggle, showVoided && styles.voidedToggleOn, pressed && styles.pressed]}
-        >
-          <Icon name="trash" size={22} color={colors.bakiInk} />
-          <Txt size={fontSize.body} weight="bold" color={colors.bakiInk} style={styles.flex}>
-            {showVoided ? 'মোছা গুলো লুকান' : 'মোছা গুলো দেখুন'}
-          </Txt>
-          <Txt size={fontSize.body} weight="bold" color={colors.bakiInk}>
-            {formatNumber(nVoided)}
-          </Txt>
-        </Pressable>
-      )}
-
-      <View style={styles.legend}>
-        <View style={styles.legendBox} />
-        <Txt size={fontSize.captionLg} weight="medium" color={colors.ink2}>
-          নীল দাগ = শুনে ঠিক করা হয়েছে
-        </Txt>
-      </View>
-      {!isToday && (
-        <View style={styles.addRow}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${dayLabel(dayStart(date))} এই দিনে যোগ করুন`}
-            onPress={() => addOnDay('sale')}
-            style={({ pressed }) => [styles.addDay, pressed && styles.pressed]}
-          >
-            <Icon name="mic" size={28} color={colors.onColor} />
-            <Txt wrap size={fontSize.bodyLg} weight="bold" color={colors.onColor} style={styles.flexShrink}>
-              {`${dayLabel(dayStart(date))} এই দিনে যোগ করুন`}
+        />
+      ) : (
+        <>
+        <View style={styles.dayRow}>
+          <Pressable accessibilityRole="button" accessibilityLabel="আগের দিন" onPress={() => goDay(-1)} style={styles.dayButton}>
+            <Icon name="back" size={26} color={colors.ink} strokeWidth={2.4} />
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="আজকে ফিরুন" onPress={() => setDate(today())} style={styles.dayLabel}>
+            <Txt size={fontSize.label} weight="bold">
+              {dayLabel(dayStart(date))}
             </Txt>
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="এই দিনের খরচ"
-            onPress={() => addOnDay('expense')}
-            style={({ pressed }) => [styles.addExpense, pressed && styles.pressed]}
+            accessibilityLabel="পরের দিন"
+            accessibilityState={{ disabled: isToday }}
+            onPress={() => goDay(1)}
+            style={[styles.dayButton, isToday && styles.disabled]}
           >
-            <Txt size={fontSize.bodyLg} weight="bold" color={colors.onColor}>
-              খরচ
+            <Icon name="forward" size={26} color={colors.ink} strokeWidth={2.4} />
+          </Pressable>
+        </View>
+
+        <View style={styles.dayRow}>
+          <Pressable accessibilityRole="button" accessibilityLabel="এক মাস আগে" onPress={() => goMonth(-1)} style={[styles.dayLabel, styles.monthButton]}>
+            <Txt size={fontSize.body} weight="bold">
+              ⏪ এক মাস আগে
+            </Txt>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="এক মাস পরে"
+            accessibilityState={{ disabled: isToday }}
+            onPress={() => goMonth(1)}
+            style={[styles.dayLabel, styles.monthButton, isToday && styles.disabled]}
+          >
+            <Txt size={fontSize.body} weight="bold">
+              এক মাস পরে ⏩
             </Txt>
           </Pressable>
         </View>
+
+        <View accessibilityRole="radiogroup" accessibilityLabel="কোনগুলো দেখবেন" style={styles.filters}>
+          {HISTORY_FILTERS.map((f) => {
+            const on = filter === f.key;
+            const l = FILTER_LOOK[f.key];
+            return (
+              <Pressable
+                key={f.key}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                onPress={() => setFilter(f.key)}
+                style={[styles.filter, { backgroundColor: on ? colors.dark : l.bg, borderColor: on ? colors.dark : l.bg }]}
+              >
+                <Txt size={fontSize.body} weight="bold" color={on ? colors.onColor : l.ink}>
+                  {f.label}
+                </Txt>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <ScrollView contentContainerStyle={styles.list}>
+          {/* the day at a glance (cancelled ones left out); a tile shows its entries */}
+          <View accessibilityLabel={`সারাংশ: ${daySummaryWords(sum)}`} style={styles.summary}>
+            {SUM_TILES.map((t) => (
+              <Pressable
+                key={t.label}
+                accessibilityRole="button"
+                accessibilityLabel={`${t.label} ${formatTaka(t.poisha)}, দেখুন`}
+                onPress={() => {
+                  setFilter(t.key);
+                  void speak(`${t.label} ${formatNumber(Math.round(t.poisha / 100))} টাকা`);
+                }}
+                style={({ pressed }) => [styles.sumTile, { backgroundColor: t.bg }, pressed && styles.pressed]}
+              >
+                <Txt size={fontSize.caption} weight="medium" color={t.ink}>
+                  {t.label}
+                </Txt>
+                <Txt size={fontSize.label} weight="bold" color={t.ink}>
+                  {formatTaka(t.poisha)}
+                </Txt>
+              </Pressable>
+            ))}
+          </View>
+          {/* the day's totals set by hand (not each entry): any day, earlier months too */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${dayLabel(dayStart(date))}: মোট হিসাব ঠিক করুন`}
+            onPress={() => {
+              stopSpeaking();
+              totalsFix.start(date, sum);
+            }}
+            style={({ pressed }) => [styles.fixTotals, pressed && styles.pressed]}
+          >
+            <Icon name="edit" size={22} color={colors.stock} strokeWidth={2} />
+            <Txt wrap size={fontSize.body} weight="bold" color={colors.stock} style={styles.flexShrink}>
+              মোট হিসাব ঠিক করুন
+            </Txt>
+          </Pressable>
+          {!shown.length && (
+            <Txt wrap size={fontSize.body} weight="medium" color={colors.muted} style={styles.empty}>
+              {emptyDayText(nVoided, showVoided)}
+            </Txt>
+          )}
+          {shown.map((i) => {
+            const line = historyLine(i);
+            const lk = look(i);
+            return (
+              <Pressable
+                key={`${i.table}-${i.id}`}
+                accessibilityRole="button"
+                accessibilityLabel={`${line.words} শুনুন`}
+                onPress={() => void speak(line.words)}
+                style={({ pressed }) => [styles.row, i.fixed && styles.rowFixed, i.voided && styles.rowVoided, pressed && styles.pressed]}
+              >
+                {i.audio_path ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${line.title}, রেকর্ড শুনুন`}
+                    onPress={() => clip.toggle(i.audio_path)}
+                    style={styles.play}
+                  >
+                    <ClipIcon state={clip.icon(i.audio_path)} size={22} color={colors.sale} />
+                  </Pressable>
+                ) : (
+                  // no clip (typed, Android < 13, or past 30 days): ▶️ hidden, the row keeps its shape
+                  <View style={[styles.play, styles.noClip]} />
+                )}
+                <View style={[styles.tile, { backgroundColor: lk.tile }]}>
+                  <Icon name={lk.icon} size={26} color={i.kind === 'sale' || i.kind === 'purchase' ? colors.ink : lk.ink} strokeWidth={1.6} />
+                </View>
+                {/* title on its own (up to 2 lines), ৳ under it, then old → new or the detail: nothing is cut short */}
+                <View style={styles.flex}>
+                  <Txt size={fontSize.bodyLg} weight="bold" style={i.voided && styles.struck}>
+                    {line.title}
+                  </Txt>
+                  <Txt size={fontSize.label} weight="bold" color={i.voided ? colors.muted : lk.ink} style={i.voided && styles.struck}>
+                    {i.table === 'adjustments' || i.table === 'total_fixes' ? signedTaka(i.amount_poisha) : `${isOut(i) ? '− ' : ''}${formatTaka(i.amount_poisha)}`}
+                  </Txt>
+                  {line.old && line.now ? (
+                    <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
+                      <Txt size={fontSize.caption} weight="medium" color={colors.muted} style={styles.struck}>
+                        {line.old}
+                      </Txt>
+                      {` → ${line.now}`}
+                    </Txt>
+                  ) : (i.voided || line.detail !== '') && (
+                    <Txt size={fontSize.captionLg} weight="medium" color={colors.ink2}>
+                      {i.voided ? voidedByText(i.voidedBy, phones, getDevice().id, i.created_at) : line.detail}
+                    </Txt>
+                  )}
+                </View>
+                {/* set by hand in ⚙ › হিসাব ঠিক করা: no ✏️ here (set it again there, or মুছুন), so the long title has room */}
+                {i.voided ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${line.title} ফেরত আনুন`}
+                    onPress={() => restore.ask({ table: i.table, id: i.id, text: entryRestoreText(i) })}
+                    style={({ pressed }) => [styles.restore, pressed && styles.pressed]}
+                  >
+                    <Icon name="undo" size={22} color={colors.saleDark} strokeWidth={2} />
+                    <Txt size={fontSize.caption} weight="bold" color={colors.saleDark}>
+                      ফেরত আনুন
+                    </Txt>
+                  </Pressable>
+                ) : (
+                  i.table !== 'adjustments' && i.table !== 'total_fixes' && (
+                    <Pressable accessibilityRole="button" accessibilityLabel={`${line.title} ঠিক করুন`} onPress={() => fix(i)} style={styles.edit}>
+                      <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
+                    </Pressable>
+                  )
+                )}
+                {!i.voided && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${line.title} মুছুন`}
+                    onPress={() => del.ask({ table: i.table, id: i.id, text: entryDeleteText(i) })}
+                    style={styles.edit}
+                  >
+                    <Icon name="trash" size={22} color={colors.bakiInk} strokeWidth={1.8} />
+                  </Pressable>
+                )}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {nVoided > 0 && (
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: showVoided }}
+            onPress={() => {
+              setShowVoided((v) => !v);
+              void speak(showVoided ? 'মোছা গুলো লুকানো হলো।' : `${formatNumber(nVoided)}টা মোছা লেখা দেখানো হচ্ছে।`);
+            }}
+            style={({ pressed }) => [styles.voidedToggle, showVoided && styles.voidedToggleOn, pressed && styles.pressed]}
+          >
+            <Icon name="trash" size={22} color={colors.bakiInk} />
+            <Txt size={fontSize.body} weight="bold" color={colors.bakiInk} style={styles.flex}>
+              {showVoided ? 'মোছা গুলো লুকান' : 'মোছা গুলো দেখুন'}
+            </Txt>
+            <Txt size={fontSize.body} weight="bold" color={colors.bakiInk}>
+              {formatNumber(nVoided)}
+            </Txt>
+          </Pressable>
+        )}
+
+        <View style={styles.legend}>
+          <View style={styles.legendBox} />
+          <Txt size={fontSize.captionLg} weight="medium" color={colors.ink2}>
+            নীল দাগ = শুনে ঠিক করা হয়েছে
+          </Txt>
+        </View>
+        {!isToday && (
+          <View style={styles.addRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${dayLabel(dayStart(date))} এই দিনে যোগ করুন`}
+              onPress={() => addOnDay('sale')}
+              style={({ pressed }) => [styles.addDay, pressed && styles.pressed]}
+            >
+              <Icon name="mic" size={28} color={colors.onColor} />
+              <Txt wrap size={fontSize.bodyLg} weight="bold" color={colors.onColor} style={styles.flexShrink}>
+                {`${dayLabel(dayStart(date))} এই দিনে যোগ করুন`}
+              </Txt>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="এই দিনের খরচ"
+              onPress={() => addOnDay('expense')}
+              style={({ pressed }) => [styles.addExpense, pressed && styles.pressed]}
+            >
+              <Txt size={fontSize.bodyLg} weight="bold" color={colors.onColor}>
+                খরচ
+              </Txt>
+            </Pressable>
+          </View>
+        )}
+        </>
       )}
       {del.sheet}
       {restore.sheet}
@@ -406,6 +457,9 @@ const styles = StyleSheet.create({
   dayButton: { width: 64, height: size.iconButton, borderRadius: radius.icon, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   dayLabel: { flex: 1, height: size.iconButton, borderRadius: radius.icon, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   filters: { flexDirection: 'row', gap: spacing.xxs },
+  switch: { flexDirection: 'row', gap: spacing.xs, backgroundColor: colors.surface, borderRadius: radius.pill, padding: 4 },
+  switchBtn: { flex: 1, minHeight: 52, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
+  switchOn: { backgroundColor: colors.sale },
   filter: { flex: 1, height: size.iconButton, borderRadius: radius.icon, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
   list: { gap: spacing.xs, paddingBottom: spacing.md },
   summary: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },

@@ -1,5 +1,5 @@
 /**
- * মাসের হিসাব (আজকের বিক্রি › এই মাস): one month of the shop — বিক্রি per day for the bar
+ * মাসের হিসাব (খাতা › 📊 মাসের হিসাব): one month of the shop — বিক্রি per day for the bar
  * chart, the month's totals, best day and average, and what 🔊 says. Each day uses the খাতা day
  * summary rules (history.daySummary: জমা in বিক্রি, same-day জমা off বাকি). Pure TS. Money in poisha.
  */

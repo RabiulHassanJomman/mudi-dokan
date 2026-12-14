@@ -7,13 +7,11 @@ import { useSQLiteContext } from "expo-sqlite";
 import { Icon, productIcon } from "../components/Icon";
 import { ClipIcon } from "../components/ClipIcon";
 import { ListenButton } from "../components/ListenButton";
-import { MonthView } from "../components/MonthView";
 import { Txt } from "../components/Txt";
 import { historyRows } from "../db/repo";
 import { addDays, dayStart, today } from "../domain/cash";
 import { buildHistory, type HistoryItem } from "../domain/history";
 import { EXAMPLE_BN } from "../domain/keyboard";
-import { monthWords, type MonthSummary } from "../domain/month";
 import {
   soldDayWords,
   soldLine,
@@ -38,19 +36,13 @@ import {
 /**
  * আজকের বিক্রি: every sale of today (নগদ and বাকিতে) and every জমা (it counts in আজ বিক্রি), newest first. Tap a row = hear it;
  * ▶️ = hear the voice it was said with; ✏️ on a sale = ঠিক করুন (the card: goods text, amount, …). Day total below. Opens from the home "আজ বিক্রি" tile
- * and "আজকের সব বিক্রি" under the recent rows.
+ * and "আজকের সব বিক্রি" under the recent rows. (মাসের হিসাব moved to খাতা, Dec 14.)
  */
 export default function SalesScreen() {
   const db = useSQLiteContext();
   const synced = useDataVersion();
   const clip = useClipPlayer();
   const [rows, setRows] = useState<HistoryItem[]>([]);
-  /** আজ = today's list; মাস = মাসের হিসাব with the chart. */
-  const [view, setView] = useState<"day" | "month">("day");
-  const [month, setMonth] = useState<{
-    summary: MonthSummary;
-    label: string;
-  } | null>(null);
   const date = today();
 
   useFocusEffect(
@@ -88,59 +80,15 @@ export default function SalesScreen() {
           weight="bold"
           style={styles.flex}
         >
-          {view === "day" ? "আজকের বিক্রি" : "মাসের বিক্রি"}
+          আজকের বিক্রি
         </Txt>
         <ListenButton
           page
-          text={() =>
-            view === "day"
-              ? soldDayWords(rows, "আজ")
-              : month
-                ? monthWords(month.summary, month.label)
-                : null
-          }
+          text={() => soldDayWords(rows, "আজ")}
           style={styles.listen}
         />
       </View>
 
-      <View style={styles.switch} accessibilityRole="tablist">
-        {(
-          [
-            ["day", "আজ"],
-            ["month", "মাসের হিসাব"],
-          ] as const
-        ).map(([k, label]) => (
-          <Pressable
-            key={k}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: view === k }}
-            onPress={() => {
-              stopSpeaking();
-              setView(k);
-              void speak(label);
-            }}
-            style={[styles.switchBtn, view === k && styles.switchOn]}
-          >
-            {k === "month" && (
-              <Icon
-                name="chart"
-                size={22}
-                color={view === k ? colors.onColor : colors.ink}
-              />
-            )}
-            <Txt
-              size={fontSize.body}
-              weight="bold"
-              color={view === k ? colors.onColor : colors.ink}
-            >
-              {label}
-            </Txt>
-          </Pressable>
-        ))}
-      </View>
-
-      {view === "day" ? (
-        <>
           <FlatList
             data={rows}
             keyExtractor={(i) => i.id}
@@ -284,10 +232,6 @@ export default function SalesScreen() {
               {formatTaka(soldTotal(rows))}
             </Txt>
           </View>
-        </>
-      ) : (
-        <MonthView summaryRef={setMonth} />
-      )}
       <Pressable
         accessibilityRole="button"
         onPress={() => openVoice("sale")}
@@ -330,23 +274,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   list: { gap: spacing.xs, paddingBottom: spacing.sm },
-  switch: {
-    flexDirection: "row",
-    gap: spacing.xs,
-    backgroundColor: colors.surface,
-    borderRadius: radius.pill,
-    padding: 4,
-  },
-  switchBtn: {
-    flex: 1,
-    minHeight: 52,
-    borderRadius: radius.pill,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.xs,
-  },
-  switchOn: { backgroundColor: colors.sale },
   empty: { textAlign: "center", padding: spacing.lg },
   row: {
     minHeight: 64,

@@ -54,19 +54,24 @@ const bar = (x: number, w: number, h: number, base: number) => {
 };
 
 /**
- * মাসের হিসাব (আজকের বিক্রি › এই মাস): ◀ month ▶, the month's বিক্রি, a bar per day (tap the
- * chart = that day, said aloud; খাতা দেখুন opens that day), and বাকি / জমা / খরচ / সঞ্চয় / সেরা দিন tiles.
- * `summaryRef` hands the month to the screen, for its 🔊.
+ * মাসের হিসাব (খাতা › 📊 মাসের হিসাব): ◀ month ▶, the month's বিক্রি, a bar per day (tap the
+ * chart = that day, said aloud; খাতা opens that day), and বাকি / জমা / খরচ / সঞ্চয় / সেরা দিন tiles.
+ * `summaryRef` hands the month to the screen, for its 🔊. `startDate`: the month to open on
+ * (default this month). `onOpenDay`: the খাতা button (default: push the খাতা screen).
  */
 export function MonthView({
   summaryRef,
+  startDate,
+  onOpenDay,
 }: {
   summaryRef: (s: { summary: MonthSummary; label: string } | null) => void;
+  startDate?: string;
+  onOpenDay?: (date: string) => void;
 }) {
   const db = useSQLiteContext();
   const synced = useDataVersion();
   const now = today();
-  const [ym, setYm] = useState<YearMonth>(monthOf(now));
+  const [ym, setYm] = useState<YearMonth>(monthOf(startDate && startDate <= now ? startDate : now));
   const [s, setS] = useState<MonthSummary | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const [width, setWidth] = useState(0);
@@ -254,10 +259,12 @@ export function MonthView({
             accessibilityRole="button"
             accessibilityLabel={`${toBnDigits(pickedDay.day)} তারিখের খাতা দেখুন`}
             onPress={() =>
-              nav.push({
-                pathname: "/history",
-                params: { date: pickedDay.date },
-              })
+              onOpenDay
+                ? onOpenDay(pickedDay.date)
+                : nav.push({
+                    pathname: "/history",
+                    params: { date: pickedDay.date },
+                  })
             }
             style={styles.khata}
           >
