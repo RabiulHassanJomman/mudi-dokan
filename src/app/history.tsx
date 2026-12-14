@@ -15,7 +15,7 @@ import { useDayTotalsFix } from '../components/DayTotalsFix';
 import { emptyDayText, entryDeleteText, entryRestoreText, visibleHistory, voidedCount } from '../domain/delete';
 import { addDays, dayStart, today } from '../domain/cash';
 import { MonthView } from '../components/MonthView';
-import { dateMonthsAgo, monthLabel, monthOf, monthWords, type MonthSummary } from '../domain/month';
+import { monthWords, type MonthSummary } from '../domain/month';
 import { openVoice } from '../lib/voice';
 import { HISTORY_FILTERS, buildHistory, daySummary, daySummaryWords, historyLine, historyWords, matchesFilter, voidedByText, type HistoryFilter, type HistoryItem } from '../domain/history';
 import { dayLabel, formatNumber, formatTaka } from '../lib/bn';
@@ -123,13 +123,6 @@ export default function HistoryScreen() {
     setDate(next);
     void speak(next === today() ? 'আজ' : dayLabel(dayStart(next)));
   };
-  /** ⏪ ⏩: a month back or on, to enter older days. */
-  const goMonth = (n: number) => {
-    const next = dateMonthsAgo(date, n, today());
-    if (next === date) return;
-    setDate(next);
-    void speak(next === today() ? 'আজ' : `${dayLabel(dayStart(next))}, ${monthLabel(monthOf(next))}`);
-  };
   /** An earlier day: what is said now is saved on that day. */
   const addOnDay = (tab: 'sale' | 'expense') => {
     stopSpeaking();
@@ -217,25 +210,6 @@ export default function HistoryScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.dayRow}>
-          <Pressable accessibilityRole="button" accessibilityLabel="এক মাস আগে" onPress={() => goMonth(-1)} style={[styles.dayLabel, styles.monthButton]}>
-            <Txt size={fontSize.body} weight="bold">
-              ⏪ এক মাস আগে
-            </Txt>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="এক মাস পরে"
-            accessibilityState={{ disabled: isToday }}
-            onPress={() => goMonth(1)}
-            style={[styles.dayLabel, styles.monthButton, isToday && styles.disabled]}
-          >
-            <Txt size={fontSize.body} weight="bold">
-              এক মাস পরে ⏩
-            </Txt>
-          </Pressable>
-        </View>
-
         <View accessibilityRole="radiogroup" accessibilityLabel="কোনগুলো দেখবেন" style={styles.filters}>
           {HISTORY_FILTERS.map((f) => {
             const on = filter === f.key;
@@ -285,7 +259,7 @@ export default function HistoryScreen() {
             accessibilityLabel={`${dayLabel(dayStart(date))}: মোট হিসাব ঠিক করুন`}
             onPress={() => {
               stopSpeaking();
-              totalsFix.start(date, sum);
+              void totalsFix.start(date, sum);
             }}
             style={({ pressed }) => [styles.fixTotals, pressed && styles.pressed]}
           >
@@ -449,7 +423,6 @@ const styles = StyleSheet.create({
   square: { width: size.iconButton, height: size.iconButton, borderRadius: radius.icon, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   listen: { width: size.iconButton, height: size.iconButton, borderRadius: radius.pill, backgroundColor: colors.dark, alignItems: 'center', justifyContent: 'center' },
   dayRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  monthButton: { minHeight: size.iconButton, height: undefined, paddingVertical: 4 },
   addRow: { flexDirection: 'row', gap: spacing.sm },
   addDay: { flex: 1, minHeight: 64, borderRadius: radius.button, backgroundColor: colors.sale, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
   addExpense: { width: 96, minHeight: 64, borderRadius: radius.button, backgroundColor: colors.baki, alignItems: 'center', justifyContent: 'center' },

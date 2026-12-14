@@ -6,10 +6,10 @@ import { ConfirmSheet } from './ConfirmSheet';
 import { Icon, type IconName } from './Icon';
 import { NumberPadSheet } from './NumberPadSheet';
 import { Txt } from './Txt';
-import { saveDayFix } from '../db/repo';
+import { daySavings, saveDayFix, setDaySavings } from '../db/repo';
 import { writer } from '../device';
-import { dayStart } from '../domain/cash';
-import { dayFixAt, dayFixDraft, dayFixReadback, dayFixRows, dayFixSame, dayFixSaved, dayFixTitle, type DayFixRow, type DayFixTarget } from '../domain/dayFix';
+import { dayStart, savingsAt } from '../domain/cash';
+import { dayFixAt, dayFixDraft, dayFixReadback, dayFixRows, dayFixSame, dayFixSaved, dayFixTitle, type DayFixRow, type DayTotalKey } from '../domain/dayFix';
 import type { DaySummary } from '../domain/history';
 import { dayLabel, formatNumber, formatTaka } from '../lib/bn';
 import { speak, stopSpeaking } from '../lib/speak';
@@ -17,40 +17,43 @@ import { syncAfterSave } from '../sync/app';
 import { colors, fontSize, radius, size, spacing } from '../theme/tokens';
 
 /** Each total's colour and picture, as on the খাতা summary tiles. */
-const LOOK: Readonly<Record<DayFixTarget, { icon: IconName; tint: string; ink: string }>> = {
+const LOOK: Readonly<Record<DayTotalKey, { icon: IconName; tint: string; ink: string }>> = {
   sales: { icon: 'cart', tint: colors.saleTint, ink: colors.saleDark },
   baki: { icon: 'book', tint: colors.bakiTint, ink: colors.bakiInk },
   joma: { icon: 'cash', tint: colors.saleTint, ink: colors.saleDark },
   expense: { icon: 'up', tint: colors.neutralTint, ink: colors.ink },
+  savings: { icon: 'wallet', tint: colors.stockTint, ink: colors.stock },
 };
 
-const HINT = 'যে মোট টাকাটা ভুল, সেটায় চাপুন। হাতে ক্যাশ বদলাবে না।';
+const HINT = 'যে টাকাটা ভুল বা বাকি আছে, সেটায় চাপুন।';
 
 type Step =
   | { kind: 'list' }
   | { kind: 'pad'; row: DayFixRow }
-  | { kind: 'ask'; target: DayFixTarget; fromPoisha: number; toPoisha: number };
+  | { kind: 'ask'; target: DayTotalKey; fromPoisha: number; toPoisha: number };
 
 /**
- * খাতা › মোট হিসাব ঠিক করুন: the day's four totals (বিক্রি, বাকি দিল, জমা পেল, খরচ) → tap one →
- * big number pad → "… থেকে … করবো?" হ্যাঁ / না → a total_fixes row for that day (domain/dayFix).
+ * খাতা › মোট হিসাব ঠিক করুন: the day's four totals (বিক্রি, বাকি দিল, জমা পেল, খরচ) and its
+ * সঞ্চয় → tap one → big number pad → হ্যাঁ / না → a total_fixes row for that day, or for সঞ্চয়
+ * the day's savings row (as ক্যাশ › সঞ্চয়; domain/dayFix).
  * Nothing is saved without হ্যাঁ. Render `sheets` once on the screen.
  */
 export function useDayTotalsFix(onSaved: () => void) {
   const db = useSQLiteContext();
-  const [day, setDay] = useState<{ date: string; label: string; sum: DaySummary } | null>(null);
+  const [day, setDay] = useState<{ date: string; label: string; sum: DaySummary; savings: number } | null>(null);
   const [step, setStep] = useState<Step | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const rows = day ? dayFixRows(day.sum) : [];
+  const rows = day ? dayFixRows(day.sum, day.savings) : [];
   const listWords = () =>
     day
       ? `${day.label}: মোট হিসাব ঠিক করুন। ${rows.map((r) => `${r.label} ${formatNumber(Math.round(r.poisha / 100))} টাকা`).join('। ')}। ${HINT}`
       : '';
 
-  const start = (date: string, sum: DaySummary) => {
+  const start = async (date: string, sum: DaySummary) => {
     const label = dayLabel(dayStart(date));
-    setDay({ date, label, sum });
+    const savings = await daySavings(db, date);
+    setDay({ date, label, sum, savings });
     setStep({ kind: 'list' });
     void speak(`${label}: মোট হিসাব ঠিক করুন। ${HINT}`);
   };
@@ -83,7 +86,8 @@ export function useDayTotalsFix(onSaved: () => void) {
     if (!day || step?.kind !== 'ask' || saving) return;
     setSaving(true);
     try {
-      await saveDayFix(db, writer(), step.target, step.fromPoisha, step.toPoisha, dayFixAt(day.date));
+      if (step.target === 'savings') await setDaySavings(db, writer(), day.date, step.toPoisha, savingsAt(day.date));
+      else await saveDayFix(db, writer(), step.target, step.fromPoisha, step.toPoisha, dayFixAt(day.date));
       syncAfterSave();
       void speak(dayFixSaved(step.target, day.label, step.toPoisha));
       onSaved();

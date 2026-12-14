@@ -11,7 +11,28 @@ describe('which totals, in the খাতা tile order', () => {
       ['baki', 'বাকি দিল', 120000],
       ['joma', 'জমা পেল', 30000],
       ['expense', 'খরচ', 9000],
+      ['savings', 'সঞ্চয়', 0],
     ]);
+  });
+  it('সঞ্চয় is the last row, with the day\'s সঞ্চয়', () => {
+    const rows = dayFixRows({ salesPoisha: 0, bakiPoisha: 0, jomaPoisha: 0, outPoisha: 0 }, 20000);
+    expect(rows.map((r) => r.target)).toEqual(['sales', 'baki', 'joma', 'expense', 'savings']);
+    expect(rows[4]).toEqual({ target: 'savings', label: 'সঞ্চয়', poisha: 20000 });
+  });
+});
+
+describe('সঞ্চয় in the মোট হিসাব sheet', () => {
+  it('draft: set, change or take away; same number = nothing', () => {
+    expect(dayFixDraft('savings', 0, 50000)).toEqual({ target: 'savings', fromPoisha: 0, toPoisha: 50000, amountPoisha: 50000 });
+    expect(dayFixDraft('savings', 50000, 0)).toEqual({ target: 'savings', fromPoisha: 50000, toPoisha: 0, amountPoisha: -50000 });
+    expect(dayFixDraft('savings', 50000, 50000)).toBeNull();
+  });
+  it('pad title, readback, saved and same', () => {
+    expect(dayFixTitle('savings', '১০ ডিসে')).toBe('১০ ডিসে: সঞ্চয় কত হবে?');
+    expect(dayFixReadback('savings', '১০ ডিসে', 0, 50000)).toBe('১০ ডিসে ৫০০ টাকা সঞ্চয় রাখবো? হাতে ক্যাশ থেকে বাদ যাবে।');
+    expect(dayFixReadback('savings', '১০ ডিসে', 50000, 0)).toBe('১০ ডিসে এর সঞ্চয় বাদ দেবো?');
+    expect(dayFixSaved('savings', '১০ ডিসে', 50000)).toBe('১০ ডিসে: সঞ্চয় এখন ৫০০ টাকা। খাতায় লেখা হলো।');
+    expect(dayFixSame('savings')).toBe('সঞ্চয় একই আছে, কিছু বদলায়নি।');
   });
 });
 

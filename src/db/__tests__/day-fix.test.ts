@@ -39,7 +39,7 @@ describe('a day’s totals set by hand', () => {
     expect(historyLine(baki)).toMatchObject({ title: 'বাকি ঠিক করা', old: '৳ ৩০০', now: '৳ ৪৫০' });
     expect(matchesFilter(baki, 'baki')).toBe(true);
     expect(matchesFilter(items.find((i) => i.kind === 'expense_fix')!, 'expense')).toBe(true);
-    expect(dayFixRows(daySummary(items)).map((r) => r.poisha)).toEqual([25000, 45000, 10000, 20000]);
+    expect(dayFixRows(daySummary(items)).map((r) => r.poisha)).toEqual([25000, 45000, 10000, 20000, 0]);
   });
 
   it('জমা: বিক্রি follows (জমা counts in বিক্রি); the আজকের বিক্রি list matches', async () => {
