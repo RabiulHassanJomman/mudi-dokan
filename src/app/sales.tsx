@@ -6,6 +6,7 @@ import { useSQLiteContext } from "expo-sqlite";
 
 import { Icon, productIcon } from "../components/Icon";
 import { ClipIcon } from "../components/ClipIcon";
+import { EntryDetailSheet } from "../components/EntryDetailSheet";
 import { ListenButton } from "../components/ListenButton";
 import { Txt } from "../components/Txt";
 import { historyRows } from "../db/repo";
@@ -34,7 +35,7 @@ import {
 } from "../theme/tokens";
 
 /**
- * আজকের বিক্রি: every sale of today (নগদ and বাকিতে) and every জমা (it counts in আজ বিক্রি), newest first. Tap a row = hear it;
+ * আজকের বিক্রি: every sale of today (নগদ and বাকিতে) and every জমা (it counts in আজ বিক্রি), newest first. Tap a row = its summary sheet (as on home) and hear it;
  * ▶️ = hear the voice it was said with; ✏️ on a sale = ঠিক করুন (the card: goods text, amount, …). Day total below. Opens from the home "আজ বিক্রি" tile
  * and "আজকের সব বিক্রি" under the recent rows. (মাসের হিসাব moved to খাতা, Dec 14.)
  */
@@ -43,6 +44,7 @@ export default function SalesScreen() {
   const synced = useDataVersion();
   const clip = useClipPlayer();
   const [rows, setRows] = useState<HistoryItem[]>([]);
+  const [detail, setDetail] = useState<HistoryItem | null>(null);
   const date = today();
 
   useFocusEffect(
@@ -111,7 +113,10 @@ export default function SalesScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`${line.words} শুনুন`}
-                  onPress={() => void speak(line.words)}
+                  onPress={() => {
+                    setDetail(i);
+                    void speak(line.words);
+                  }}
                   style={({ pressed }) => [
                     styles.row,
                     i.fixed && styles.rowFixed,
@@ -242,6 +247,7 @@ export default function SalesScreen() {
           নতুন বিক্রি বলুন
         </Txt>
       </Pressable>
+      <EntryDetailSheet entry={detail} onClose={() => setDetail(null)} />
     </SafeAreaView>
   );
 }

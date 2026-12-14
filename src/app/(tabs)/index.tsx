@@ -1,12 +1,12 @@
 import { useCallback, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { ListenButton } from '../../components/ListenButton';
 import { Icon, productIcon, type IconName } from '../../components/Icon';
 import { ClipIcon } from '../../components/ClipIcon';
+import { EntryDetailSheet } from '../../components/EntryDetailSheet';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { Txt } from '../../components/Txt';
 import { buildLabel } from '../../lib/buildInfo';
@@ -17,7 +17,7 @@ import { cashDay, getSetup, recentEntries, todayTotals } from '../../db/repo';
 import { today as todayDate } from '../../domain/cash';
 import { recentLine, type RecentEntry } from '../../domain/recent';
 import { getDevice } from '../../device';
-import { dayLabel, formatNumber, formatQty, formatTaka, toBnDigits } from '../../lib/bn';
+import { formatTaka } from '../../lib/bn';
 import { speak } from '../../lib/speak';
 import { useClipPlayer } from '../../lib/useClipPlayer';
 import { colors, fontSize, productTiles, radius, size, spacing } from '../../theme/tokens';
@@ -57,37 +57,6 @@ function entryLook(e: RecentEntry): { icon: IconName; tile: string; ink: string;
     case 'expense_fix':
       return { icon: 'edit', tile: colors.neutralTint, ink: colors.ink, border: 'transparent' };
   }
-}
-
-const KIND_LABEL: Record<RecentEntry['kind'], string> = {
-  sale: 'বিক্রি',
-  baki: 'বাকি',
-  joma: 'জমা',
-  expense: 'খরচ',
-  owner_withdrawal: 'মালিক নিল',
-  purchase: 'কেনা',
-  cash_adjust: 'হাতে ক্যাশ ঠিক করা',
-  sales_adjust: 'আজ বিক্রি ঠিক করা',
-  sales_fix: 'বিক্রি ঠিক করা',
-  baki_fix: 'বাকি ঠিক করা',
-  joma_fix: 'জমা ঠিক করা',
-  expense_fix: 'খরচ ঠিক করা',
-};
-
-/** Label/value rows shown when a recent row is tapped. */
-function detailRows(e: RecentEntry): [string, string][] {
-  const d = new Date(e.created_at);
-  const time = `${toBnDigits(String(d.getHours()).padStart(2, '0'))}:${toBnDigits(String(d.getMinutes()).padStart(2, '0'))}`;
-  const rows: [string, string][] = [['ধরন', KIND_LABEL[e.kind]]];
-  const nameLabel = e.kind === 'baki' || e.kind === 'joma' ? 'কার' : e.kind === 'owner_withdrawal' ? 'কে' : 'জিনিস';
-  rows.push([nameLabel, e.title]);
-  if (e.kind === 'sale' && e.lines > 1) rows.push(['কয়টি জিনিস', toBnDigits(e.lines)]);
-  if (e.quantity !== null && e.unit) rows.push(['পরিমাণ', formatQty(e.quantity, e.unit)]);
-  if (e.kind === 'sale' && e.customer) rows.push(['ক্রেতা', e.customer]);
-  rows.push(['টাকা', formatTaka(e.amount_poisha)]);
-  if (e.kind === 'sale') rows.push(['কীভাবে', e.credit ? 'বাকিতে' : 'নগদ']);
-  rows.push(['সময়', `${dayLabel(e.created_at)}, ${time}`]);
-  return rows;
 }
 
 const startOfToday = () => {
@@ -345,48 +314,7 @@ export default function SaleScreen() {
         )}
       </ScrollView>
       {del.sheet}
-      <Modal visible={!!detail} transparent animationType="slide" onRequestClose={() => setDetail(null)}>
-        <Pressable style={styles.backdrop} onPress={() => setDetail(null)} accessibilityLabel="বন্ধ করুন">
-          <Pressable style={styles.sheet} onPress={() => {}}>
-            {detail &&
-              detailRows(detail).map(([k, v]) => (
-                <View key={k} style={styles.detailRow}>
-                  <Txt size={fontSize.bodyLg} weight="medium" color={colors.ink2}>
-                    {k}
-                  </Txt>
-                  <Txt size={fontSize.button} weight="bold" style={styles.detailValue}>
-                    {v}
-                  </Txt>
-                </View>
-              ))}
-            <View style={styles.sheetButtons}>
-              <ListenButton
-                text={() => detail && recentLine(detail).words}
-                size={24}
-                color={colors.sale}
-                strokeWidth={1.8}
-                style={[styles.sheetButton, { backgroundColor: colors.saleTint }]}
-              >
-                {(label) => (
-                  <Txt size={fontSize.button} weight="bold" color={colors.sale}>
-                    {label}
-                  </Txt>
-                )}
-              </ListenButton>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="বন্ধ করুন"
-                onPress={() => setDetail(null)}
-                style={[styles.sheetButton, { backgroundColor: colors.sale }]}
-              >
-                <Txt size={fontSize.button} weight="bold" color={colors.onColor}>
-                  ঠিক আছে
-                </Txt>
-              </Pressable>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <EntryDetailSheet entry={detail} onClose={() => setDetail(null)} />
     </SafeAreaView>
   );
 }
@@ -489,12 +417,6 @@ const styles = StyleSheet.create({
   },
   disabled: { opacity: 0.35 },
   noClip: { opacity: 0 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, padding: spacing.screen, gap: spacing.sm },
-  detailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md, minHeight: 44 },
-  detailValue: { flexShrink: 1, textAlign: 'right' },
-  sheetButtons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
-  sheetButton: { flex: 1, height: 56, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
   build: { textAlign: 'center' },
   allSales: { minHeight: 56, borderRadius: radius.card, backgroundColor: colors.saleTint, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
   trash: { width: 44, height: 52, alignItems: 'center', justifyContent: 'center' },
