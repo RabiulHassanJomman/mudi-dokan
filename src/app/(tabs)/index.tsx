@@ -16,10 +16,10 @@ import { TABLE_OF } from '../../db/repo';
 import { entryDeleteText } from '../../domain/delete';
 import { cashDay, getSetup, recentEntries, todayTotals } from '../../db/repo';
 import { today as todayDate } from '../../domain/cash';
-import { recentLine, type RecentEntry } from '../../domain/recent';
+import { canFixRecent, recentLine, type RecentEntry } from '../../domain/recent';
 import { getDevice } from '../../device';
 import { formatTaka } from '../../lib/bn';
-import { speak } from '../../lib/speak';
+import { speak, stopSpeaking } from '../../lib/speak';
 import { useClipPlayer } from '../../lib/useClipPlayer';
 import { colors, fontSize, productTiles, radius, size, spacing } from '../../theme/tokens';
 import { nav } from '../../lib/nav';
@@ -277,6 +277,19 @@ export default function SaleScreen() {
                 }
                 buttons={
                   <>
+                    {canFixRecent(r.kind) && (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${line.title} ঠিক করুন`}
+                        onPress={() => {
+                          stopSpeaking();
+                          nav.push({ pathname: '/confirm', params: { fix: `${TABLE_OF[r.kind]}:${r.id}` } });
+                        }}
+                        style={styles.trash}
+                      >
+                        <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
+                      </Pressable>
+                    )}
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`${line.title}, মুছুন`}

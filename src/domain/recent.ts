@@ -7,6 +7,12 @@ import { dayFixLine, fixTargetOf, type DayFixKind } from './dayFix';
 /** cash_adjust / sales_adjust: হাতে ক্যাশ / আজ বিক্রি set by hand (domain/adjust); only in খাতা and the sales screen. */
 export type RecentKind = 'sale' | 'baki' | 'joma' | 'expense' | 'owner_withdrawal' | 'purchase' | 'cash_adjust' | 'sales_adjust' | DayFixKind;
 
+const FIXABLE: readonly RecentKind[] = ['sale', 'baki', 'joma', 'expense', 'owner_withdrawal', 'purchase'];
+/** ✏️ on a row (as in আজকের খাতা): every entry but the totals set by hand (set those again, or মুছুন). */
+export function canFixRecent(kind: RecentKind): boolean {
+  return FIXABLE.includes(kind);
+}
+
 /** One row of repo.recentEntries: a sale basket or one other entry. */
 export interface RecentEntry {
   kind: RecentKind;
