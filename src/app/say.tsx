@@ -74,7 +74,7 @@ export default function SayScreen() {
   const starting = useRef(false);
   /**
    * The shopkeeper ended this listen (থামুন, বিরতি, হয়ে গেছে, typing). Until then the mic stays on:
-   * Google ends a listen after ~2 s of quiet, and it is opened again silently (no chime).
+   * one continuous session; if Google still ends it (an error, quiet), it is opened again silently.
    */
   const userStop = useRef(false);
   /** In the short gap between one listen ending on quiet and the next starting. */
@@ -178,7 +178,9 @@ export default function SayScreen() {
       lang: 'bn-BD',
       interimResults: true,
       maxAlternatives: 1,
-      continuous: false,
+      // one session and one recording until the shopkeeper stops it (Android 13+: a segmented
+      // session that ends only with the mic; older phones: a 10-min silence limit)
+      continuous: true,
       // Android 13+ only; older phones give no file (the entry is kept without a clip)
       ...(CAN_RECORD ? { recordingOptions: { persist: true, outputDirectory: Paths.document.uri, outputFileName: name } } : {}),
     });
@@ -187,8 +189,22 @@ export default function SayScreen() {
   const stopListening = useCallback(() => {
     userStop.current = true;
     if (!listeningRef.current) return;
+    endSession();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * stop() lets Google send the last words, then 'end'. A segmented session sometimes never ends
+   * after a stop: then abort, which closes the mic and the file and sends 'end'.
+   */
+  function endSession() {
     ExpoSpeechRecognitionModule.stop();
-  }, []);
+    setTimeout(() => {
+      if (listeningRef.current && userStop.current) {
+        console.log('MUDI_SAY session still open after stop: abort');
+        ExpoSpeechRecognitionModule.abort();
+      }
+    }, STOP_WAIT_MS);
+  }
 
   /** বিরতি: stop listening; the text stays and nothing goes to the card ('end' sees pausedRef). */
   const pause = () => {
@@ -196,7 +212,7 @@ export default function SayScreen() {
     userStop.current = true;
     pausedRef.current = true;
     setPaused(true);
-    if (listeningRef.current) ExpoSpeechRecognitionModule.stop();
+    if (listeningRef.current) endSession();
   };
 
   /**
@@ -688,6 +704,8 @@ function playEndChime() {
     // no chime: nothing else changes
   }
 }
+/** After থামুন / বিরতি: how long Google gets to send its last words and end before the session is aborted. */
+const STOP_WAIT_MS = 2000;
 /** How long to wait for the recorder to close a part's file before aborting (and again after). */
 const CLOSE_WAIT_MS = 1500;
 
