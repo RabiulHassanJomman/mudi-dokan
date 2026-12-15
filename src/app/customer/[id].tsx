@@ -138,105 +138,109 @@ export default function CustomerScreen() {
         <ListenButton page name="হিসাব" text={readScreen} style={[styles.round, { backgroundColor: colors.dark }]} />
       </View>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${balanceWords(c.name, owed)} শুনুন`}
-        onPress={() => void speak(balanceWords(c.name, owed))}
-        style={({ pressed }) => [styles.hero, pressed && styles.pressed]}
-      >
-        <Avatar name={c.name} size={72} />
-        <View style={styles.flex}>
-          <Txt accessibilityRole="header" size={fontSize.headingLg} weight="bold">
-            {c.name}
-          </Txt>
-          {!!c.note && (
-            <Txt wrap size={fontSize.caption} weight="medium" color={colors.muted}>
-              {c.note}
-            </Txt>
-          )}
-          <Txt size={fontSize.captionLg} weight="medium" color={colors.muted}>
-            {owed < 0 ? 'অগ্রিম' : 'পাবো'}
-            {c.phone ? ` · ${toBnDigits(c.phone)}` : ''}
-          </Txt>
-          <Txt size={38} weight="bold" color={owed < 0 ? colors.saleDark : colors.bakiInk}>
-            {formatTaka(Math.abs(owed))}
-          </Txt>
-        </View>
-      </Pressable>
-
-      {rows.length > 0 && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${c.name} এর হিসাবের সারাংশ, ${sumRead.label}`}
-          onPress={() => void sumRead.tap(bakiSummaryWords(c.name, sum))}
-          style={({ pressed }) => [styles.summary, pressed && styles.pressed]}
-        >
-          <View style={styles.sumRow}>
-            <View style={styles.sumCell}>
-              <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
-                {`মোট বাকি নিয়েছে · ${formatNumber(sum.bakiCount)} বার`}
-              </Txt>
-              <Txt size={fontSize.label} weight="bold" color={colors.bakiInk}>
-                {formatTaka(sum.bakiPoisha)}
-              </Txt>
-            </View>
-            <View style={styles.sumCell}>
-              <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
-                {`জমা দিয়েছে · ${formatNumber(sum.jomaCount)} বার`}
-              </Txt>
-              <Txt size={fontSize.label} weight="bold" color={colors.saleDark}>
-                {formatTaka(sum.jomaPoisha)}
-              </Txt>
-            </View>
-          </View>
-          <View style={styles.sumRow}>
-            <View style={styles.sumCell}>
-              <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
-                বাকি কত দিন
-              </Txt>
-              <Txt size={fontSize.label} weight="bold" color={sum.owedDays !== null && sum.owedDays >= 30 ? colors.bakiInk : colors.ink}>
-                {sum.owedDays === null ? '—' : sum.owedDays === 0 ? 'আজ থেকে' : `${formatNumber(sum.owedDays)} দিন`}
-              </Txt>
-            </View>
-            <View style={styles.sumCell}>
-              <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
-                শেষ জমা
-              </Txt>
-              <Txt wrap size={fontSize.label} weight="bold">
-                {sum.lastJoma ? `${dayLabel(sum.lastJoma.at)} · ${formatTaka(sum.lastJoma.poisha)}` : 'এখনো নেই'}
-              </Txt>
-            </View>
-            {sumRead.loading ? (
-              <ActivityIndicator color={colors.sale} style={{ width: 22, height: 22 }} />
-            ) : (
-              <Icon name={sumRead.icon} size={22} color={colors.sale} strokeWidth={2} />
-            )}
-          </View>
-        </Pressable>
-      )}
-
-      <View style={styles.actions}>
-        <Pressable accessibilityRole="button" onPress={() => say('joma')} style={({ pressed }) => [styles.action, { backgroundColor: colors.sale }, pressed && styles.pressed]}>
-          <Icon name="cash" size={32} color={colors.onColor} />
-          <Txt size={fontSize.label} weight="bold" color={colors.onColor}>
-            জমা নিন
-          </Txt>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => say('baki')} style={({ pressed }) => [styles.action, { backgroundColor: colors.baki }, pressed && styles.pressed]}>
-          <Icon name="book" size={32} color={colors.onColor} />
-          <Txt size={fontSize.label} weight="bold" color={colors.onColor}>
-            বাকি দিন
-          </Txt>
-        </Pressable>
-      </View>
-
-      <Txt size={fontSize.label} weight="bold" style={styles.h2}>
-        হিসাব
-      </Txt>
       <FlatList
         data={rows}
         keyExtractor={(r) => r.id}
         contentContainerStyle={styles.list}
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${balanceWords(c.name, owed)} শুনুন`}
+              onPress={() => void speak(balanceWords(c.name, owed))}
+              style={({ pressed }) => [styles.hero, pressed && styles.pressed]}
+            >
+              <Avatar name={c.name} size={72} />
+              <View style={styles.flex}>
+                <Txt accessibilityRole="header" size={fontSize.headingLg} weight="bold">
+                  {c.name}
+                </Txt>
+                {!!c.note && (
+                  <Txt wrap size={fontSize.caption} weight="medium" color={colors.muted}>
+                    {c.note}
+                  </Txt>
+                )}
+                <Txt size={fontSize.captionLg} weight="medium" color={colors.muted}>
+                  {owed < 0 ? 'অগ্রিম' : 'পাবো'}
+                  {c.phone ? ` · ${toBnDigits(c.phone)}` : ''}
+                </Txt>
+                <Txt size={38} weight="bold" color={owed < 0 ? colors.saleDark : colors.bakiInk}>
+                  {formatTaka(Math.abs(owed))}
+                </Txt>
+              </View>
+            </Pressable>
+
+            {rows.length > 0 && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${c.name} এর হিসাবের সারাংশ, ${sumRead.label}`}
+                onPress={() => void sumRead.tap(bakiSummaryWords(c.name, sum))}
+                style={({ pressed }) => [styles.summary, pressed && styles.pressed]}
+              >
+                <View style={styles.sumRow}>
+                  <View style={styles.sumCell}>
+                    <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
+                      {`মোট বাকি নিয়েছে · ${formatNumber(sum.bakiCount)} বার`}
+                    </Txt>
+                    <Txt size={fontSize.label} weight="bold" color={colors.bakiInk}>
+                      {formatTaka(sum.bakiPoisha)}
+                    </Txt>
+                  </View>
+                  <View style={styles.sumCell}>
+                    <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
+                      {`জমা দিয়েছে · ${formatNumber(sum.jomaCount)} বার`}
+                    </Txt>
+                    <Txt size={fontSize.label} weight="bold" color={colors.saleDark}>
+                      {formatTaka(sum.jomaPoisha)}
+                    </Txt>
+                  </View>
+                </View>
+                <View style={styles.sumRow}>
+                  <View style={styles.sumCell}>
+                    <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
+                      বাকি কত দিন
+                    </Txt>
+                    <Txt size={fontSize.label} weight="bold" color={sum.owedDays !== null && sum.owedDays >= 30 ? colors.bakiInk : colors.ink}>
+                      {sum.owedDays === null ? '—' : sum.owedDays === 0 ? 'আজ থেকে' : `${formatNumber(sum.owedDays)} দিন`}
+                    </Txt>
+                  </View>
+                  <View style={styles.sumCell}>
+                    <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
+                      শেষ জমা
+                    </Txt>
+                    <Txt wrap size={fontSize.label} weight="bold">
+                      {sum.lastJoma ? `${dayLabel(sum.lastJoma.at)} · ${formatTaka(sum.lastJoma.poisha)}` : 'এখনো নেই'}
+                    </Txt>
+                  </View>
+                  {sumRead.loading ? (
+                    <ActivityIndicator color={colors.sale} style={{ width: 22, height: 22 }} />
+                  ) : (
+                    <Icon name={sumRead.icon} size={22} color={colors.sale} strokeWidth={2} />
+                  )}
+                </View>
+              </Pressable>
+            )}
+
+            <View style={styles.actions}>
+              <Pressable accessibilityRole="button" onPress={() => say('joma')} style={({ pressed }) => [styles.action, { backgroundColor: colors.sale }, pressed && styles.pressed]}>
+                <Icon name="cash" size={32} color={colors.onColor} />
+                <Txt size={fontSize.label} weight="bold" color={colors.onColor}>
+                  জমা নিন
+                </Txt>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => say('baki')} style={({ pressed }) => [styles.action, { backgroundColor: colors.baki }, pressed && styles.pressed]}>
+                <Icon name="book" size={32} color={colors.onColor} />
+                <Txt size={fontSize.label} weight="bold" color={colors.onColor}>
+                  বাকি দিন
+                </Txt>
+              </Pressable>
+            </View>
+
+            <Txt size={fontSize.label} weight="bold" style={styles.h2}>
+              হিসাব
+            </Txt>
+          </View>
+        }
         ListEmptyComponent={
           <Txt size={fontSize.body} weight="medium" color={colors.muted} style={styles.center}>
             এখনো কিছু নেই
@@ -317,6 +321,7 @@ const styles = StyleSheet.create({
   sumCell: { flex: 1 },
   actions: { flexDirection: 'row', gap: spacing.sm },
   action: { flex: 1, height: size.bigAction, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  header: { gap: spacing.md, marginBottom: spacing.xs },
   h2: { marginHorizontal: 4 },
   list: { gap: spacing.xs, paddingBottom: spacing.xl },
   // line 2 starts under the text, past the 40px sign
