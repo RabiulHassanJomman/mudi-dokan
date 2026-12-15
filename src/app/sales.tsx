@@ -5,8 +5,9 @@ import { useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 
 import { Icon, productIcon } from "../components/Icon";
-import { ClipIcon } from "../components/ClipIcon";
-import { RowLines } from "../components/RowLines";
+import { EntryRow } from "../components/EntryRow";
+import { useDeleteEntry } from "../components/DeleteEntry";
+import { entryDeleteText } from "../domain/delete";
 import { EntryDetailSheet } from "../components/EntryDetailSheet";
 import { ListenButton } from "../components/ListenButton";
 import { Txt } from "../components/Txt";
@@ -46,6 +47,8 @@ export default function SalesScreen() {
   const clip = useClipPlayer();
   const [rows, setRows] = useState<HistoryItem[]>([]);
   const [detail, setDetail] = useState<HistoryItem | null>(null);
+  const [reload, setReload] = useState(0);
+  const del = useDeleteEntry(() => setReload((n) => n + 1));
   const date = today();
 
   useFocusEffect(
@@ -63,7 +66,7 @@ export default function SalesScreen() {
         alive = false;
         stopSpeaking();
       };
-    }, [db, date, synced]),
+    }, [db, date, synced, reload]),
   );
 
   return (
@@ -110,130 +113,42 @@ export default function SalesScreen() {
             renderItem={({ item: i }) => {
               const line = soldLine(i);
               const joma = i.kind === "joma";
+              const hand = i.kind === "sales_adjust" || i.kind === "sales_fix" || i.kind === "joma_fix";
               return (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${line.words} শুনুন`}
+                <EntryRow
+                  a11y={line.words}
                   onPress={() => {
                     setDetail(i);
                     void speak(line.words);
                   }}
-                  style={({ pressed }) => [
-                    styles.row,
-                    i.fixed && styles.rowFixed,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <RowLines
-                    leadWidth={44}
-                    lead={
-                      <View
-                        style={[
-                          styles.tile,
-                          {
-                            backgroundColor:
-                              (i.kind === "sales_adjust" || i.kind === "sales_fix" || i.kind === "joma_fix")
-                                ? colors.neutralTint
-                                : joma
-                                  ? colors.saleTint
-                                  : (i.lines === 1 && productTiles[i.title]) ||
-                                    colors.saleTint,
-                          },
-                        ]}
-                      >
-                        <Icon
-                          name={
-                            (i.kind === "sales_adjust" || i.kind === "sales_fix" || i.kind === "joma_fix")
-                              ? "edit"
-                              : joma
-                                ? "book"
-                                : i.lines === 1
-                                  ? productIcon(i.title)
-                                  : "box"
-                          }
-                          size={26}
-                          color={colors.ink}
-                          strokeWidth={1.6}
-                        />
-                      </View>
-                    }
-                    text={
-                      <>
-                        <Txt wrap size={fontSize.bodyLg} weight="bold">
-                          {line.title}
-                        </Txt>
-                        <Txt
-                          wrap
-                          size={fontSize.captionLg}
-                          weight="medium"
-                          color={colors.ink2}
-                        >
-                          {line.detail}
-                        </Txt>
-                      </>
-                    }
-                    money={
-                      <>
-                        <Txt
-                          size={fontSize.label}
-                          weight="bold"
-                          color={
-                            joma
-                              ? colors.saleDark
-                              : i.credit
-                                ? colors.bakiInk
-                                : colors.ink
-                          }
-                        >
-                          {line.amount}
-                        </Txt>
-                        {line.badge && (
-                          <Txt
-                            size={fontSize.caption}
-                            weight="bold"
-                            color={joma ? colors.saleDark : colors.bakiInk}
-                          >
-                            {line.badge}
-                          </Txt>
-                        )}
-                      </>
-                    }
-                    buttons={
-                      <>
-                        {i.kind === "sale" && (
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={`${line.title} ঠিক করুন`}
-                            onPress={() => {
-                              stopSpeaking();
-                              nav.push({ pathname: "/confirm", params: { fix: `${i.table}:${i.id}` } });
-                            }}
-                            style={styles.edit}
-                          >
-                            <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
-                          </Pressable>
-                        )}
-                        {i.audio_path ? (
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={`${line.title}, রেকর্ড শুনুন`}
-                            onPress={() => clip.toggle(i.audio_path)}
-                            style={styles.play}
-                          >
-                            <ClipIcon
-                              state={clip.icon(i.audio_path)}
-                              size={24}
-                              color={colors.sale}
-                            />
-                          </Pressable>
-                        ) : (
-                          // no clip (typed, or Android < 13): ▶️ hidden, the row keeps its shape
-                          <View style={[styles.play, styles.noClip]} />
-                        )}
-                      </>
-                    }
-                  />
-                </Pressable>
+                  borderColor={i.fixed ? colors.stock : "transparent"}
+                  tile={{
+                    icon: hand ? "edit" : joma ? "book" : i.lines === 1 ? productIcon(i.title) : "box",
+                    bg: hand
+                      ? colors.neutralTint
+                      : joma
+                        ? colors.saleTint
+                        : (i.lines === 1 && productTiles[i.title]) || colors.saleTint,
+                    color: colors.ink,
+                  }}
+                  title={line.title}
+                  detail={line.detail}
+                  amount={line.amount}
+                  amountColor={joma ? colors.saleDark : i.credit ? colors.bakiInk : colors.ink}
+                  badge={line.badge}
+                  badgeColor={joma ? colors.saleDark : colors.bakiInk}
+                  onFix={
+                    i.kind === "sale"
+                      ? () => {
+                          stopSpeaking();
+                          nav.push({ pathname: "/confirm", params: { fix: `${i.table}:${i.id}` } });
+                        }
+                      : undefined
+                  }
+                  onDelete={() => del.ask({ table: i.table, id: i.id, text: entryDeleteText(i) })}
+                  clip={clip}
+                  audioPath={i.audio_path}
+                />
               );
             }}
           />
@@ -262,6 +177,7 @@ export default function SalesScreen() {
         </Txt>
       </Pressable>
       <EntryDetailSheet entry={detail} onClose={() => setDetail(null)} />
+      {del.sheet}
     </SafeAreaView>
   );
 }
@@ -295,40 +211,6 @@ const styles = StyleSheet.create({
   },
   list: { gap: spacing.xs, paddingBottom: spacing.sm },
   empty: { textAlign: "center", padding: spacing.lg },
-  row: {
-    minHeight: 64,
-    backgroundColor: colors.surface,
-    borderRadius: radius.card,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    gap: spacing.xxs,
-    borderWidth: 3,
-    borderColor: "transparent",
-  },
-  rowFixed: { borderColor: colors.stock },
-  play: {
-    width: size.iconButton,
-    height: size.iconButton,
-    borderRadius: radius.pill,
-    backgroundColor: colors.saleTint,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  noClip: { opacity: 0 },
-  tile: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  right: { alignItems: "flex-end" },
-  edit: {
-    width: size.iconButton,
-    height: size.iconButton,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   total: {
     minHeight: size.iconButton,
     paddingHorizontal: spacing.md,

@@ -7,7 +7,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Avatar } from '../../components/Avatar';
 import { ListenButton } from '../../components/ListenButton';
 import { Icon } from '../../components/Icon';
-import { ClipIcon } from '../../components/ClipIcon';
+import { EntryRow } from '../../components/EntryRow';
 import { PhoneSheet } from '../../components/PhoneSheet';
 import { useRenameCustomer } from '../../components/RenameCustomer';
 import { Txt } from '../../components/Txt';
@@ -244,72 +244,39 @@ export default function CustomerScreen() {
         }
         renderItem={({ item: r }) => {
           const baki = r.kind === 'baki';
+          const words = `${dayLabel(r.created_at)}, ${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।`;
           return (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${dayLabel(r.created_at)}, ${what(r)}, ${formatTaka(r.amount_poisha)}, শুনুন`}
-              onPress={() => void speak(`${dayLabel(r.created_at)}, ${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।`)}
-              style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-            >
-              {/* line 1: what was taken gets the card's full width, wrapping only as far as it needs: never cut short */}
-              <View style={styles.rowTop}>
-                <View style={[styles.sign, { backgroundColor: baki ? colors.baki : colors.sale }]}>
-                  <Icon name={baki ? 'plus' : 'minus'} size={20} color={colors.onColor} strokeWidth={3} />
-                </View>
-                <Txt wrap size={fontSize.body} weight="bold" style={styles.what}>
-                  {what(r)}
-                </Txt>
-              </View>
-              {/* line 2: day, amount and the buttons */}
-              <View style={styles.rowBottom}>
-                <Txt size={fontSize.caption} weight="medium" color={colors.muted} style={styles.flex}>
-                  {dayLabel(r.created_at)}
-                </Txt>
-                <Txt size={fontSize.label} weight="bold" color={baki ? colors.bakiInk : colors.saleDark}>
-                  {formatTaka(r.amount_poisha)}
-                </Txt>
-                {baki && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${what(r)} ঠিক করুন`}
-                    onPress={() => {
+            <EntryRow
+              a11y={`${dayLabel(r.created_at)}, ${what(r)}, ${formatTaka(r.amount_poisha)}`}
+              onPress={() => void speak(words)}
+              tile={baki ? { icon: 'book', bg: colors.bakiTint, color: colors.bakiInk } : { icon: 'book', bg: colors.saleTint, color: colors.saleDark }}
+              title={what(r)}
+              detail={dayLabel(r.created_at)}
+              amount={formatTaka(r.amount_poisha)}
+              amountColor={baki ? colors.bakiInk : colors.saleDark}
+              badge={baki ? 'বাকি' : 'জমা'}
+              badgeColor={baki ? colors.bakiInk : colors.saleDark}
+              onFix={
+                baki
+                  ? () => {
                       stopSpeaking();
                       nav.push({ pathname: '/confirm', params: { fix: r.basket_id ? `sales:${r.basket_id}` : `ledger:${r.id}` } });
-                    }}
-                    style={styles.edit}
-                  >
-                    <Icon name="edit" size={20} color={colors.ink} strokeWidth={1.8} />
-                  </Pressable>
-                )}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${what(r)} মুছুন`}
-                  onPress={() =>
-                    del.ask({
-                      table: r.basket_id ? 'sales' : 'ledger',
-                      id: r.basket_id ?? r.id,
-                      text: deleteWords(`${c.name}, ${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।`),
-                    })
-                  }
-                  style={styles.trash}
-                >
-                  <Icon name="trash" size={20} color={colors.bakiInk} />
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${what(r)} শুনুন`}
-                  accessibilityState={{ disabled: !r.audio_path }}
-                  onPress={() => (r.audio_path ? clip.toggle(r.audio_path) : void speak(`${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা`))}
-                  style={[styles.play, !r.audio_path && styles.dim]}
-                >
-                  <ClipIcon state={clip.icon(r.audio_path)} size={20} color={colors.sale} />
-                </Pressable>
-              </View>
-            </Pressable>
+                    }
+                  : undefined
+              }
+              onDelete={() =>
+                del.ask({
+                  table: r.basket_id ? 'sales' : 'ledger',
+                  id: r.basket_id ?? r.id,
+                  text: deleteWords(`${c.name}, ${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।`),
+                })
+              }
+              clip={clip}
+              audioPath={r.audio_path}
+            />
           );
         }}
       />
-
       {del.sheet}
       {delCustomer.sheet}
       {rename.element}
@@ -332,8 +299,6 @@ export default function CustomerScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: spacing.screen, paddingTop: spacing.screenTop, gap: spacing.md },
-  trash: { width: 40, height: 52, alignItems: 'center', justifyContent: 'center' },
-  edit: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   flex: { flex: 1 },
   center: { textAlign: 'center', padding: spacing.lg },
@@ -354,19 +319,6 @@ const styles = StyleSheet.create({
   action: { flex: 1, height: size.bigAction, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center', gap: 2 },
   h2: { marginHorizontal: 4 },
   list: { gap: spacing.xs, paddingBottom: spacing.xl },
-  row: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.card,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    gap: spacing.xxs,
-  },
-  rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  what: { flex: 1, paddingTop: 6 },
   // line 2 starts under the text, past the 40px sign
-  rowBottom: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: 40 + spacing.sm },
-  sign: { width: 40, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  play: { width: 48, height: 48, borderRadius: radius.pill, backgroundColor: colors.saleTint, alignItems: 'center', justifyContent: 'center' },
-  dim: { opacity: 0.5 },
   pressed: { opacity: 0.85 },
 });

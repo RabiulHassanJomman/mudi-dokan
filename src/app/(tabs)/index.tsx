@@ -5,9 +5,8 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { Icon, productIcon, type IconName } from '../../components/Icon';
-import { ClipIcon } from '../../components/ClipIcon';
 import { EntryDetailSheet } from '../../components/EntryDetailSheet';
-import { RowLines } from '../../components/RowLines';
+import { EntryRow } from '../../components/EntryRow';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { Txt } from '../../components/Txt';
 import { buildLabel } from '../../lib/buildInfo';
@@ -234,87 +233,32 @@ export default function SaleScreen() {
           const line = recentLine(r);
           const look = entryLook(r);
           return (
-            <Pressable
+            <EntryRow
               key={`${r.kind}-${r.id}`}
-              accessibilityRole="button"
-              accessibilityLabel={`${line.words} শুনুন`}
+              a11y={line.words}
               onPress={() => {
                 setDetail(r);
                 void speak(line.words);
               }}
-              style={({ pressed }) => [styles.entry, { borderColor: look.border }, pressed && styles.pressed]}
-            >
-              <RowLines
-                leadWidth={size.listTile}
-                lead={
-                  <View style={[styles.entryTile, { backgroundColor: look.tile }]}>
-                    <Icon name={look.icon} size={30} color={r.kind === 'sale' || r.kind === 'purchase' ? colors.ink : look.ink} strokeWidth={1.6} />
-                  </View>
-                }
-                text={
-                  <>
-                    <Txt size={21} weight="bold">
-                      {line.title}
-                    </Txt>
-                    {line.detail !== '' && line.detail !== line.title && (
-                      <Txt size={fontSize.bodyLg} weight="medium" color={colors.ink2}>
-                        {line.detail}
-                      </Txt>
-                    )}
-                  </>
-                }
-                money={
-                  <>
-                    <Txt size={fontSize.button} weight="bold">
-                      {formatTaka(r.amount_poisha)}
-                    </Txt>
-                    {line.badge && line.badge !== line.detail && (
-                      <Txt size={fontSize.caption} weight="bold" color={look.ink}>
-                        {line.badge}
-                      </Txt>
-                    )}
-                  </>
-                }
-                buttons={
-                  <>
-                    {canFixRecent(r.kind) && (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`${line.title} ঠিক করুন`}
-                        onPress={() => {
-                          stopSpeaking();
-                          nav.push({ pathname: '/confirm', params: { fix: `${TABLE_OF[r.kind]}:${r.id}` } });
-                        }}
-                        style={styles.trash}
-                      >
-                        <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
-                      </Pressable>
-                    )}
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`${line.title}, মুছুন`}
-                      onPress={() => del.ask({ table: TABLE_OF[r.kind], id: r.id, text: entryDeleteText(r) })}
-                      style={styles.trash}
-                    >
-                      <Icon name="trash" size={22} color={colors.bakiInk} />
-                    </Pressable>
-                    {r.audio_path ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`${line.title}, রেকর্ড শুনুন`}
-                        onPress={() => clip.toggle(r.audio_path)}
-                        style={styles.play}
-                      >
-                        <ClipIcon state={clip.icon(r.audio_path)} size={22} color={colors.sale} />
-                      </Pressable>
-                    ) : (
-                      // no clip (typed, or past 30 days): ▶️ hidden, the row keeps its shape
-                      <View style={[styles.play, styles.noClip]} />
-                    )}
-                  </>
-                }
-              />
-            </Pressable>
+              borderColor={look.border}
+              tile={{ icon: look.icon, bg: look.tile, color: r.kind === 'sale' || r.kind === 'purchase' ? colors.ink : look.ink }}
+              title={line.title}
+              detail={line.detail}
+              amount={formatTaka(r.amount_poisha)}
+              badge={line.badge}
+              badgeColor={look.ink}
+              onFix={
+                canFixRecent(r.kind)
+                  ? () => {
+                      stopSpeaking();
+                      nav.push({ pathname: '/confirm', params: { fix: `${TABLE_OF[r.kind]}:${r.id}` } });
+                    }
+                  : undefined
+              }
+              onDelete={() => del.ask({ table: TABLE_OF[r.kind], id: r.id, text: entryDeleteText(r) })}
+              clip={clip}
+              audioPath={r.audio_path}
+            />
           );
         })}
 
@@ -401,14 +345,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
   },
-  entry: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.card,
-    padding: spacing.sm,
-    gap: spacing.xxs,
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
   pressed: { opacity: 0.85 },
   queueCard: {
     minHeight: 72,
@@ -423,24 +359,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   queueIcon: { width: 48, height: 48, borderRadius: radius.pill, backgroundColor: colors.baki, alignItems: 'center', justifyContent: 'center' },
-  entryTile: {
-    width: size.listTile,
-    height: size.listTile,
-    borderRadius: radius.icon,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  play: {
-    width: size.iconButton,
-    height: size.iconButton,
-    borderRadius: radius.pill,
-    backgroundColor: colors.saleTint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   disabled: { opacity: 0.35 },
-  noClip: { opacity: 0 },
   build: { textAlign: 'center' },
   allSales: { minHeight: 56, borderRadius: radius.card, backgroundColor: colors.saleTint, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
-  trash: { width: 44, height: 52, alignItems: 'center', justifyContent: 'center' },
 });

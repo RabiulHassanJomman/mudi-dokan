@@ -26,7 +26,7 @@ export function RowLines({ lead, leadWidth, text, money, buttons }: { lead: Reac
 
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  text: { flex: 1, minHeight: 40, justifyContent: 'center' },
+  text: { flex: 1, minHeight: 40, justifyContent: 'center', gap: 0 },
   bottom: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   money: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: spacing.sm },
 });

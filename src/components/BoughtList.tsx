@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
@@ -15,9 +15,8 @@ import { nav } from '../lib/nav';
 import { speak, stopSpeaking } from '../lib/speak';
 import { useDataVersion } from '../sync/app';
 import { colors, fontSize, productTiles, radius, size, spacing } from '../theme/tokens';
-import { Icon, productIcon } from './Icon';
-import { ClipIcon } from './ClipIcon';
-import { RowLines } from './RowLines';
+import { productIcon } from './Icon';
+import { EntryRow } from './EntryRow';
 import { Txt } from './Txt';
 
 /** The purchases (কেনা) of one business day, reloaded on focus, after মুছুন and when another phone's rows come in. */
@@ -92,67 +91,24 @@ export function BoughtList({ rows, empty, onDeleted }: { rows: readonly HistoryI
 function Row({ i, clip, onDelete }: { i: HistoryItem; clip: ReturnType<typeof useClipPlayer>; onDelete: () => void }) {
   const line = boughtLine(i);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${line.words} শুনুন`}
+    <EntryRow
+      a11y={line.words}
       onPress={() => void speak(line.words)}
-      style={({ pressed }) => [styles.row, i.fixed && styles.rowFixed, pressed && styles.pressed]}
-    >
-      <RowLines
-        leadWidth={size.listTile}
-        lead={
-          <View style={[styles.tile, { backgroundColor: productTiles[i.title] ?? colors.stockTint }]}>
-            <Icon name={productIcon(i.title)} size={30} color={colors.ink} strokeWidth={1.6} />
-          </View>
-        }
-        text={
-          <>
-            <Txt size={21} weight="bold">
-              {line.title}
-            </Txt>
-            <Txt size={fontSize.bodyLg} weight="medium" color={colors.ink2}>
-              {line.detail}
-            </Txt>
-          </>
-        }
-        money={
-          <Txt size={fontSize.button} weight="bold">
-            {line.amount}
-          </Txt>
-        }
-        buttons={
-          <>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${line.title}, ঠিক করুন`}
-              onPress={() => {
-                stopSpeaking();
-                nav.push({ pathname: '/confirm', params: { fix: `${i.table}:${i.id}` } });
-              }}
-              style={styles.edit}
-            >
-              <Icon name="edit" size={22} color={colors.ink} strokeWidth={1.8} />
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`${line.title}, মুছুন`} onPress={onDelete} style={styles.trash}>
-              <Icon name="trash" size={22} color={colors.bakiInk} />
-            </Pressable>
-            {i.audio_path ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${line.title}, রেকর্ড শুনুন`}
-                onPress={() => clip.toggle(i.audio_path)}
-                style={styles.play}
-              >
-                <ClipIcon state={clip.icon(i.audio_path)} size={22} color={colors.stock} />
-              </Pressable>
-            ) : (
-              // no clip (typed, Pick, or past 30 days): ▶️ hidden, the row keeps its shape
-              <View style={[styles.play, styles.noClip]} />
-            )}
-          </>
-        }
-      />
-    </Pressable>
+      borderColor={i.fixed ? colors.stock : 'transparent'}
+      tile={{ icon: productIcon(i.title), bg: productTiles[i.title] ?? colors.stockTint, color: colors.ink }}
+      title={line.title}
+      detail={line.detail}
+      amount={line.amount}
+      onFix={() => {
+        stopSpeaking();
+        nav.push({ pathname: '/confirm', params: { fix: `${i.table}:${i.id}` } });
+      }}
+      onDelete={onDelete}
+      clip={clip}
+      audioPath={i.audio_path}
+      playTint={colors.stockTint}
+      playColor={colors.stock}
+    />
   );
 }
 
@@ -161,27 +117,6 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', paddingHorizontal: spacing.screen + spacing.sm, paddingBottom: spacing.xxs },
   list: { paddingHorizontal: spacing.screen, gap: spacing.xs, paddingBottom: spacing.sm },
   empty: { textAlign: 'center', padding: spacing.lg },
-  row: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.card,
-    padding: spacing.sm,
-    gap: spacing.xxs,
-    borderWidth: 3,
-    borderColor: 'transparent',
-  },
-  rowFixed: { borderColor: colors.stock },
-  tile: { width: size.listTile, height: size.listTile, borderRadius: radius.icon, alignItems: 'center', justifyContent: 'center' },
-  play: {
-    width: size.iconButton,
-    height: size.iconButton,
-    borderRadius: radius.pill,
-    backgroundColor: colors.stockTint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  noClip: { opacity: 0 },
-  edit: { width: size.iconButton, height: size.iconButton, alignItems: 'center', justifyContent: 'center' },
-  trash: { width: 44, height: 52, alignItems: 'center', justifyContent: 'center' },
   total: {
     minHeight: size.iconButton,
     marginHorizontal: spacing.screen,
@@ -192,5 +127,4 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  pressed: { opacity: 0.85 },
 });
