@@ -16,7 +16,7 @@ import { fixedAsParsed } from '../domain/entry';
 import { joinWav } from '../domain/wav';
 import { within } from '../domain/within';
 import { renameFromSaid } from '../domain/rename';
-import { EXAMPLE_BN, clipUri, examplesSpeech, sayExamples, customerLookup, fixedProblemWords, heardErrorWords, joinPieces, leaveTo, readKeyboardText } from '../domain/keyboard';
+import { EXAMPLE_BN, clipUri, examplesSpeech, sayExamples, customerLookup, fixedProblemWords, heardErrorWords, isQuietError, joinPieces, leaveTo, readKeyboardText } from '../domain/keyboard';
 import { OFFLINE_NOTHING_WORDS, OFFLINE_SAVED_WORDS, OFFLINE_START_WORDS, OFFLINE_UNSUPPORTED_WORDS, RECORD_LIMITS, isNetworkError } from '../domain/offline';
 import { queueClip } from '../db/understand';
 import { canRecordWav, recordWav, stopWav } from '../../modules/audio-compress';
@@ -72,8 +72,13 @@ export default function SayScreen() {
   const listeningRef = useRef(false);
   /** Between the tap and start(): a second call must not start the recognizer again (it cuts off the first). */
   const starting = useRef(false);
-  /** Silent restarts after nothing was heard (recording mode gives up after ~2 s of silence). */
-  const quietRetries = useRef(0);
+  /**
+   * The shopkeeper ended this listen (থামুন, বিরতি, হয়ে গেছে, typing). Until then the mic stays on:
+   * Google ends a listen after ~2 s of quiet, and it is opened again silently (no chime).
+   */
+  const userStop = useRef(false);
+  /** In the short gap between one listen ending on quiet and the next starting. */
+  const restarting = useRef(false);
   /**
    * This listen's final pieces. While recording, Google sends each stretch between pauses as its
    * own final result ("শোয়েব ভাই বাকি নিল" … "দেড় হাজার টাকা"); the sentence is all of them,
@@ -98,7 +103,8 @@ export default function SayScreen() {
   const listen = useCallback(async (why: string) => {
     console.log(`MUDI_SAY listen ${why}${listeningRef.current || starting.current ? ' (already on)' : ''}`);
     if (listeningRef.current || starting.current || leaving.current) return;
-    if (why !== 'quiet') quietRetries.current = 0;
+    // a tap (not a silent reopen) starts a listen only the shopkeeper ends
+    if (why !== 'quiet') userStop.current = false;
     starting.current = true;
     try {
       // no internet: record now, read later (a quiet restart or চালিয়ে যান keeps the live way)
@@ -111,9 +117,9 @@ export default function SayScreen() {
         }
         return;
       }
-      // the mic is open after the beep (not on the quiet restarts): start speaking then
+      // the mic is open after the beep (not on the silent reopens): start speaking then
       if (why !== 'quiet') await playBeep();
-      await startListening(why === 'quiet' ? 'retry' : why === 'resume' ? 'more' : 'fresh');
+      await startListening(why === 'quiet' || why === 'resume' ? 'more' : 'fresh');
     } finally {
       starting.current = false;
     }
@@ -137,8 +143,8 @@ export default function SayScreen() {
     }
   }
 
-  /** fresh = a new sentence; more = চালিয়ে যান (keep the text and parts); retry = quiet restart (its silent part goes). */
-  async function startListening(mode: 'fresh' | 'more' | 'retry') {
+  /** fresh = a new sentence; more = চালিয়ে যান or a silent reopen (keep the text and parts). */
+  async function startListening(mode: 'fresh' | 'more') {
     stopSpeaking();
     input.current?.blur();
     const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
@@ -147,15 +153,17 @@ export default function SayScreen() {
       return;
     }
     if (leaving.current) return;
+    // থামুন / বিরতি tapped while the mic was reopening
+    if (userStop.current) {
+      endAfterStop();
+      return;
+    }
     if (mode === 'fresh') {
       // a new try starts clean: the old text and its clips go
       clips.current.forEach(dropClip);
       clips.current = [];
       setText('');
       pieces.current = [];
-    } else if (mode === 'retry') {
-      // the quiet part heard nothing: its file goes, the earlier parts stay
-      dropClip(clips.current.pop() ?? null);
     }
     piecesBefore.current = pieces.current.length;
     pausedRef.current = false;
@@ -177,33 +185,55 @@ export default function SayScreen() {
   }
 
   const stopListening = useCallback(() => {
+    userStop.current = true;
     if (!listeningRef.current) return;
     ExpoSpeechRecognitionModule.stop();
   }, []);
 
   /** বিরতি: stop listening; the text stays and nothing goes to the card ('end' sees pausedRef). */
   const pause = () => {
-    if (!listeningRef.current) return;
+    if (!listeningRef.current && !restarting.current && !starting.current) return;
+    userStop.current = true;
     pausedRef.current = true;
     setPaused(true);
-    ExpoSpeechRecognitionModule.stop();
+    if (listeningRef.current) ExpoSpeechRecognitionModule.stop();
   };
+
+  /**
+   * A listen ended on quiet, not by the shopkeeper: open the mic again silently, the text kept. Its
+   * part goes when nothing was heard in it.
+   */
+  function reopen(heard: boolean) {
+    if (!heard) dropClip(clips.current.pop() ?? null);
+    restarting.current = true;
+    setTimeout(() => {
+      restarting.current = false;
+      if (leaving.current) return;
+      if (userStop.current) endAfterStop();
+      else void listen('quiet');
+    }, 50);
+  }
+
+  /** Stopped between listens: as 'end' would — বিরতি keeps the text, else it goes to the card. */
+  function endAfterStop() {
+    listeningRef.current = false;
+    setListening(false);
+    const said = joinPieces(pieces.current);
+    if (pausedRef.current) {
+      setText(said);
+      return;
+    }
+    pieces.current = [];
+    if (said) void done(said);
+  }
 
   useSpeechRecognitionEvent('result', (e) => {
     if (!listeningRef.current) return;
     const heard = (e.results[0]?.transcript ?? '').trim();
     if (e.isFinal) {
       if (heard) pieces.current.push(heard);
-      const said = joinPieces(pieces.current);
-      setText(said);
-      // complete already: to the card now, no wait for the end of listening (~2 s); else wait for the rest
-      if (said && !pausedRef.current && !fixedProblemWords(readKeyboardText(said, {}, { customer }, {}))) {
-        listeningRef.current = false;
-        setListening(false);
-        pieces.current = [];
-        ExpoSpeechRecognitionModule.stop();
-        void done(said);
-      }
+      // the mic stays on: the sentence goes to the card when the shopkeeper taps থামুন
+      setText(joinPieces(pieces.current));
     } else {
       setText(joinPieces(pieces.current, heard));
     }
@@ -223,10 +253,9 @@ export default function SayScreen() {
     // something was heard in this listen: 'end' sends it
     if (pieces.current.length > piecesBefore.current) return;
     listeningRef.current = false;
-    // nothing said yet: listen again quietly, so a slow start still works
-    if (e.error === 'no-speech' && quietRetries.current < QUIET_RETRIES && !leaving.current) {
-      quietRetries.current++;
-      setTimeout(() => void listen('quiet'), 50);
+    // quiet, and the shopkeeper hasn't stopped: the mic stays on
+    if (isQuietError(e.error) && !userStop.current && !leaving.current) {
+      reopen(false);
       return;
     }
     setListening(false);
@@ -236,7 +265,13 @@ export default function SayScreen() {
       void recordOffline();
       return;
     }
-    // after চালিয়ে যান nothing more was said: back to বিরতি, the earlier text kept
+    // stopped with nothing new in this listen: the earlier text goes to the card
+    if (pieces.current.length && userStop.current) {
+      dropClip(clips.current.pop() ?? null);
+      endAfterStop();
+      return;
+    }
+    // a fault after something was said: back to বিরতি, the earlier text kept
     if (pieces.current.length) {
       dropClip(clips.current.pop() ?? null);
       pausedRef.current = true;
@@ -248,6 +283,11 @@ export default function SayScreen() {
   useSpeechRecognitionEvent('end', () => {
     const wasOn = listeningRef.current;
     listeningRef.current = false;
+    // ended on quiet, not by the shopkeeper: the mic opens again, the text kept
+    if (wasOn && !pausedRef.current && !userStop.current && !leaving.current) {
+      reopen(pieces.current.length > piecesBefore.current);
+      return;
+    }
     setListening(false);
     const said = joinPieces(pieces.current);
     // বিরতি: keep the pieces for চালিয়ে যান, nothing goes to the card
@@ -629,12 +669,6 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.5 },
   pressed: { opacity: 0.85 },
 });
-
-/**
- * While recording, the library ends a listen after 2 s of silence, also before any speech
- * (overriding it made Google miss speech): nothing heard → listen again quietly, this many times.
- */
-const QUIET_RETRIES = 3;
 
 /** "Speak now": a soft two-note rising chime (scripts/make-chimes.py) before each listen (not the quiet restarts), which starts when it is over. */
 const BEEP = require('../../assets/sounds/chime.wav') as number; // eslint-disable-line @typescript-eslint/no-require-imports

@@ -1,5 +1,5 @@
 /** Android mode: said with the Ridmik keyboard's voice typing, read by the fixed formats. */
-import { EXAMPLE_BN, clipUri, examplesSpeech, readSaid, sayExamples, fixedProblemWords, joinPieces, heardErrorWords, readKeyboardText, voiceRoute, leaveTo } from '../keyboard';
+import { EXAMPLE_BN, clipUri, examplesSpeech, readSaid, sayExamples, fixedProblemWords, joinPieces, heardErrorWords, isQuietError, readKeyboardText, voiceRoute, leaveTo } from '../keyboard';
 import { parseFixed } from '../../parser/fixed';
 
 describe('which screen the 🎤 opens', () => {
@@ -192,5 +192,15 @@ describe('entry or a customer\'s হিসাব (any tab, live or read later)',
 
   it('from a customer\'s screen (customer chosen) there is no lookup', () => {
     expect(readSaid('সাজুর হিসাব', ctx, { customer: 'করিম' }, aliases).kind).toBe('problem');
+  });
+});
+
+describe('isQuietError: the recognizer stopped on quiet, so the mic opens again until the shopkeeper taps থামুন', () => {
+  it('quiet → listen on', () => {
+    expect(isQuietError('no-speech')).toBe(true);
+    expect(isQuietError('speech-timeout')).toBe(true);
+  });
+  it('anything else → stop and say why', () => {
+    for (const c of ['network', 'not-allowed', 'aborted', 'busy', 'client', 'audio-capture']) expect(isQuietError(c)).toBe(false);
   });
 });

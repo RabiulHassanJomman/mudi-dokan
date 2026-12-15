@@ -87,14 +87,15 @@ export const OFFLINE_NOTHING_WORDS = 'কিছু শুনিনি। আব�
 /** Android 12 and older can't read a clip later: nothing to do offline. */
 export const OFFLINE_UNSUPPORTED_WORDS = 'ইন্টারনেট নেই। এই ফোনে পরে বোঝা যায় না। লিখুন বা ছবি দেখে দিন।';
 
-/** Recorder limits (native WavRecorder). */
+const RECORD_MAX_MS = 5 * 60_000;
+/** Recorder limits (native WavRecorder): no stop on quiet, the shopkeeper taps শেষ. */
 export const RECORD_LIMITS = {
-  /** Stop after this much quiet once speech was heard. */
-  silenceMs: 2000,
-  /** Give up when nothing is said this long. */
-  startTimeoutMs: 7000,
-  /** One sentence at most. */
-  maxMs: 60_000,
+  /** Quiet after speech: never stops on it (as long as the cap). */
+  silenceMs: RECORD_MAX_MS,
+  /** Nothing said yet: never gives up on it (as long as the cap). */
+  startTimeoutMs: RECORD_MAX_MS,
+  /** Safety cap, if শেষ is never tapped. */
+  maxMs: RECORD_MAX_MS,
 } as const;
 
 /** The card after this one: the next ready clip, oldest first (null = back home). */

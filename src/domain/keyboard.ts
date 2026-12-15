@@ -183,6 +183,11 @@ export function fixedProblemWords(cmd: FixedCommand): string {
 const TRY_AGAIN = 'মাইক চেপে আবার বলুন।';
 
 /** Recognizer error code → what the screen shows and says ('' = say nothing: the user stopped it). */
+/** The recognizer gave up on quiet (nothing said for a while), not on a fault: the mic opens again. */
+export function isQuietError(code: string): boolean {
+  return code === 'no-speech' || code === 'speech-timeout';
+}
+
 export function heardErrorWords(code: string): string {
   switch (code) {
     case 'aborted':

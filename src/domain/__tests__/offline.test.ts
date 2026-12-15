@@ -1,6 +1,7 @@
 /** Offline 🎤: record now, read later. */
 import {
   READ_MAX_ATTEMPTS,
+  RECORD_LIMITS,
   afterRead,
   isNetworkError,
   nextReady,
@@ -92,5 +93,13 @@ describe('the next card', () => {
     expect(nextReady(rows)?.voice_log_id).toBe('c');
     expect(nextReady(rows, 'c')?.voice_log_id).toBe('b');
     expect(nextReady([rows[1]!])).toBeNull();
+  });
+});
+
+describe('offline recorder limits', () => {
+  it('never stops by itself on quiet: only শেষ (or the 5-minute safety cap) ends it', () => {
+    expect(RECORD_LIMITS.silenceMs).toBeGreaterThanOrEqual(RECORD_LIMITS.maxMs);
+    expect(RECORD_LIMITS.startTimeoutMs).toBeGreaterThanOrEqual(RECORD_LIMITS.maxMs);
+    expect(RECORD_LIMITS.maxMs).toBe(5 * 60_000);
   });
 });
