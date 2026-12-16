@@ -15,7 +15,7 @@ import { useDeleteEntry, usePartyDelete } from '../../components/DeleteEntry';
 import { deleteWords } from '../../domain/delete';
 import { customerHistory, getCustomer, setCustomerPhone, type CustomerBalance, type LedgerLine } from '../../db/repo';
 import { writer } from '../../device';
-import { bakiSummary, bakiSummaryWords, balanceWords } from '../../domain/customers';
+import { bakiSummary, bakiSummaryWords, balanceWords, leftAfter, leftAfterLabel, leftAfterWords } from '../../domain/customers';
 import { dayLabel, formatNumber, formatTaka, toBnDigits } from '../../lib/bn';
 import { speak, stopSpeaking } from '../../lib/speak';
 import { useClipPlayer } from '../../lib/useClipPlayer';
@@ -80,13 +80,20 @@ export default function CustomerScreen() {
   if (!c) return <SafeAreaView style={styles.screen} />;
   const owed = c.balance_poisha;
   const sum = bakiSummary(rows);
+  /** A জমা row also says what was still owed right after it. */
+  const left = leftAfter(rows, owed);
+  const leftOf = (r: LedgerLine) => (r.kind === 'joma' ? left.get(r.id) : undefined);
+  const rowWords = (r: LedgerLine) => {
+    const l = leftOf(r);
+    return `${dayLabel(r.created_at)}, ${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।${l === undefined ? '' : ` ${leftAfterWords(l)}`}`;
+  };
 
   const readScreen = () =>
     (
       `${bakiSummaryWords(c.name, sum)}${c.note ? ` ${c.note}।` : ''} ` +
         rows
           .slice(0, 3)
-          .map((r) => `${dayLabel(r.created_at)}, ${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।`)
+          .map(rowWords)
           .join(' ')
     );
 
@@ -229,14 +236,15 @@ export default function CustomerScreen() {
         }
         renderItem={({ item: r }) => {
           const baki = r.kind === 'baki';
-          const words = `${dayLabel(r.created_at)}, ${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।`;
+          const words = rowWords(r);
+          const l = leftOf(r);
           return (
             <EntryRow
-              a11y={`${dayLabel(r.created_at)}, ${what(r)}, ${formatTaka(r.amount_poisha)}`}
+              a11y={`${dayLabel(r.created_at)}, ${what(r)}, ${formatTaka(r.amount_poisha)}${l === undefined ? '' : `, ${leftAfterLabel(l)}`}`}
               onPress={() => void speak(words)}
               tile={baki ? { icon: 'book', bg: colors.bakiTint, color: colors.bakiInk } : { icon: 'book', bg: colors.saleTint, color: colors.saleDark }}
               title={what(r)}
-              detail={dayLabel(r.created_at)}
+              detail={l === undefined ? dayLabel(r.created_at) : `${dayLabel(r.created_at)} · ${leftAfterLabel(l)}`}
               amount={formatTaka(r.amount_poisha)}
               amountColor={baki ? colors.bakiInk : colors.saleDark}
               badge={baki ? 'বাকি' : 'জমা'}

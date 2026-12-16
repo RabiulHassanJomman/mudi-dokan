@@ -1,5 +1,5 @@
 /** Customer names: is it someone we know, and who did STT probably mean? Pure TS. */
-import { dayLabel, formatNumber } from '../lib/bn';
+import { dayLabel, formatNumber, formatTaka } from '../lib/bn';
 
 const norm = (s: string) => s.normalize('NFC').replace(/\s+/g, ' ').trim();
 
@@ -230,3 +230,27 @@ export function bakiSummaryWords(name: string, s: BakiSummary, now = Date.now())
   if (s.lastJoma) parts.push(`শেষ জমা ${dayLabel(s.lastJoma.at, now)}, ${taka(s.lastJoma.poisha)}।`);
   return parts.join(' ');
 }
+
+/**
+ * Customer হিসাব (newest first): what was still owed right after each row, walking back from
+ * the balance now (so an older hand-set total counts too). A জমা row shows it.
+ */
+export function leftAfter(
+  rows: readonly { id: string; kind: 'baki' | 'joma'; amount_poisha: number }[],
+  balanceNowPoisha: number,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  let left = balanceNowPoisha;
+  for (const r of rows) {
+    out.set(r.id, left);
+    left += r.kind === 'joma' ? r.amount_poisha : -r.amount_poisha;
+  }
+  return out;
+}
+
+/** "বাকি রইল ৳ ৩৯০" / "সব শোধ" / "অগ্রিম ৳ ৫০". */
+export const leftAfterLabel = (left: number): string =>
+  left > 0 ? `বাকি রইল ${formatTaka(left)}` : left < 0 ? `অগ্রিম ${formatTaka(-left)}` : 'সব শোধ';
+
+export const leftAfterWords = (left: number): string =>
+  left > 0 ? `বাকি রইল ${taka(left)}।` : left < 0 ? `অগ্রিম ${taka(-left)}।` : 'সব শোধ।';
