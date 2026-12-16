@@ -22,14 +22,12 @@ import { useClipPlayer } from '../../lib/useClipPlayer';
 import { useReadAloud } from '../../lib/useReadAloud';
 import { colors, fontSize, radius, size, spacing } from '../../theme/tokens';
 import { nav } from '../../lib/nav';
-import { openVoice } from '../../lib/voice';
 import { useDataVersion } from '../../sync/app';
 
 const what = (l: LedgerLine) => (l.kind === 'joma' ? 'জমা দিল' : l.products ?? l.note ?? 'বাকি');
 
 /**
- * ক্রেতার হিসাব (Customer.dc.html): balance, জমা নিন / বাকি দিন (voice, with this
- * customer pre-filled), call, and every বাকি/জমা newest first with its clip.
+ * ক্রেতার হিসাব (Customer.dc.html): balance (fixed at the top), summary, call, and every বাকি/জমা newest first with its clip.
  */
 export default function CustomerScreen() {
   const db = useSQLiteContext();
@@ -92,9 +90,6 @@ export default function CustomerScreen() {
           .join(' ')
     );
 
-  const say = (kind: 'joma' | 'baki') =>
-    openVoice('ledger', { customer: c.name, kind });
-
   const call = () => {
     if (c.phone) void Linking.openURL(`tel:${c.phone}`);
     else {
@@ -138,38 +133,38 @@ export default function CustomerScreen() {
         <ListenButton page name="হিসাব" text={readScreen} style={[styles.round, { backgroundColor: colors.dark }]} />
       </View>
 
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${balanceWords(c.name, owed)} শুনুন`}
+        onPress={() => void speak(balanceWords(c.name, owed))}
+        style={({ pressed }) => [styles.hero, pressed && styles.pressed]}
+      >
+        <Avatar name={c.name} size={72} />
+        <View style={styles.flex}>
+          <Txt accessibilityRole="header" size={fontSize.headingLg} weight="bold">
+            {c.name}
+          </Txt>
+          {!!c.note && (
+            <Txt wrap size={fontSize.caption} weight="medium" color={colors.muted}>
+              {c.note}
+            </Txt>
+          )}
+          <Txt size={fontSize.captionLg} weight="medium" color={colors.muted}>
+            {owed < 0 ? 'অগ্রিম' : 'পাবো'}
+            {c.phone ? ` · ${toBnDigits(c.phone)}` : ''}
+          </Txt>
+          <Txt size={38} weight="bold" color={owed < 0 ? colors.saleDark : colors.bakiInk}>
+            {formatTaka(Math.abs(owed))}
+          </Txt>
+        </View>
+      </Pressable>
+
       <FlatList
         data={rows}
         keyExtractor={(r) => r.id}
         contentContainerStyle={styles.list}
         ListHeaderComponent={
           <View style={styles.header}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${balanceWords(c.name, owed)} শুনুন`}
-              onPress={() => void speak(balanceWords(c.name, owed))}
-              style={({ pressed }) => [styles.hero, pressed && styles.pressed]}
-            >
-              <Avatar name={c.name} size={72} />
-              <View style={styles.flex}>
-                <Txt accessibilityRole="header" size={fontSize.headingLg} weight="bold">
-                  {c.name}
-                </Txt>
-                {!!c.note && (
-                  <Txt wrap size={fontSize.caption} weight="medium" color={colors.muted}>
-                    {c.note}
-                  </Txt>
-                )}
-                <Txt size={fontSize.captionLg} weight="medium" color={colors.muted}>
-                  {owed < 0 ? 'অগ্রিম' : 'পাবো'}
-                  {c.phone ? ` · ${toBnDigits(c.phone)}` : ''}
-                </Txt>
-                <Txt size={38} weight="bold" color={owed < 0 ? colors.saleDark : colors.bakiInk}>
-                  {formatTaka(Math.abs(owed))}
-                </Txt>
-              </View>
-            </Pressable>
-
             {rows.length > 0 && (
               <Pressable
                 accessibilityRole="button"
@@ -221,20 +216,6 @@ export default function CustomerScreen() {
               </Pressable>
             )}
 
-            <View style={styles.actions}>
-              <Pressable accessibilityRole="button" onPress={() => say('joma')} style={({ pressed }) => [styles.action, { backgroundColor: colors.sale }, pressed && styles.pressed]}>
-                <Icon name="cash" size={32} color={colors.onColor} />
-                <Txt size={fontSize.label} weight="bold" color={colors.onColor}>
-                  জমা নিন
-                </Txt>
-              </Pressable>
-              <Pressable accessibilityRole="button" onPress={() => say('baki')} style={({ pressed }) => [styles.action, { backgroundColor: colors.baki }, pressed && styles.pressed]}>
-                <Icon name="book" size={32} color={colors.onColor} />
-                <Txt size={fontSize.label} weight="bold" color={colors.onColor}>
-                  বাকি দিন
-                </Txt>
-              </Pressable>
-            </View>
 
             <Txt size={fontSize.label} weight="bold" style={styles.h2}>
               হিসাব
@@ -319,8 +300,6 @@ const styles = StyleSheet.create({
   summary: { backgroundColor: colors.surface, borderRadius: radius.card, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, gap: spacing.sm, minHeight: 52 },
   sumRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   sumCell: { flex: 1 },
-  actions: { flexDirection: 'row', gap: spacing.sm },
-  action: { flex: 1, height: size.bigAction, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center', gap: 2 },
   header: { gap: spacing.md, marginBottom: spacing.xs },
   h2: { marginHorizontal: 4 },
   list: { gap: spacing.xs, paddingBottom: spacing.xl },
