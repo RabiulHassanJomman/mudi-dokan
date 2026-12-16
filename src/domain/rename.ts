@@ -38,14 +38,13 @@ export function renameFromSaid(
   said: string,
   known: readonly string[],
   aliases: Readonly<Record<string, string>>,
-  current?: string,
 ): { from: string; to: string } | null {
   const tokens = said.normalize('NFC').split(/[\s.,;:।?!\-–]+/).filter(Boolean);
   const at = tokens.indexOf(NAME);
   if (at < 0) return null;
   let from: string | null;
-  if (at === 0) from = current ?? null;
-  else {
+  if (at === 0) return null;
+  {
     const before = tokens.slice(0, at);
     while (before.length && OF.has(before[before.length - 1]!)) before.pop();
     from = before.length ? (matchCustomer(before.join(' '), known, aliases) ?? null) : null;

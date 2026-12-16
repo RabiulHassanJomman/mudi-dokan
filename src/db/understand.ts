@@ -15,13 +15,11 @@ export interface QueuedClip {
   last_error: string | null;
   /** When it was said: the entry's time. */
   queued_at: number;
-  customer: string | null;
-  kind: string | null;
   audio_path: string | null;
   transcript: string;
 }
 
-const SELECT = `SELECT q.voice_log_id, q.tab, q.state, q.attempts, q.next_at, q.last_error, q.queued_at, q.customer, q.kind,
+const SELECT = `SELECT q.voice_log_id, q.tab, q.state, q.attempts, q.next_at, q.last_error, q.queued_at,
                        v.audio_path, v.transcript
                 FROM understand_queue q JOIN voice_logs v ON v.id = q.voice_log_id`;
 
@@ -30,18 +28,16 @@ export async function queueClip(
   db: Db,
   w: Writer,
   /** at: when speaking started (the entry's time); default the log's own time. */
-  c: { audioPath: string; tab: string; customer?: string | null; kind?: string | null; at?: number },
+  c: { audioPath: string; tab: string; at?: number },
 ): Promise<string> {
   const id = await createVoiceLog(db, w, { transcript: '', source: 'voice', contextTab: c.tab, audioPath: c.audioPath });
   const at = c.at ?? (await db.getFirstAsync<{ created_at: number }>('SELECT created_at FROM voice_logs WHERE id = ?', id))!.created_at;
   await db.runAsync(
-    'INSERT INTO understand_queue (voice_log_id, tab, state, attempts, next_at, queued_at, customer, kind) VALUES (?, ?, ?, 0, 0, ?, ?, ?)',
+    'INSERT INTO understand_queue (voice_log_id, tab, state, attempts, next_at, queued_at) VALUES (?, ?, ?, 0, 0, ?)',
     id,
     c.tab,
     'waiting',
     at,
-    c.customer ?? null,
-    c.kind ?? null,
   );
   return id;
 }

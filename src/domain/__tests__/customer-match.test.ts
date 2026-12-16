@@ -38,6 +38,6 @@ describe('in a sentence', () => {
   });
   it('an alias spelling in the known list resolves to its customer', () => {
     const ctx = { knownCustomers: [...list, 'কোরিম'] };
-    expect(readKeyboardText('কোরিম ৫০ টাকা জমা দিয়েছে', ctx, {}, { কোরিম: 'আব্দুল করিম' }).customer).toBe('আব্দুল করিম');
+    expect(readKeyboardText('কোরিম ৫০ টাকা জমা দিয়েছে', ctx, { কোরিম: 'আব্দুল করিম' }).customer).toBe('আব্দুল করিম');
   });
 });

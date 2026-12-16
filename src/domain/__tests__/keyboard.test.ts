@@ -3,11 +3,9 @@ import { EXAMPLE_BN, clipUri, examplesSpeech, readSaid, sayExamples, fixedProble
 import { parseFixed } from '../../parser/fixed';
 
 describe('which screen the 🎤 opens', () => {
-  it('the keyboard screen, carrying the customer', () => {
+  it('the keyboard screen', () => {
     expect(voiceRoute('sale')).toEqual({ pathname: '/say', params: { tab: 'sale' } });
-    expect(voiceRoute('ledger', { customer: 'সাজু', kind: 'joma' })).toEqual({
-      pathname: '/say', params: { tab: 'ledger', customer: 'সাজু', kind: 'joma' },
-    });
+    expect(voiceRoute('ledger')).toEqual({ pathname: '/say', params: { tab: 'ledger' } });
   });
 
   it('an earlier day (from খাতা): the date goes along', () => {
@@ -32,14 +30,8 @@ describe('reading the typed text', () => {
     expect(readKeyboardText('সাজু ৫০ টাকা জমা দিয়েছে', {})).toMatchObject({ kind: 'joma', customer: 'সাজু', amount: 50, problems: [] });
   });
 
-  it('from a customer screen the name need not be said', () => {
-    expect(readKeyboardText('৫০ টাকা জমা দিয়েছে', {}, { customer: 'সাজু' })).toMatchObject({ kind: 'joma', customer: 'সাজু', problems: [] });
-    expect(readKeyboardText('বাকি নিয়েছে চাল ১০০ টাকা', {}, { customer: 'সাজু' })).toMatchObject({ kind: 'baki', customer: 'সাজু', problems: [] });
-  });
-
-  it('...but not for a নগদ sale or কেনা, and a said name wins', () => {
-    expect(readKeyboardText('নগদ বিক্রি চাল ১০০ টাকা', {}, { customer: 'সাজু' }).customer).toBeUndefined();
-    expect(readKeyboardText('রহিম ৫০ টাকা জমা দিয়েছে', {}, { customer: 'সাজু' }).customer).toBe('রহিম');
+  it('a বাকি / জমা without a name asks for one', () => {
+    expect(readKeyboardText('৫০ টাকা জমা দিয়েছে', {}).problems).toContain('no_customer');
   });
 });
 
@@ -173,25 +165,21 @@ describe('entry or a customer\'s হিসাব (any tab, live or read later)',
   const aliases = { 'শাজু ভাই': 'সাজু' };
 
   it('a complete entry is an entry', () => {
-    expect(readSaid('সাজু ৫০ টাকা জমা দিয়েছে', ctx, {}, aliases)).toMatchObject({ kind: 'entry', cmd: { kind: 'joma', customer: 'সাজু' } });
-    expect(readSaid('নগদ বিক্রি ১০০ টাকা', ctx, {}, aliases).kind).toBe('entry');
+    expect(readSaid('সাজু ৫০ টাকা জমা দিয়েছে', ctx, aliases)).toMatchObject({ kind: 'entry', cmd: { kind: 'joma', customer: 'সাজু' } });
+    expect(readSaid('নগদ বিক্রি ১০০ টাকা', ctx, aliases).kind).toBe('entry');
   });
 
   it('a name alone or with হিসাব opens that customer', () => {
-    expect(readSaid('সাজুর হিসাব', ctx, {}, aliases)).toMatchObject({ kind: 'lookup', customer: 'সাজু' });
-    expect(readSaid('করিম', ctx, {}, aliases)).toMatchObject({ kind: 'lookup', customer: 'করিম' });
-    expect(readSaid('শাজু ভাই এর বাকি কত', ctx, {}, aliases)).toMatchObject({ kind: 'lookup', customer: 'সাজু' });
+    expect(readSaid('সাজুর হিসাব', ctx, aliases)).toMatchObject({ kind: 'lookup', customer: 'সাজু' });
+    expect(readSaid('করিম', ctx, aliases)).toMatchObject({ kind: 'lookup', customer: 'করিম' });
+    expect(readSaid('শাজু ভাই এর বাকি কত', ctx, aliases)).toMatchObject({ kind: 'lookup', customer: 'সাজু' });
   });
 
   it('a half entry stays a problem (what is missing is said), not a lookup', () => {
-    const r = readSaid('সাজু বাকি নিয়েছে', ctx, {}, aliases);
+    const r = readSaid('সাজু বাকি নিয়েছে', ctx, aliases);
     expect(r.kind).toBe('problem');
     expect(r.kind === 'problem' && r.words).toBeTruthy();
-    expect(readSaid('রহিমের হিসাব', ctx, {}, aliases).kind).toBe('problem'); // not a customer
-  });
-
-  it('from a customer\'s screen (customer chosen) there is no lookup', () => {
-    expect(readSaid('সাজুর হিসাব', ctx, { customer: 'করিম' }, aliases).kind).toBe('problem');
+    expect(readSaid('রহিমের হিসাব', ctx, aliases).kind).toBe('problem'); // not a customer
   });
 });
 

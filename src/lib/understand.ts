@@ -83,7 +83,7 @@ async function kick() {
       const aliases = await customerAliasMap(db);
       const ctx = { knownProducts: names.products, knownCustomers: [...names.customers, ...Object.keys(aliases)], productAliases: await productAliasMap(db) };
       // a whole entry, or a customer's name ("সাজুর হিসাব": the card opens their হিসাব)
-      const complete = (t: string) => readSaid(t, ctx, { customer: clip.customer ?? undefined }, aliases).kind !== 'problem';
+      const complete = (t: string) => readSaid(t, ctx, aliases).kind !== 'problem';
       const o = afterRead(heard, clip.attempts, Date.now(), complete);
       console.log(`MUDI_UNDERSTAND ${clip.voice_log_id} → ${o.state}${o.lastError ? ` (${o.lastError})` : ''}`);
       await setReadOutcome(db, writer(), clip.voice_log_id, o);
@@ -170,8 +170,6 @@ export async function openNextQueued(d: Db, how: 'push' | 'replace', after: stri
     logId: next.voice_log_id,
     tab: next.tab,
     queued: '1',
-    ...(next.customer ? { customer: next.customer } : {}),
-    ...(next.kind ? { kind: next.kind } : {}),
   };
   if (how === 'push') nav.push({ pathname: '/confirm', params });
   else nav.replace({ pathname: '/confirm', params });

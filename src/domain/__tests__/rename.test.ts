@@ -40,10 +40,7 @@ describe('renameFromSaid (voice command)', () => {
   it('unknown old name: not a rename', () => {
     expect(renameFromSaid('রহিমের নাম বদলে রফিক', known, {})).toBeNull();
   });
-  it('on a customer’s screen the old name may be left out: "নাম বদলে সাজ্জাদ"', () => {
-    expect(renameFromSaid('নাম বদলে সাজ্জাদ', known, {}, 'সাজু')).toEqual({ from: 'সাজু', to: 'সাজ্জাদ' });
-  });
-  it('"নাম …" with no customer chosen: not a rename', () => {
+  it('"নাম …" with no old name: not a rename', () => {
     expect(renameFromSaid('নাম বদলে সাজ্জাদ', known, {})).toBeNull();
   });
   it('no new name said: not a rename', () => {

@@ -71,15 +71,8 @@ describe('baki / joma', () => {
     expect(withKind(d, 'joma')).toMatchObject({ kind: 'joma', problems: [] });
   });
 
-  it('defaults from the customer screen (জমা নিন): customer + kind when not said', () => {
-    const d = draft('পাঁচশো', 'ledger', { defaultCustomer: 'করিম', defaultKind: 'joma' })!;
-    expect(d).toMatchObject({ kind: 'joma', customerName: 'করিম', customerOk: true, amountPoisha: 50000, problems: [] });
-    // nothing heard (number pad fallback): amount still missing
-    expect(draft('', 'ledger', { defaultCustomer: 'করিম', defaultKind: 'baki' })!.problems).toEqual(['no_amount']);
-  });
-
   it('amount typed on the pad', () => {
-    const d = setEntryAmount(draft('করিম বাকি', 'ledger', { defaultKind: 'baki' })!, 45000);
+    const d = setEntryAmount(draft('করিম বাকি', 'ledger')!, 45000);
     expect(d).toMatchObject({ amountPoisha: 45000, problems: [] });
   });
 });

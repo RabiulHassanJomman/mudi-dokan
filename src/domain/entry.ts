@@ -72,9 +72,6 @@ export interface EntryContext {
   products: ReadonlyMap<string, ProductInfo>;
   knownCustomers: readonly string[];
   tab?: ParseContext['tab'];
-  /** From the customer screen (জমা নিন / বাকি দিন): used when the command doesn't say. */
-  defaultCustomer?: string;
-  defaultKind?: LedgerKind;
 }
 
 const poisha = (taka: number) => Math.round(taka * 100);
@@ -151,7 +148,7 @@ export function entryFromParse(p: ParsedCommand, ctx: EntryContext): EntryDraft 
   const base = { customerName: null, customerOk: false, amountPoisha: p.amount !== undefined ? poisha(p.amount) : null, item: null, person: null, note: null, purchase: null };
   let kind: EntryKind | null;
   if (p.intent === 'baki' || p.intent === 'joma') kind = p.intent;
-  else if (p.intent === 'unknown' && (ctx.tab === 'ledger' || p.missing.includes('intent'))) kind = ctx.defaultKind ?? null;
+  else if (p.intent === 'unknown' && (ctx.tab === 'ledger' || p.missing.includes('intent'))) kind = null;
   else if (p.intent === 'expense' || (p.intent === 'unknown' && ctx.tab === 'expense' && !p.raw.trim())) {
     return finalize({ ...base, kind: 'expense', item: p.item ?? null, person: p.person ?? null, note: p.note ?? null });
   } else if (p.intent === 'owner_withdrawal') {
@@ -162,7 +159,7 @@ export function entryFromParse(p: ParsedCommand, ctx: EntryContext): EntryDraft 
     return finalize({ ...base, kind: 'purchase', amountPoisha, purchase: line });
   } else return null;
 
-  const name = p.customer?.trim() || ctx.defaultCustomer?.trim() || null;
+  const name = p.customer?.trim() || null;
   return finalize({ ...base, kind, note: p.note?.trim() || null, customerName: name, customerOk: customerStatus(name, ctx.knownCustomers) === 'known' });
 }
 

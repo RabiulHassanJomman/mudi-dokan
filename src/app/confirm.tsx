@@ -46,7 +46,6 @@ import {
   fixedAsParsed,
   renamePurchaseProduct,
   type EntryDraft,
-  type LedgerKind,
   setEntryNote,
 } from '../domain/entry';
 import { addDays, dayStart, daySummaryWords, pastDayBanner, pastEntryAt, profitOf, profitWords, today } from '../domain/cash';
@@ -162,9 +161,8 @@ export default function ConfirmScreen() {
   const db = useSQLiteContext();
   /**
    * logId = voice (from the বলুন screen); text = typed; pick = chosen on ছবি দেখে (JSON PickedItem).
-   * customer / kind: from the customer screen (জমা নিন / বাকি দিন), used when not said.
    */
-  const params = useLocalSearchParams<{ logId?: string; text?: string; tab?: string; pick?: string; customer?: string; kind?: string; fix?: string; queued?: string; date?: string }>();
+  const params = useLocalSearchParams<{ logId?: string; text?: string; tab?: string; pick?: string; fix?: string; queued?: string; date?: string }>();
   /** From খাতা for an earlier day: saved at noon of that day (pastEntryAt). */
   const pastAt = pastEntryAt(params.date);
   const pastDay = pastAt ? dayLabel(pastAt) : null;
@@ -176,7 +174,6 @@ export default function ConfirmScreen() {
   /** ✏️ from History: "sales:<basket id>" or "<table>:<row id>" — the card edits a saved entry. */
   const fixing = !!params.fix;
   const tab = params.tab ?? 'sale';
-  const defaultKind: LedgerKind | undefined = params.kind === 'baki' || params.kind === 'joma' ? params.kind : undefined;
 
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [basket, setBasket] = useState<BasketDraft | null>(null);
@@ -273,16 +270,15 @@ export default function ConfirmScreen() {
           logId.current = await createVoiceLog(db, w, { transcript, source: 'typed', contextTab: tab, ...(transcript ? {} : { via: 'pick' as const }) });
         }
         if (heardByPhone) {
-          // from a customer screen the name need not be said
           const ctx = {
             knownProducts: names.products,
             knownCustomers: [...names.customers, ...Object.keys(aliasesNow)],
             productAliases: await productAliasMap(db),
           };
-          const cmd = readKeyboardText(transcript, ctx, { customer: params.customer }, aliasesNow);
+          const cmd = readKeyboardText(transcript, ctx, aliasesNow);
           // a sentence recorded offline that asked for a customer's হিসাব ("সাজুর হিসাব"): open it now
           if (queued) {
-            const said = readSaid(transcript, ctx, { customer: params.customer }, aliasesNow);
+            const said = readSaid(transcript, ctx, aliasesNow);
             const found = said.kind === 'lookup' ? await customerByName(db, said.customer) : null;
             if (found) {
               await setOutcome(db, w, logId.current!, 'unsupported', { intent: 'customer_history_query' });
@@ -409,8 +405,6 @@ export default function ConfirmScreen() {
           products,
           knownCustomers: names.customers,
           tab: PARSE_TABS.find((t) => t === tab),
-          defaultCustomer: params.customer,
-          defaultKind,
         });
         if (!alive) return;
         if (e) return showEntry(transcript, e);
@@ -756,7 +750,7 @@ export default function ConfirmScreen() {
     if (logId.current) void setOutcome(db, writer(), logId.current, 'cancelled');
     void doneQueued();
     const t = tab === 'purchase' || tab === 'ledger' || tab === 'expense' ? tab : 'sale';
-    nav.replace(voiceTarget(t, { ...(params.customer ? { customer: params.customer } : {}), ...(defaultKind ? { kind: defaultKind } : {}), ...(pastAt && params.date ? { date: params.date } : {}) }));
+    nav.replace(voiceTarget(t, pastAt && params.date ? { date: params.date } : {}));
   };
 
   /** Voice did not work out: choose by picture instead. */

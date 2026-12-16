@@ -11,8 +11,6 @@ import { nameKey, phoneticKey } from './names';
 export type VoiceTab = 'sale' | 'purchase' | 'ledger' | 'expense';
 
 export interface Carry {
-  customer?: string;
-  kind?: string;
   /** An earlier day (YYYY-MM-DD, from খাতা): what is said is saved on that day. */
   date?: string;
 }
@@ -24,7 +22,7 @@ export type VoiceRoute =
 /** Where 🎤 goes. There is no খরচ sentence, so খরচ opens the number pad. */
 export function voiceRoute(tab: VoiceTab, carry: Carry = {}): VoiceRoute {
   const date = carry.date ? { date: carry.date } : {};
-  const params = { tab, ...(carry.customer ? { customer: carry.customer } : {}), ...(carry.kind ? { kind: carry.kind } : {}), ...date };
+  const params = { tab, ...date };
   if (tab === 'expense') return { pathname: '/confirm', params: { text: '', tab: 'expense', ...date } };
   return { pathname: '/say', params };
 }
@@ -118,25 +116,17 @@ export function matchCustomer(heard: string | undefined, known: readonly string[
   return best && !tie ? best.k : heard;
 }
 
-/**
- * The typed text → the command, its customer matched to the list (matchCustomer). From a
- * customer screen (জমা নিন / বাকি দিন) the customer is known, so a বাকি / জমা without a name
- * gets that one.
- */
+/** The typed text → the command, its customer matched to the list (matchCustomer). */
 export function readKeyboardText(
   text: string,
   ctx: FixedContext,
-  defaults: { customer?: string } = {},
   customerAliases: Readonly<Record<string, string>> = {},
 ): FixedCommand {
   const parsed = parseFixed(text, ctx);
   // ctx.knownCustomers may carry alias spellings too (they help the parser find the name)
   const customers = (ctx.knownCustomers ?? []).filter((k) => !Object.hasOwn(customerAliases, k));
   const matched = matchCustomer(parsed.customer, customers, customerAliases);
-  const cmd = matched ? { ...parsed, customer: matched } : parsed;
-  const name = defaults.customer?.trim();
-  if (!name || cmd.customer || !cmd.problems.includes('no_customer')) return cmd;
-  return { ...cmd, customer: name, problems: cmd.problems.filter((p) => p !== 'no_customer') };
+  return matched ? { ...parsed, customer: matched } : parsed;
 }
 
 export type SayReading =
@@ -145,24 +135,21 @@ export type SayReading =
   | { kind: 'problem'; cmd: FixedCommand; words: string };
 
 /**
- * What a spoken sentence is, on any tab (live, or a clip read later): a complete entry; else,
- * when no customer was chosen, a customer's name alone or with হিসাব / বাকি কত ("সাজুর হিসাব")
+ * What a spoken sentence is, on any tab (live, or a clip read later): a complete entry; else
+ * a customer's name alone or with হিসাব / বাকি কত ("সাজুর হিসাব")
  * = open their হিসাব; else what is missing. An entry always wins over a lookup.
  */
 export function readSaid(
   text: string,
   ctx: FixedContext,
-  defaults: { customer?: string } = {},
   customerAliases: Readonly<Record<string, string>> = {},
 ): SayReading {
-  const cmd = readKeyboardText(text, ctx, defaults, customerAliases);
+  const cmd = readKeyboardText(text, ctx, customerAliases);
   const words = fixedProblemWords(cmd);
   if (!words) return { kind: 'entry', cmd };
-  if (!defaults.customer?.trim()) {
-    const customers = (ctx.knownCustomers ?? []).filter((k) => !Object.hasOwn(customerAliases, k));
-    const name = customerLookup(text, customers, customerAliases);
-    if (name) return { kind: 'lookup', customer: name, cmd };
-  }
+  const customers = (ctx.knownCustomers ?? []).filter((k) => !Object.hasOwn(customerAliases, k));
+  const name = customerLookup(text, customers, customerAliases);
+  if (name) return { kind: 'lookup', customer: name, cmd };
   return { kind: 'problem', cmd, words };
 }
 

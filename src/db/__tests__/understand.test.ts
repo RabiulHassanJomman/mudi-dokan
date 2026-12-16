@@ -16,9 +16,9 @@ async function setup() {
 describe('understand_queue', () => {
   it('a recorded sentence: a voice log with the clip and no text, waiting, at the time it was said', async () => {
     const { db, w } = await setup();
-    const id = await queueClip(db, w, { audioPath: 'file:///doc/off_1.wav', tab: 'ledger', customer: 'সাজু', kind: 'joma' });
+    const id = await queueClip(db, w, { audioPath: 'file:///doc/off_1.wav', tab: 'ledger' });
     const q = (await queuedClip(db, id))!;
-    expect(q).toMatchObject({ tab: 'ledger', state: 'waiting', attempts: 0, next_at: 0, customer: 'সাজু', kind: 'joma', audio_path: 'file:///doc/off_1.wav', transcript: '' });
+    expect(q).toMatchObject({ tab: 'ledger', state: 'waiting', attempts: 0, next_at: 0, audio_path: 'file:///doc/off_1.wav', transcript: '' });
     const log = (await getVoiceLog(db, id))!;
     expect(log).toMatchObject({ outcome: 'pending', source: 'voice', context_tab: 'ledger', transcript: '' });
     expect(q.queued_at).toBe(log.created_at);

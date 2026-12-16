@@ -41,14 +41,13 @@ type Tab = keyof typeof EXAMPLE_BN;
  */
 export default function SayScreen() {
   const db = useSQLiteContext();
-  const { tab: tabParam = 'sale', customer, kind, date } = useLocalSearchParams<{ tab?: string; customer?: string; kind?: string; date?: string }>();
+  const { tab: tabParam = 'sale', date } = useLocalSearchParams<{ tab?: string; date?: string }>();
   /** From খাতা for an earlier day: saved on that day. */
   const pastAt = pastEntryAt(date);
   const pastDay = pastAt ? dayLabel(pastAt) : null;
   const tab: Tab = tabParam === 'purchase' || tabParam === 'ledger' ? tabParam : 'sale';
-  /** Any tab, no customer chosen: a name alone ("সাজুর হিসাব") opens that customer's হিসাব. */
-  const canLookup = !customer;
-  const examples = sayExamples(tab, { lookup: canLookup });
+  /** Any tab: a name alone ("সাজুর হিসাব") opens that customer's হিসাব. */
+  const examples = sayExamples(tab, { lookup: true });
   const [text, setText] = useState('');
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
@@ -92,7 +91,7 @@ export default function SayScreen() {
    */
   const clips = useRef<NonNullable<Clip>[]>([]);
 
-  const intro = `${pastDay ? `${pastDayBanner(pastDay)}। ` : ''}${customer ? `${customer}। ` : ''}মাইক চেপে বলুন। ${examplesSpeech(examples)}`;
+  const intro = `${pastDay ? `${pastDayBanner(pastDay)}। ` : ''}মাইক চেপে বলুন। ${examplesSpeech(examples)}`;
 
   const showProblem = useCallback((words: string) => {
     setProblem(words);
@@ -348,7 +347,6 @@ export default function SayScreen() {
       const cmd = readKeyboardText(
         said,
         { knownProducts: names.products, knownCustomers: [...names.customers, ...Object.keys(aliases)], productAliases: await productAliasMap(db) },
-        { customer },
         aliases,
       );
       const w = writer();
@@ -357,8 +355,8 @@ export default function SayScreen() {
       // file (that took ~1.7 s): the card doesn't need it, and the upload waits QUEUE_DELAY_MS
       const audioPath = words ? null : oneClip();
       const logId = await createVoiceLog(db, w, { transcript: said, source: 'voice', contextTab: tabParam, audioPath });
-      // "সাজুর নাম বদলে সাজ্জাদ" (or "নাম বদলে সাজ্জাদ" from সাজু's screen): that customer's screen asks হ্যাঁ / না
-      const renaming = words ? renameFromSaid(said, names.customers, aliases, customer) : null;
+      // "সাজুর নাম বদলে সাজ্জাদ": that customer's screen asks হ্যাঁ / না
+      const renaming = words ? renameFromSaid(said, names.customers, aliases) : null;
       const target = renaming ? await customerByName(db, renaming.from) : null;
       if (renaming && target) {
         await setOutcome(db, w, logId, 'unsupported', { intent: 'customer_rename' });
@@ -367,7 +365,7 @@ export default function SayScreen() {
         nav.replace({ pathname: '/customer/[id]', params: { id: target.id, rename: renaming.to } });
         return;
       }
-      const lookup = words && canLookup ? customerLookup(said, names.customers, aliases) : null;
+      const lookup = words ? customerLookup(said, names.customers, aliases) : null;
       const found = lookup ? await customerByName(db, lookup) : null;
       if (found) {
         // not an entry: show (and read) that customer's summary; kept in the debug log
@@ -387,7 +385,7 @@ export default function SayScreen() {
       }
       leaving.current = true;
       stopSpeaking();
-      nav.replace({ pathname: '/confirm', params: { logId, tab: tabParam, ...(customer ? { customer } : {}), ...(kind ? { kind } : {}), ...(pastAt && date ? { date } : {}) } });
+      nav.replace({ pathname: '/confirm', params: { logId, tab: tabParam, ...(pastAt && date ? { date } : {}) } });
     } catch (e) {
       console.warn('voice entry failed', e);
       showProblem('রাখা গেল না। আবার চাপুন।');
@@ -447,8 +445,7 @@ export default function SayScreen() {
 
   /**
    * No internet: "ইন্টারনেট নেই…", the chime, then the own recorder (16 kHz WAV) until quiet after
-   * speech, nothing said, or শেষ. Heard → queued with the time speaking started (customer and kind
-   * from a customer's screen), read when the internet is back, confirmed from the home card.
+   * speech, nothing said, or শেষ. Heard → queued with the time speaking started, read when the internet is back, confirmed from the home card.
    */
   async function recordOffline() {
     if (offlineRef.current || leaving.current) return;
@@ -473,7 +470,7 @@ export default function SayScreen() {
         if (!leaving.current) showProblem(OFFLINE_NOTHING_WORDS);
         return;
       }
-      await queueClip(db, writer(), { audioPath: r.uri, tab: tabParam, customer: customer ?? null, kind: kind ?? null, at: pastAt ?? r.startedAt });
+      await queueClip(db, writer(), { audioPath: r.uri, tab: tabParam, at: pastAt ?? r.startedAt });
       queueChanged();
       leaving.current = true;
       keepSpeaking.current = true;
@@ -509,7 +506,7 @@ export default function SayScreen() {
           </Pressable>
           <View style={styles.flex}>
             <ScreenHeader
-              title={customer ? `${customer}` : 'বলুন'}
+              title="বলুন"
               listen={() => {
                 stopListening();
                 return intro;
