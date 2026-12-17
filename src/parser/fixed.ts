@@ -152,13 +152,25 @@ function heardInContext(ws: readonly Word[]): Word[] {
 
 interface Taken {
   amounts: number[];
+  /** Which amounts were a price each ("১০ টাকা করে", "১০ টাকার দুইটা"). */
+  each: boolean[];
   rest: Word[];
+}
+
+/** Piece words after a count: "২ টা", "২ পিস". */
+const PIECE = wordSet(['টা', 'টি', 'টো', 'খান', 'খানা', 'পিস']);
+
+/** "<number> টাকার" then a count of pieces ("১০ টাকার দুইটা আচার"): a price each. */
+function countFollows(tokens: readonly string[], i: number): boolean {
+  const n = parseNumber(tokens, i);
+  return !!n && (n.classifier || PIECE.has(tokens[i + n.consumed] ?? ''));
 }
 
 /** Take out "<number> টাকা" (and "৳<number>"); other numbers stay in the words. */
 function takeAmounts(all: readonly Word[]): Taken {
   const tokens = all.map((w) => w.text);
   const amounts: number[] = [];
+  const each: boolean[] = [];
   const rest: Word[] = [];
   const isMoney = (i: number) => K.MONEY.has(tokens[i] ?? '');
   let cut = false;
@@ -171,14 +183,20 @@ function takeAmounts(all: readonly Word[]): Taken {
     const prefixed = isMoney(i) ? parseNumber(tokens, i + 1) : null;
     if (prefixed) {
       amounts.push(prefixed.value);
+      each.push(false);
       i += 1 + prefixed.consumed;
       cut = true;
       continue;
     }
     const num = parseNumber(tokens, i);
     if (num && isMoney(i + num.consumed)) {
+      const money = i + num.consumed;
       amounts.push(num.value);
-      i += num.consumed + 1;
+      i = money + 1;
+      if (K.EACH.has(tokens[i] ?? '')) {
+        each.push(true);
+        i++;
+      } else each.push(MONEY_OF.has(tokens[money]!) && countFollows(tokens, i));
       cut = true;
       continue;
     }
@@ -186,7 +204,7 @@ function takeAmounts(all: readonly Word[]): Taken {
     all.slice(i, i + n).forEach(keep);
     i += n;
   }
-  return { amounts, rest };
+  return { amounts, each, rest };
 }
 
 function customerName(ws: readonly Word[], known: readonly string[]): string | undefined {
@@ -206,6 +224,30 @@ function customerName(ws: readonly Word[], known: readonly string[]): string | u
     if (spoken.length > suffix.length + 1 && spoken.endsWith(suffix)) return spoken.slice(0, -suffix.length);
   }
   return spoken;
+}
+
+/**
+ * বাকি: the words before বাকি are the name, then maybe goods ("মাইদুল দুইটা আচার বাকি …").
+ * The goods start at a comma or cut amount, a count, a known product, or after a known customer.
+ * A name that is a known customer as a whole is never cut.
+ */
+function splitName(ws: readonly Word[], ctx: FixedContext): { name: Word[]; goods: Word[] } {
+  const customers = ctx.knownCustomers ?? [];
+  const whole = customerName(ws, customers);
+  if (!ws.length || (whole && customers.some((c) => c.normalize('NFC') === whole))) return { name: [...ws], goods: [] };
+  const tokens = ws.map((w) => w.text);
+  const products = [...(ctx.knownProducts ?? []), ...Object.keys(ctx.productAliases ?? {})].map(tokenize).filter((t) => t.length > 0);
+  const isProduct = (i: number) => products.some((p) => p.every((t, o) => tokens[i + o] === t));
+  let cut = ws.findIndex((w, i) => i > 0 && (w.starts || parseNumber(tokens, i) !== null || isProduct(i)));
+  // a known customer at the front ("মাইদুল চানাচুর")
+  for (let i = ws.length - 1; i > 0; i--) {
+    const name = customerName(ws.slice(0, i), customers);
+    if (name && customers.some((c) => c.normalize('NFC') === name)) {
+      if (cut < 0 || i < cut) cut = i;
+      break;
+    }
+  }
+  return cut > 0 ? { name: ws.slice(0, cut), goods: ws.slice(cut) } : { name: [...ws], goods: [] };
 }
 
 /** Known names (longest first) split the words; the words between them stay together. */
@@ -288,8 +330,20 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
   if (!kind || question) return { kind: null, goods: '', problems: ['no_match'], ...base };
   if (kinds.size > 1) return { kind: null, goods: '', problems: ['two_types'], ...base };
 
-  const { amounts, rest } = takeAmounts(all);
-  const amount = amounts.length === 1 && amounts[0]! > 0 ? amounts[0] : undefined;
+  const { amounts, each, rest } = takeAmounts(all);
+  let amount = amounts.length === 1 && amounts[0]! > 0 ? amounts[0] : undefined;
+  // a price each: × the one count said ("দুইটা আচার ১০ টাকা করে" = ২০); two counts → ask the total
+  if (amount !== undefined && each[0] && kind !== 'joma' && kind !== 'expense') {
+    const tokens = rest.map((w) => w.text);
+    const counts: number[] = [];
+    for (let i = 0; i < tokens.length; ) {
+      const n = parseNumber(tokens, i);
+      if (n) counts.push(n.value);
+      i += n?.consumed ?? 1;
+    }
+    if (counts.length === 1) amount = Math.round(amount * counts[0]! * 100) / 100;
+    else if (counts.length > 1) amount = undefined;
+  }
   const at = rest.findIndex((w) => kindOf(w.text) !== undefined);
   const without = (ws: readonly Word[]) => ws.filter((w) => kindOf(w.text) === undefined);
   const before = rest.slice(0, at);
@@ -299,8 +353,9 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
   let customer: string | undefined;
   let goods = '';
   if (kind === 'baki') {
-    customer = customerName(before, customers);
-    goods = goodsText(after);
+    const split = splitName(before, ctx);
+    customer = customerName(split.name, customers);
+    goods = [goodsText(split.goods), goodsText(after)].filter(Boolean).join(', ');
   } else if (kind === 'cash_sale') {
     // before নগদ: the buyer, unless it is a product we know or has a quantity ("২ কেজি আটা নগদ …")
     const products = new Set([...(ctx.knownProducts ?? []), ...Object.values(ctx.productAliases ?? {})].map((p) => p.normalize('NFC')));
