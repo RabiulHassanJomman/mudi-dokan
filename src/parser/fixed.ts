@@ -74,7 +74,12 @@ const VERBS = wordSet([
   'হয়েছে', 'হইছে', 'হলো', 'হল', 'হয়', 'করলাম', 'করেছি', 'করেছে', 'করল', 'করলো', 'করলেন', 'করেছেন', 'করা',
   'দিলাম', 'দিয়েছি', 'দিছি', 'দিয়ে', 'গেল', 'গেলো', 'গেছে', 'নিলাম', 'নিয়েছি', 'নিছি',
   'মোট', 'টোটাল', 'বাবদ',
+  // "নিয়ে আসছে / আসে / এসে / গেছে", "নি আছে", "১৭৫ টাকা তে" (Dec 17, real বাকি sentences)
+  'আসছে', 'আসে', 'এসে', 'এসেছে', 'আসলো', 'আসল', 'আইছে', 'আসছেন', 'এসেছেন', 'নি', 'আছে', 'তে',
 ]);
+
+/** "মোট ১৮০ টাকা": this amount is the total. */
+const TOTAL_WORDS = wordSet(['মোট', 'টোটাল', 'সর্বমোট']);
 
 /** Between two goods. */
 const SEPARATORS = wordSet(['আর', 'এবং', 'ও']);
@@ -90,12 +95,19 @@ interface Word {
   starts: boolean;
 }
 
+/** "বাকিনি" / "বাকিনিছে" (Google joins them) → বাকি নি / বাকি নিছে. */
+const BAKI_NI = new RegExp(`^(${['বাকি', 'বাকী'].map(nfc).join('|')})(${['নি', 'নিল', 'নিলো', 'নিছে', 'নিয়েছে', 'নিসে'].map(nfc).join('|')})$`, 'u');
+const splitBakiNi = (t: string): string[] => {
+  const m = BAKI_NI.exec(t);
+  return m ? [m[1]!, m[2]!] : [t];
+};
+
 /** Tokens, remembering where the text had commas. */
 function words(text: string): Word[] {
   // "1,500" stays one number
   const list = text
     .split(/[,،](?![0-9০-৯])|(?<![0-9০-৯])[,،]/)
-    .flatMap((part) => tokenize(part).map((t, n) => ({ text: fixSpelling(t), starts: n === 0 })));
+    .flatMap((part) => tokenize(part).flatMap(splitBakiNi).map((t, n) => ({ text: fixSpelling(t), starts: n === 0 })));
   return heardInContext(list);
 }
 
@@ -154,6 +166,8 @@ interface Taken {
   amounts: number[];
   /** Which amounts were a price each ("১০ টাকা করে", "১০ টাকার দুইটা"). */
   each: boolean[];
+  /** Which amounts had মোট / টোটাল right before them. */
+  totals: boolean[];
   rest: Word[];
 }
 
@@ -171,6 +185,7 @@ function takeAmounts(all: readonly Word[]): Taken {
   const tokens = all.map((w) => w.text);
   const amounts: number[] = [];
   const each: boolean[] = [];
+  const totals: boolean[] = [];
   const rest: Word[] = [];
   const isMoney = (i: number) => K.MONEY.has(tokens[i] ?? '');
   let cut = false;
@@ -184,6 +199,7 @@ function takeAmounts(all: readonly Word[]): Taken {
     if (prefixed) {
       amounts.push(prefixed.value);
       each.push(false);
+      totals.push(TOTAL_WORDS.has(tokens[i - 1] ?? ''));
       i += 1 + prefixed.consumed;
       cut = true;
       continue;
@@ -192,6 +208,7 @@ function takeAmounts(all: readonly Word[]): Taken {
     if (num && isMoney(i + num.consumed)) {
       const money = i + num.consumed;
       amounts.push(num.value);
+      totals.push(TOTAL_WORDS.has(tokens[i - 1] ?? ''));
       i = money + 1;
       if (K.EACH.has(tokens[i] ?? '')) {
         each.push(true);
@@ -204,7 +221,7 @@ function takeAmounts(all: readonly Word[]): Taken {
     all.slice(i, i + n).forEach(keep);
     i += n;
   }
-  return { amounts, each, rest };
+  return { amounts, each, totals, rest };
 }
 
 function customerName(ws: readonly Word[], known: readonly string[]): string | undefined {
@@ -248,6 +265,18 @@ function splitName(ws: readonly Word[], ctx: FixedContext): { name: Word[]; good
     }
   }
   return cut > 0 ? { name: ws.slice(0, cut), goods: ws.slice(cut) } : { name: [...ws], goods: [] };
+}
+
+/** A known customer at the start of the words (verbs skipped), and the words after it. */
+function knownNameFirst(ws: readonly Word[], known: readonly string[]): { name: string; rest: Word[] } | undefined {
+  const start = ws.findIndex((w) => !VERBS.has(w.text) && !K.HONORIFIC_SET.has(w.text));
+  if (start < 0) return undefined;
+  const names = new Set(known.map((k) => k.normalize('NFC')));
+  for (let end = ws.length; end > start; end--) {
+    const name = customerName(ws.slice(start, end), known);
+    if (name && names.has(name)) return { name, rest: ws.slice(end) };
+  }
+  return undefined;
 }
 
 /** Known names (longest first) split the words; the words between them stay together. */
@@ -330,7 +359,20 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
   if (!kind || question) return { kind: null, goods: '', problems: ['no_match'], ...base };
   if (kinds.size > 1) return { kind: null, goods: '', problems: ['two_types'], ...base };
 
-  const { amounts, each, rest } = takeAmounts(all);
+  const taken = takeAmounts(all);
+  const { rest } = taken;
+  let { amounts, each } = taken;
+  // item prices and their total: "ময়দা ৯০ টাকা, কোক ৯০ টাকা, ১৮০ টাকা" or "… মোট ১০০ টাকা"
+  if (amounts.length > 1 && !each.some(Boolean)) {
+    const marked = taken.totals.flatMap((t, i) => (t ? [i] : []));
+    const last = amounts.length - 1;
+    const sum = amounts.slice(0, last).reduce((a, b) => a + b, 0);
+    const total = marked.length === 1 ? marked[0]! : marked.length === 0 && Math.abs(sum - amounts[last]!) < 0.01 ? last : -1;
+    if (total >= 0) {
+      amounts = [amounts[total]!];
+      each = [false];
+    }
+  }
   let amount = amounts.length === 1 && amounts[0]! > 0 ? amounts[0] : undefined;
   // a price each: × the one count said ("দুইটা আচার ১০ টাকা করে" = ২০); two counts → ask the total
   if (amount !== undefined && each[0] && kind !== 'joma' && kind !== 'expense') {
@@ -355,7 +397,16 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
   if (kind === 'baki') {
     const split = splitName(before, ctx);
     customer = customerName(split.name, customers);
-    goods = [goodsText(split.goods), goodsText(after)].filter(Boolean).join(', ');
+    let later = after;
+    // nothing before বাকি: a known customer said right after it ("১৫ টাকা বাকি সাজু একটা বিস্কুট")
+    if (!customer) {
+      const named = knownNameFirst(after, customers);
+      if (named) {
+        customer = named.name;
+        later = named.rest;
+      }
+    }
+    goods = [goodsText(split.goods), goodsText(later)].filter(Boolean).join(', ');
   } else if (kind === 'cash_sale') {
     // before নগদ: the buyer, unless it is a product we know or has a quantity ("২ কেজি আটা নগদ …")
     const products = new Set([...(ctx.knownProducts ?? []), ...Object.values(ctx.productAliases ?? {})].map((p) => p.normalize('NFC')));

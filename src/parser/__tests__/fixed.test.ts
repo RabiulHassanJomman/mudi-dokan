@@ -330,3 +330,42 @@ describe('goods said before বাকি stay goods (Dec 17)', () => {
     ok('কাউসার স্টোর বাকি ১০০০ ২০০ টাকা', { kind: 'baki', customer: 'কাউসার স্টোর', amount: 1200 });
   });
 });
+
+describe('more from the 30 real বাকি sentences (Dec 17)', () => {
+  const ctx: FixedContext = { knownCustomers: ['ইকবাল', 'বাবু', 'মাইদুল', 'সাজু', 'তিন তলার মহিলা'], knownProducts: ['আটা', 'লবণ', 'সাবান'] };
+  it('"নিয়ে আসছে / আসে / এসে", "নি আছে", "টাকা তে" are not goods', () => {
+    ok('ইকবাল বাকি নিয়ে আসছে একটা আইসক্রিম ৫০ টাকা', { kind: 'baki', customer: 'ইকবাল', goods: 'একটা আইসক্রিম', amount: 50 }, ctx);
+    ok('বাবু বাঁকে নিয়ে আসে, ৪ কেজি আটা, এক প্যাকেট নুডুলস ৮১০ টাকা', { kind: 'baki', customer: 'বাবু', goods: '৪ কেজি আটা, এক প্যাকেট নুডুলস', amount: 810 }, ctx);
+    ok('মাইদুল বাকি নি আছে একটা চকলেট ১০ টাকা', { kind: 'baki', customer: 'মাইদুল', goods: 'একটা চকলেট', amount: 10 }, ctx);
+    ok('সাজু মাকে নিয়ে আসছে হাফ কেজি লবণ ২০ টাকা', { kind: 'baki', customer: 'সাজু', goods: 'হাফ কেজি লবণ', amount: 20 }, ctx);
+    ok('সাজু, মাকে নিয়ে এসে, ১৭৫ টাকা তে সাবান', { kind: 'baki', customer: 'সাজু', goods: 'সাবান', amount: 175 }, ctx);
+    ok('সাজু বাকি নিয়ে গেছে চাল ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: 'চাল', amount: 100 }, ctx);
+  });
+  it('"বাকিনি" is বাকি নি', () => {
+    ok('সাজু বাকিনি আছে এক প্যাকেট মরিচ 35 টাকা', { kind: 'baki', customer: 'সাজু', goods: 'এক প্যাকেট মরিচ', amount: 35 }, ctx);
+    ok('সাজু বাকিনিছে চাল ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: 'চাল', amount: 100 }, ctx);
+  });
+  it('a known name said after বাকি', () => {
+    ok('১৫ টাকা বাকি সাজু একটা বিস্কুট', { kind: 'baki', customer: 'সাজু', goods: 'একটা বিস্কুট', amount: 15 }, ctx);
+    ok('বাকি তিন তলার মহিলা চাল ১০০ টাকা', { kind: 'baki', customer: 'তিন তলার মহিলা', goods: 'চাল', amount: 100 }, ctx);
+    ok('বাকি সাজুর চাল ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: 'চাল', amount: 100 }, ctx);
+  });
+  it('an unknown word after বাকি is not taken as the name', () => {
+    bad('বাকি নিয়েছে চাল ১০০ টাকা', { kind: 'baki', goods: 'চাল', problems: ['no_customer'] }, ctx);
+    bad('বাকি রহিম চাল ১০০ টাকা', { kind: 'baki', problems: ['no_customer'] }, ctx);
+  });
+  it('item prices then their sum: the sum is the total', () => {
+    ok('তিনতলা মহিলা, বাকি নিয়েছে, এক কেজি ময়দা ৯০ টাকা একটা কুক ৯০ টাকা, ১৮০ টাকা, মোট বাকি', {
+      kind: 'baki', customer: 'তিনতলা মহিলা', goods: 'এক কেজি ময়দা, একটা কুক', amount: 180 }, ctx); // the app's matchCustomer makes it তিন তলার মহিলা
+    ok('সাজু বাকি চাল ৬০ টাকা ডাল ৪০ টাকা ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: 'চাল, ডাল', amount: 100 }, ctx);
+  });
+  it('"মোট" before one amount makes it the total', () => {
+    ok('সাজু বাকি চাল ৬০ টাকা ডাল ৫০ টাকা মোট ১০০ টাকা', { kind: 'baki', customer: 'সাজু', goods: 'চাল, ডাল', amount: 100 }, ctx);
+    ok('নগদ বিক্রি চাল ৬০ টাকা ডাল ৪০ টাকা টোটাল ১০০ টাকা', { kind: 'cash_sale', goods: 'চাল, ডাল', amount: 100 }, ctx);
+  });
+  it('two amounts that don’t add up still ask', () => {
+    bad('সাজু বাকি চাল ৬০ টাকা ডাল ৪০ টাকা', { kind: 'baki', problems: ['two_amounts'] }, ctx);
+    bad('সাজু বাকি চাল ৬০ টাকা ডাল ৪০ টাকা ১২০ টাকা', { kind: 'baki', problems: ['two_amounts'] }, ctx);
+    bad('সাজু বাকি মোট ৬০ টাকা মোট ৪০ টাকা', { kind: 'baki', problems: ['two_amounts'] }, ctx);
+  });
+});
