@@ -3,6 +3,10 @@ import { entryFromFixed, withEntryCustomer } from '../../domain/entry';
 import type { SplitItem } from '../../gemini/split';
 import { parseFixed } from '../../parser';
 import { FakeCloud } from '../../sync/__tests__/fakeRemote';
+import { historyRows, recentEntries } from '../repo';
+import { recentLine } from '../../domain/recent';
+import { splitWords } from '../../domain/goodsSplit';
+import { buildHistory } from '../../domain/history';
 import { bakiToSplit, createVoiceLog, customerByName, customerHistory, ensureDevice, reviewGoodsSplit, saveEntry, saveGoodsSplit, splitsToReview, stockList, wipeCounts, type Db, type Writer } from '../repo';
 import { migratedDb, testWriter } from './nodeDb';
 import { DAY0, phoneOf, syncPhone } from './shopHelpers';
@@ -166,5 +170,26 @@ describe('admin review (যাচাই)', () => {
       { corrects_id: null, review: null, items_json: JSON.stringify(ITEMS), ledger_id: id, device_id: 'dev-1' },
       { corrects_id: sid, review: 'ok', items_json: JSON.stringify(ITEMS), ledger_id: id, device_id: 'dev-1' },
     ]);
+  });
+});
+
+describe('home শেষ entry and খাতা show the approved products', () => {
+  it('home: the offline text until ✅, then one product per line', async () => {
+    const { db, w } = await phone();
+    const id = await saveBaki(db, w);
+    const sid = await saveGoodsSplit(db, w, { ledgerId: id, goods: 'এক কেজি ময়দা, একটা কুক', items: ITEMS, model: 'm' });
+    expect(recentLine((await recentEntries(db, 3))[0]!).detail).toBe('এক কেজি ময়দা, একটা কুক');
+    await reviewGoodsSplit(db, w, sid, 'ok');
+    const line = recentLine((await recentEntries(db, 3))[0]!);
+    expect(line.detail).toBe('ময়দা · ১ কেজি · ৳ ৯০\nকোক · ১ পিস · ৳ ৯০');
+    expect(line.words).toBe(`সাজু বাকি ১৮০ টাকা: ${splitWords(ITEMS)}।`);
+  });
+  it('খাতা: the same after ✅', async () => {
+    const { db, w } = await phone();
+    const id = await saveBaki(db, w);
+    await reviewGoodsSplit(db, w, await saveGoodsSplit(db, w, { ledgerId: id, goods: 'g', items: ITEMS, model: 'm' }), 'ok');
+    const items = buildHistory(await historyRows(db, 0, w.now() + 1000));
+    const baki = items.find((i) => i.kind === 'baki')!;
+    expect(recentLine(baki).detail).toBe('ময়দা · ১ কেজি · ৳ ৯০\nকোক · ১ পিস · ৳ ৯০');
   });
 });

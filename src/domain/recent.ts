@@ -2,6 +2,7 @@
 import { formatQty, spokenQty, toBnDigits } from '../lib/bn';
 import type { Unit } from '../parser/types';
 import { adjustLine } from './adjust';
+import { splitItems, splitLine, splitWords } from './goodsSplit';
 import { dayFixLine, fixTargetOf, type DayFixKind } from './dayFix';
 
 /** cash_adjust / sales_adjust: হাতে ক্যাশ / আজ বিক্রি set by hand (domain/adjust); only in খাতা and the sales screen. */
@@ -34,6 +35,8 @@ export interface RecentEntry {
   from_poisha?: number | null;
   /** বাকি: the goods as said ("২ কেজি আটা, ৫ কেজি চাল"); null when none were said. */
   note?: string | null;
+  /** বাকি: Gemini's products, once an admin approved them (v22); shown instead of note. */
+  items_json?: string | null;
 }
 
 export interface RecentLine {
@@ -63,11 +66,15 @@ export function recentLine(e: RecentEntry): RecentLine {
         words: `বিক্রি: ${e.title}${one && sayQty ? ` ${sayQty}` : ''}${who}, ${money}।`,
       };
     }
-    case 'baki':
+    case 'baki': {
+      // approved products: one per line, under the name
+      const items = splitItems(e.items_json ?? null);
+      if (items) return { title: e.title, detail: items.map(splitLine).join('\n'), badge: 'বাকি', words: `${e.title} বাকি ${money}: ${splitWords(items)}।` };
       // the goods under the name (shown on home and in খাতা), read after the amount
       return e.note
         ? { title: e.title, detail: e.note, badge: 'বাকি', words: `${e.title} বাকি ${money}: ${e.note}।` }
         : { title: e.title, detail: 'বাকি', badge: 'বাকি', words: `${e.title} বাকি ${money}।` };
+    }
     case 'joma':
       return { title: e.title, detail: 'জমা দিল', badge: 'জমা', words: `${e.title} জমা দিল ${money}।` };
     case 'expense':

@@ -709,25 +709,27 @@ export const recentEntries = (db: Db, limit = 3) =>
               MAX(c.name) AS customer,
               MAX(${CLIP_SQL}) AS audio_path,
               MAX(s.at) AS created_at,
-              NULL AS note
+              NULL AS note,
+              NULL AS items_json
        FROM (SELECT * FROM v_sales ORDER BY at, line_no) s
        JOIN products p ON p.id = s.product_id
        LEFT JOIN customers c ON c.id = s.customer_id
        LEFT JOIN voice_logs v ON v.id = s.voice_log_id
        GROUP BY COALESCE(s.basket_id, s.id)
      UNION ALL
-       SELECT l.kind, l.id, c.name, 0, NULL, NULL, l.amount_poisha, 0, NULL, ${CLIP_SQL}, l.at, l.note
+       SELECT l.kind, l.id, c.name, 0, NULL, NULL, l.amount_poisha, 0, NULL, ${CLIP_SQL}, l.at, l.note,
+              (SELECT g.items_json FROM v_goods_splits g WHERE g.ledger_id = l.id AND g.review = 'ok' ORDER BY g.created_at DESC, g.id DESC LIMIT 1)
        FROM v_ledger l JOIN customers c ON c.id = l.party_id
        LEFT JOIN voice_logs v ON v.id = l.voice_log_id
        WHERE l.basket_id IS NULL AND l.sale_id IS NULL
      UNION ALL
-       SELECT 'expense', e.id, e.item, 0, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, e.at, NULL
+       SELECT 'expense', e.id, e.item, 0, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, e.at, NULL, NULL
        FROM v_expenses e LEFT JOIN voice_logs v ON v.id = e.voice_log_id
      UNION ALL
-       SELECT 'owner_withdrawal', o.id, COALESCE(o.person, 'মালিক'), 0, NULL, NULL, o.amount_poisha, 0, NULL, ${CLIP_SQL}, o.at, NULL
+       SELECT 'owner_withdrawal', o.id, COALESCE(o.person, 'মালিক'), 0, NULL, NULL, o.amount_poisha, 0, NULL, ${CLIP_SQL}, o.at, NULL, NULL
        FROM v_owner_withdrawals o LEFT JOIN voice_logs v ON v.id = o.voice_log_id
      UNION ALL
-       SELECT 'purchase', pu.id, COALESCE(pu.note, p.name), 0, NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, pu.at, NULL
+       SELECT 'purchase', pu.id, COALESCE(pu.note, p.name), 0, NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, pu.at, NULL, NULL
        FROM v_purchases pu JOIN products p ON p.id = pu.product_id
        LEFT JOIN voice_logs v ON v.id = pu.voice_log_id
      )
@@ -1023,34 +1025,35 @@ export const historyRows = (db: Db, start: number, end: number) =>
               NULL AS kind, s.basket_id, s.line_no, NULL AS sale_id, COALESCE(s.note, CASE WHEN s.product_id = '${GOODS_PRODUCT_ID}' THEN 'নগদ বিক্রি' ELSE p.name END) AS title,
               CASE WHEN s.product_id <> '${GOODS_PRODUCT_ID}' THEN s.quantity END AS quantity,
               CASE WHEN s.product_id <> '${GOODS_PRODUCT_ID}' THEN p.unit END AS unit,
-              s.amount_poisha, s.credit, c.name AS customer, ${CLIP_SQL} AS audio_path, NULL AS from_poisha, s.device_id, NULL AS note
+              s.amount_poisha, s.credit, c.name AS customer, ${CLIP_SQL} AS audio_path, NULL AS from_poisha, s.device_id, NULL AS note, NULL AS items_json
        FROM sales s JOIN products p ON p.id = s.product_id
        LEFT JOIN customers c ON c.id = s.customer_id LEFT JOIN voice_logs v ON v.id = s.voice_log_id
      UNION ALL
        SELECT 'ledger', l.id, l.corrects_id, l.voided, COALESCE(l.entry_at, l.created_at), l.created_at,
-              l.kind, l.basket_id, NULL, l.sale_id, c.name, NULL, NULL, l.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, l.device_id, l.note
+              l.kind, l.basket_id, NULL, l.sale_id, c.name, NULL, NULL, l.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, l.device_id, l.note,
+              (SELECT g.items_json FROM v_goods_splits g WHERE g.ledger_id = l.id AND g.review = 'ok' ORDER BY g.created_at DESC, g.id DESC LIMIT 1)
        FROM ledger l JOIN customers c ON c.id = l.party_id LEFT JOIN voice_logs v ON v.id = l.voice_log_id
        WHERE l.party_type = 'customer'
      UNION ALL
        SELECT 'expenses', e.id, e.corrects_id, e.voided, COALESCE(e.entry_at, e.created_at), e.created_at,
-              NULL, NULL, NULL, NULL, e.item, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, e.device_id, NULL
+              NULL, NULL, NULL, NULL, e.item, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, e.device_id, NULL, NULL
        FROM expenses e LEFT JOIN voice_logs v ON v.id = e.voice_log_id
      UNION ALL
        SELECT 'owner_withdrawals', o.id, o.corrects_id, o.voided, COALESCE(o.entry_at, o.created_at), o.created_at,
-              NULL, NULL, NULL, NULL, COALESCE(o.person, 'মালিক'), NULL, NULL, o.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, o.device_id, NULL
+              NULL, NULL, NULL, NULL, COALESCE(o.person, 'মালিক'), NULL, NULL, o.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, o.device_id, NULL, NULL
        FROM owner_withdrawals o LEFT JOIN voice_logs v ON v.id = o.voice_log_id
      UNION ALL
        SELECT 'purchases', pu.id, pu.corrects_id, pu.voided, COALESCE(pu.entry_at, pu.created_at), pu.created_at,
-              NULL, NULL, NULL, NULL, COALESCE(pu.note, p.name), NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, NULL, pu.device_id, NULL
+              NULL, NULL, NULL, NULL, COALESCE(pu.note, p.name), NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, NULL, pu.device_id, NULL, NULL
        FROM purchases pu JOIN products p ON p.id = pu.product_id LEFT JOIN voice_logs v ON v.id = pu.voice_log_id
      UNION ALL
        SELECT 'adjustments', a.id, a.corrects_id, a.voided, COALESCE(a.entry_at, a.created_at), a.created_at,
               a.target, NULL, NULL, NULL, CASE a.target WHEN 'cash' THEN '${ADJUST_LABEL.cash}' ELSE '${ADJUST_LABEL.sales}' END,
-              NULL, NULL, a.amount_poisha, 0, NULL, NULL, a.from_poisha, a.device_id, NULL
+              NULL, NULL, a.amount_poisha, 0, NULL, NULL, a.from_poisha, a.device_id, NULL, NULL
        FROM adjustments a
      UNION ALL
        SELECT 'total_fixes', f.id, f.corrects_id, f.voided, COALESCE(f.entry_at, f.created_at), f.created_at,
-              f.target, NULL, NULL, NULL, '', NULL, NULL, f.amount_poisha, 0, NULL, NULL, f.from_poisha, f.device_id, NULL
+              f.target, NULL, NULL, NULL, '', NULL, NULL, f.amount_poisha, 0, NULL, NULL, f.from_poisha, f.device_id, NULL, NULL
        FROM total_fixes f
      ) WHERE at >= ? AND at < ?`,
     start,
