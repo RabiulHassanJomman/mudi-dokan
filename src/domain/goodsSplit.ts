@@ -78,8 +78,8 @@ export type SplitState = 'review' | 'ok' | 'no' | 'empty' | null;
 export const STAGE_WORDS: Record<SplitStage, string> = {
   waiting: 'জেমিনিতে পাঠানোর অপেক্ষায়',
   sending: 'জেমিনিতে যাচ্ছে',
-  review: 'অ্যাডমিনের যাচাইয়ের অপেক্ষায়',
-  approved: 'যাচাই হয়েছে',
+  review: 'অন্য ফোনের পুরোনো তালিকা, অপেক্ষায়',
+  approved: 'জেমিনি জিনিস আলাদা করেছে',
   rejected: 'যাচাইয়ে বাতিল',
   failed: 'জেমিনি আলাদা করতে পারেনি',
 };

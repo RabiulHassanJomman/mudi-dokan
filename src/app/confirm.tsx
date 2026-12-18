@@ -104,7 +104,7 @@ import { useClipPlayer } from '../lib/useClipPlayer';
 import { openNextQueued, queueChanged } from '../lib/understand';
 import { leaveQueue, queuedClip } from '../db/understand';
 import { saidAtWords } from '../domain/offline';
-import { kickGoodsSplit } from '../lib/splitGoods';
+import { geminiKey, kickGoodsSplit } from '../lib/splitGoods';
 import { syncAfterSave } from '../sync/app';
 import { entryText, waNumber } from '../domain/reminder';
 import { openWhatsapp } from '../lib/whatsapp';
@@ -728,7 +728,9 @@ export default function ConfirmScreen() {
       await doneQueued();
       syncAfterSave();
       void speak('রাখা হয়েছে।');
-      if ((e.kind === 'baki' || e.kind === 'joma') && e.amountPoisha !== null) {
+      // a বাকি with goods: asked after Gemini's list instead (components/SplitTell)
+      const geminiLater = e.kind === 'baki' && !!e.note?.trim() && !!geminiKey();
+      if ((e.kind === 'baki' || e.kind === 'joma') && e.amountPoisha !== null && !geminiLater) {
         void offerTell(e.kind, e.customerName, e.amountPoisha, e.kind === 'baki' ? e.note : null, leaveNext);
       } else leaveNext();
     } catch (err) {

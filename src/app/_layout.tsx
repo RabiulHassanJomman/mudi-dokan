@@ -11,6 +11,7 @@ import { mergePairs, onFirstSync, startSync } from '../sync/app';
 import { startDrive } from '../drive/app';
 import { WipeNotice } from '../components/WipeNotice';
 import { RemoteLogoutNotice } from '../components/RemoteLogoutNotice';
+import { SplitTell } from '../components/SplitTell';
 import { registerDriveTask } from '../drive/background';
 import { startGoodsSplit } from '../lib/splitGoods';
 import { startUnderstand } from '../lib/understand';
@@ -31,6 +32,7 @@ export default function RootLayout() {
       <SyncBoot />
       <WipeNotice />
       <RemoteLogoutNotice />
+      <SplitTell />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="say" options={{ animation: 'fade' }} />

@@ -1661,7 +1661,10 @@ export const bakiToSplit = (db: Db, deviceId: string, since: number, limit = 20)
     limit,
   );
 
-/** Gemini's product list for a বাকি (an empty list = Gemini answered but found nothing usable). */
+/**
+ * Gemini's product list for a বাকি (an empty list = Gemini answered but found nothing usable).
+ * A list with products is approved at once (review 'ok', Dec 18: no admin যাচাই any more).
+ */
 export async function saveGoodsSplit(
   db: Db,
   w: Writer,
@@ -1674,10 +1677,35 @@ export async function saveGoodsSplit(
     goods: s.goods,
     items_json: JSON.stringify(s.items),
     model: s.model,
+    ...(s.items.length ? { review: 'ok' } : {}),
     device_name: w.deviceName,
     ...rowCols(w),
   });
   return id;
+}
+
+/**
+ * Lists this phone saved while যাচাই still existed and nobody reviewed: approved now (a ✅
+ * correction row each, as an admin's ✅ was). Only this phone's own, so two phones never both do it.
+ */
+export async function approvePendingSplits(db: Db, w: Writer): Promise<number> {
+  const rows = await db.getAllAsync<{ id: string }>(
+    "SELECT id FROM v_goods_splits WHERE review IS NULL AND items_json <> '[]' AND device_id = ?",
+    w.deviceId,
+  );
+  let n = 0;
+  for (const r of rows) if (await reviewGoodsSplit(db, w, r.id, 'ok')) n++;
+  return n;
+}
+
+/** The customer of a ledger row and when it happened (for the WhatsApp message after Gemini's list). */
+export async function ledgerCustomer(db: Db, ledgerId: string): Promise<{ customer: CustomerBalance; at: number } | null> {
+  const l = await db.getFirstAsync<{ party_id: string; at: number }>(
+    "SELECT party_id, at FROM v_ledger WHERE id = ? AND party_type = 'customer'",
+    ledgerId,
+  );
+  const customer = l ? await getCustomer(db, l.party_id) : null;
+  return l && customer ? { customer, at: l.at } : null;
 }
 
 /** A Gemini list waiting for an admin (যাচাই), with the বাকি it describes. */

@@ -13,9 +13,7 @@ import { buildLabel } from '../../lib/buildInfo';
 import { useDeleteEntry } from '../../components/DeleteEntry';
 import { TABLE_OF } from '../../db/repo';
 import { entryDeleteText } from '../../domain/delete';
-import { cashDay, getSetup, recentEntries, splitsToReview, todayTotals } from '../../db/repo';
-import { deviceEvents } from '../../db/devices';
-import { adminIds } from '../../domain/devices';
+import { cashDay, getSetup, recentEntries, todayTotals } from '../../db/repo';
 import { today as todayDate } from '../../domain/cash';
 import { canFixRecent, recentLine, type RecentEntry } from '../../domain/recent';
 import { getDevice } from '../../device';
@@ -83,7 +81,6 @@ export default function SaleScreen() {
   /** হাতে ক্যাশ = today's expected cash in hand. */
   const [cash, setCash] = useState<number | null>(null);
   /** v22: Gemini lists waiting for review; shown to admins only. */
-  const [toReview, setToReview] = useState(0);
   /** Offline 🎤: sentences recorded with no internet (read later, confirmed here). */
   const queue = useQueueCounts(db);
   const queued = queue.ready + queue.waiting;
@@ -103,8 +100,6 @@ export default function SaleScreen() {
         setCash((await cashDay(db, todayDate())).expectedPoisha);
         setRecent(await recentEntries(db, 3));
         setShopName((await getSetup(db, getDevice().id)).shopName);
-        const admin = adminIds(await deviceEvents(db)).has(getDevice().id);
-        setToReview(admin ? (await splitsToReview(db)).length : 0);
       })();
     }, [db, synced, reload]),
   );
@@ -187,28 +182,6 @@ export default function SaleScreen() {
               </Txt>
               <Txt wrap size={fontSize.captionLg} weight="semibold" color={colors.bakiInk}>
                 চাপুন, আপডেট করুন। হিসাব সব থাকবে।
-              </Txt>
-            </View>
-            <Icon name="arrow" size={26} color={colors.bakiInk} />
-          </Pressable>
-        )}
-
-        {toReview > 0 && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${toBnDigits(toReview)}টা বাকির জিনিস যাচাই করুন`}
-            onPress={() => nav.push('/review')}
-            style={({ pressed }) => [styles.queueCard, pressed && styles.pressed]}
-          >
-            <View style={styles.queueIcon}>
-              <Icon name="list" size={28} color={colors.onColor} />
-            </View>
-            <View style={styles.flex}>
-              <Txt size={fontSize.label} weight="bold" color={colors.bakiInk}>
-                যাচাই করুন: {toBnDigits(toReview)}টা
-              </Txt>
-              <Txt wrap size={fontSize.captionLg} weight="semibold" color={colors.bakiInk}>
-                বাকির জিনিস জেমিনি আলাদা করেছে
               </Txt>
             </View>
             <Icon name="arrow" size={26} color={colors.bakiInk} />

@@ -7,7 +7,7 @@ import { historyRows, recentEntries } from '../repo';
 import { recentLine } from '../../domain/recent';
 import { splitWords } from '../../domain/goodsSplit';
 import { buildHistory } from '../../domain/history';
-import { bakiToSplit, createVoiceLog, customerByName, customerHistory, ensureDevice, reviewGoodsSplit, saveEntry, saveGoodsSplit, splitsToReview, stockList, wipeCounts, type Db, type Writer } from '../repo';
+import { approvePendingSplits, bakiToSplit, createVoiceLog, ledgerCustomer, customerByName, customerHistory, ensureDevice, reviewGoodsSplit, saveEntry, saveGoodsSplit, splitsToReview, stockList, wipeCounts, type Db, type Writer } from '../repo';
 import { migratedDb, testWriter } from './nodeDb';
 import { DAY0, phoneOf, syncPhone } from './shopHelpers';
 
@@ -74,25 +74,44 @@ describe('the clip sent to Gemini', () => {
   });
 });
 
+/** A list saved by the old app (before Dec 18), still waiting for an admin's যাচাই. */
+async function legacyPending(db: Db, w: Writer, ledgerId: string, deviceId = w.deviceId) {
+  const id = w.newId();
+  const t = w.now();
+  await db.runAsync(
+    `INSERT INTO goods_splits (id, ledger_id, goods, items_json, model, device_name, device_id, created_at, updated_at)
+     VALUES (?, ?, 'এক কেজি ময়দা, একটা কুক', ?, 'm', 'old', ?, ?, ?)`,
+    id, ledgerId, JSON.stringify(ITEMS), deviceId, t, t,
+  );
+  return id;
+}
+
 describe('the customer’s হিসাব', () => {
-  it('shows the products only after an admin approves; balance, stock and entry counts unchanged', async () => {
+  it('shows the products as soon as Gemini’s list is saved (no যাচাই); balance, stock and entry counts unchanged', async () => {
     const { db, w } = await phone();
     const id = await saveBaki(db, w);
     const c = (await customerByName(db, 'সাজু'))!;
     expect((await customerHistory(db, c.id))[0]).toMatchObject({ note: 'এক কেজি ময়দা, একটা কুক', items_json: null });
     const before = await wipeCounts(db);
     const sid = await saveGoodsSplit(db, w, { ledgerId: id, goods: 'এক কেজি ময়দা, একটা কুক', items: ITEMS, model: 'gemini-3.5-flash-lite' });
-    // waiting for review: still the offline text
-    expect((await customerHistory(db, c.id))[0]).toMatchObject({ note: 'এক কেজি ময়দা, একটা কুক', items_json: null });
-    expect(await reviewGoodsSplit(db, w, sid, 'ok')).toBe(true);
     const line = (await customerHistory(db, c.id))[0]!;
     expect(JSON.parse(line.items_json!)).toEqual(ITEMS);
     expect((await customerByName(db, 'সাজু'))!.balance_poisha).toBe(18000);
     expect(await stockList(db)).toEqual([]);
     expect(await wipeCounts(db)).toEqual(before);
-    expect(await db.getFirstAsync('SELECT ledger_id, goods, model, device_id FROM goods_splits WHERE id = ?', sid)).toEqual({
-      ledger_id: id, goods: 'এক কেজি ময়দা, একটা কুক', model: 'gemini-3.5-flash-lite', device_id: 'dev-1',
+    expect(await db.getFirstAsync('SELECT ledger_id, goods, model, review, corrects_id, device_id FROM goods_splits WHERE id = ?', sid)).toEqual({
+      ledger_id: id, goods: 'এক কেজি ময়দা, একটা কুক', model: 'gemini-3.5-flash-lite', review: 'ok', corrects_id: null, device_id: 'dev-1',
     });
+    expect(await splitsToReview(db)).toEqual([]);
+  });
+  it('an empty answer is not approved: the goods stay as said', async () => {
+    const { db, w } = await phone();
+    const id = await saveBaki(db, w);
+    const sid = await saveGoodsSplit(db, w, { ledgerId: id, goods: 'g', items: [], model: null });
+    expect(await db.getFirstAsync('SELECT review FROM goods_splits WHERE id = ?', sid)).toEqual({ review: null });
+    const c = (await customerByName(db, 'সাজু'))!;
+    expect((await customerHistory(db, c.id))[0]).toMatchObject({ note: 'এক কেজি ময়দা, একটা কুক', items_json: null });
+    expect(await approvePendingSplits(db, w)).toBe(0);
   });
   it('rows are append-only', async () => {
     const { db, w } = await phone();
@@ -101,7 +120,7 @@ describe('the customer’s হিসাব', () => {
     await expect(db.runAsync("UPDATE goods_splits SET goods = 'y'")).rejects.toThrow(/append-only/);
     await expect(db.runAsync('DELETE FROM goods_splits')).rejects.toThrow(/append-only/);
   });
-  it('syncs: the admin phone reviews what the other phone split; both show the products after ✅', async () => {
+  it('syncs: the other phone shows the products too, with nothing to approve', async () => {
     const cloud = new FakeCloud();
     const a = await phoneOf('A', cloud);
     const b = await phoneOf('B', cloud, 'shop-uid', DAY0 + 5000);
@@ -109,13 +128,7 @@ describe('the customer’s হিসাব', () => {
     await saveGoodsSplit(a.db, a.w, { ledgerId: id, goods: 'এক কেজি ময়দা, একটা কুক', items: ITEMS, model: 'm' });
     await syncPhone(a);
     await syncPhone(b);
-    const c = (await customerByName(b.db, 'সাজু'))!;
-    expect((await customerHistory(b.db, c.id))[0]!.items_json).toBeNull();
     expect(await bakiToSplit(b.db, b.w.deviceId, 0)).toEqual([]);
-    const [r] = await splitsToReview(b.db);
-    expect(await reviewGoodsSplit(b.db, b.w, r!.id, 'ok')).toBe(true);
-    await syncPhone(b);
-    await syncPhone(a);
     for (const p of [a, b]) {
       const cc = (await customerByName(p.db, 'সাজু'))!;
       expect(JSON.parse((await customerHistory(p.db, cc.id))[0]!.items_json!)).toEqual(ITEMS);
@@ -124,70 +137,58 @@ describe('the customer’s হিসাব', () => {
   });
 });
 
-describe('admin review (যাচাই)', () => {
-  it('lists Gemini’s lists waiting: customer, amount, goods, what was said, the products', async () => {
-    const { db, w } = await phone();
-    const id = await saveBaki(db, w);
-    const sid = await saveGoodsSplit(db, w, { ledgerId: id, goods: 'এক কেজি ময়দা, একটা কুক', items: ITEMS, model: 'm' });
-    expect(await splitsToReview(db)).toEqual([
-      expect.objectContaining({ id: sid, ledger_id: id, customer: 'সাজু', amount_poisha: 18000, goods: 'এক কেজি ময়দা, একটা কুক', said: SAID }),
-    ]);
-    expect(JSON.parse((await splitsToReview(db))[0]!.items_json)).toEqual(ITEMS);
-  });
-  it('not listed: an empty answer, an approved or rejected one, a বাকি deleted or fixed since', async () => {
+describe('lists left waiting from যাচাই (old app)', () => {
+  it('approved once on this phone: a ✅ correction row each, only this phone’s own', async () => {
     const { db, w } = await phone();
     const a = await saveBaki(db, w);
-    await saveGoodsSplit(db, w, { ledgerId: a, goods: 'g', items: [], model: null });
     const b = await saveBaki(db, w);
-    await reviewGoodsSplit(db, w, await saveGoodsSplit(db, w, { ledgerId: b, goods: 'g', items: ITEMS, model: 'm' }), 'ok');
-    const c = await saveBaki(db, w);
-    await reviewGoodsSplit(db, w, await saveGoodsSplit(db, w, { ledgerId: c, goods: 'g', items: ITEMS, model: 'm' }), 'no');
-    const d = await saveBaki(db, w);
-    await saveGoodsSplit(db, w, { ledgerId: d, goods: 'g', items: ITEMS, model: 'm' });
-    await db.runAsync(
-      `INSERT INTO ledger (id, party_id, kind, amount_poisha, note, corrects_id, voided, voice_log_id, device_name, device_id, created_at, updated_at)
-       SELECT 'void-d', party_id, kind, amount_poisha, note, id, 1, voice_log_id, device_name, device_id, created_at + 5000, updated_at + 5000 FROM ledger WHERE id = ?`,
-      d,
-    );
-    expect(await splitsToReview(db)).toEqual([]);
-  });
-  it('❌ keeps the offline text and the বাকি is not sent to Gemini again', async () => {
-    const { db, w } = await phone();
-    const id = await saveBaki(db, w);
-    const sid = await saveGoodsSplit(db, w, { ledgerId: id, goods: 'এক কেজি ময়দা, একটা কুক', items: ITEMS, model: 'm' });
-    expect(await reviewGoodsSplit(db, w, sid, 'no')).toBe(true);
+    const mine = await legacyPending(db, w, a);
+    await legacyPending(db, w, b, 'dev-other');
+    expect(await splitsToReview(db)).toHaveLength(2);
+    expect(await approvePendingSplits(db, w)).toBe(1);
+    expect(await approvePendingSplits(db, w)).toBe(0);
+    expect(await db.getFirstAsync('SELECT review, items_json FROM goods_splits WHERE corrects_id = ?', mine)).toEqual({
+      review: 'ok', items_json: JSON.stringify(ITEMS),
+    });
+    expect((await splitsToReview(db)).map((r) => r.ledger_id)).toEqual([b]);
     const c = (await customerByName(db, 'সাজু'))!;
-    expect((await customerHistory(db, c.id))[0]).toMatchObject({ note: 'এক কেজি ময়দা, একটা কুক', items_json: null });
-    expect(await bakiToSplit(db, w.deviceId, 0)).toEqual([]);
+    const withItems = (await customerHistory(db, c.id)).filter((l) => l.items_json);
+    expect(withItems).toHaveLength(1);
   });
-  it('a review is a new row (corrects_id), by this phone; a second review of the same list does nothing', async () => {
+  it('a ❌ given before stays ❌', async () => {
     const { db, w } = await phone();
     const id = await saveBaki(db, w);
-    const sid = await saveGoodsSplit(db, w, { ledgerId: id, goods: 'g', items: ITEMS, model: 'm' });
-    expect(await reviewGoodsSplit(db, w, sid, 'ok')).toBe(true);
-    expect(await reviewGoodsSplit(db, w, sid, 'no')).toBe(false);
-    expect(await db.getAllAsync('SELECT corrects_id, review, items_json, ledger_id, device_id FROM goods_splits ORDER BY created_at, id')).toEqual([
-      { corrects_id: null, review: null, items_json: JSON.stringify(ITEMS), ledger_id: id, device_id: 'dev-1' },
-      { corrects_id: sid, review: 'ok', items_json: JSON.stringify(ITEMS), ledger_id: id, device_id: 'dev-1' },
-    ]);
+    expect(await reviewGoodsSplit(db, w, await legacyPending(db, w, id), 'no')).toBe(true);
+    expect(await approvePendingSplits(db, w)).toBe(0);
+    expect((await recentEntries(db, 1))[0]!.split_state).toBe('no');
   });
 });
 
-describe('home শেষ entry and খাতা show the approved products', () => {
-  it('home: the offline text until ✅, then one product per line', async () => {
+describe('ledgerCustomer (WhatsApp after Gemini)', () => {
+  it('the বাকি’s customer with the balance now, and when the বাকি was', async () => {
     const { db, w } = await phone();
     const id = await saveBaki(db, w);
-    const sid = await saveGoodsSplit(db, w, { ledgerId: id, goods: 'এক কেজি ময়দা, একটা কুক', items: ITEMS, model: 'm' });
+    const l = (await ledgerCustomer(db, id))!;
+    expect(l.customer).toMatchObject({ name: 'সাজু', balance_poisha: 18000 });
+    expect(typeof l.at).toBe('number');
+    expect(await ledgerCustomer(db, 'nope')).toBeNull();
+  });
+});
+
+describe('home শেষ entry and খাতা show the products', () => {
+  it('home: one product per line once Gemini’s list is in', async () => {
+    const { db, w } = await phone();
+    const id = await saveBaki(db, w);
     expect(recentLine((await recentEntries(db, 3))[0]!).detail).toBe('এক কেজি ময়দা, একটা কুক');
-    await reviewGoodsSplit(db, w, sid, 'ok');
+    await saveGoodsSplit(db, w, { ledgerId: id, goods: 'এক কেজি ময়দা, একটা কুক', items: ITEMS, model: 'm' });
     const line = recentLine((await recentEntries(db, 3))[0]!);
     expect(line.detail).toBe('ময়দা · ১ কেজি · ৳ ৯০\nকোক · ১ পিস · ৳ ৯০');
     expect(line.words).toBe(`সাজু বাকি ১৮০ টাকা: ${splitWords(ITEMS)}।`);
   });
-  it('খাতা: the same after ✅', async () => {
+  it('খাতা: the same', async () => {
     const { db, w } = await phone();
     const id = await saveBaki(db, w);
-    await reviewGoodsSplit(db, w, await saveGoodsSplit(db, w, { ledgerId: id, goods: 'g', items: ITEMS, model: 'm' }), 'ok');
+    await saveGoodsSplit(db, w, { ledgerId: id, goods: 'g', items: ITEMS, model: 'm' });
     const items = buildHistory(await historyRows(db, 0, w.now() + 1000));
     const baki = items.find((i) => i.kind === 'baki')!;
     expect(recentLine(baki).detail).toBe('ময়দা · ১ কেজি · ৳ ৯০\nকোক · ১ পিস · ৳ ৯০');
@@ -195,7 +196,7 @@ describe('home শেষ entry and খাতা show the approved products', () 
 });
 
 describe('split_state on every list (the ring)', () => {
-  it('null → review → ok, the same on home, খাতা and the customer’s হিসাব; an empty answer = empty; ❌ = no', async () => {
+  it('null → ok, the same on home, খাতা and the customer’s হিসাব; an empty answer = empty', async () => {
     const { db, w } = await phone();
     const c = async () => (await customerByName(db, 'সাজু'))!.id;
     const states = async () => [
@@ -205,16 +206,10 @@ describe('split_state on every list (the ring)', () => {
     ];
     const id = await saveBaki(db, w);
     expect(await states()).toEqual([null, null, null]);
-    const sid = await saveGoodsSplit(db, w, { ledgerId: id, goods: 'g', items: ITEMS, model: 'm' });
-    expect(await states()).toEqual(['review', 'review', 'review']);
-    await reviewGoodsSplit(db, w, sid, 'ok');
+    await saveGoodsSplit(db, w, { ledgerId: id, goods: 'g', items: ITEMS, model: 'm' });
     expect(await states()).toEqual(['ok', 'ok', 'ok']);
     const b = await saveBaki(db, w);
     await saveGoodsSplit(db, w, { ledgerId: b, goods: 'g', items: [], model: null });
     expect((await recentEntries(db, 1))[0]!.split_state).toBe('empty');
-    const d = await saveBaki(db, w);
-    await reviewGoodsSplit(db, w, await saveGoodsSplit(db, w, { ledgerId: d, goods: 'g', items: ITEMS, model: 'm' }), 'no');
-    expect((await recentEntries(db, 1))[0]!.split_state).toBe('no');
   });
 });
-

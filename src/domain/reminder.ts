@@ -86,8 +86,8 @@ export function entryText(
 }
 
 /**
- * After an admin approves Gemini's product list for a বাকি (যাচাই ✅): what the বাকি was for,
- * one product per line ("ময়দা · ১ কেজি · ৳ ৯০"), and the balance now. `day` = "আজ" / "গতকাল" / "১২ ডিসেম্বর".
+ * After Gemini's product list for a বাকি: what the বাকি was for, a blank line, one product per
+ * line ("ময়দা · ১ কেজি · ৳ ৯০"), a blank line, and the balance now. `day` = "আজ" / "গতকাল" / "১২ ডিসেম্বর".
  */
 export function goodsText(
   day: string,
@@ -99,7 +99,9 @@ export function goodsText(
   const shop = shopName?.trim();
   return [
     `${shop ? `${shop} থেকে` : 'দোকান থেকে'} বলছি। ${day} ${formatNumber(amountPoisha / 100)} টাকা বাকির জিনিস:`,
+    '',
     ...lines.map((l) => `• ${l}`),
+    '',
     `${balanceLine(balancePoisha)} ধন্যবাদ।`,
   ].join('\n');
 }
