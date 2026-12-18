@@ -20,19 +20,20 @@ import { colors, fontSize, radius, size, spacing } from '../theme/tokens';
 const WA_GREEN = '#1F8F4E';
 
 /**
- * বাকির মেসেজ: one customer who owes at a time. "WhatsApp এ পাঠান" opens WhatsApp at their number
- * with the message typed in; the shopkeeper taps Send there and comes back, and the next one shows.
- * Nothing is sent by the app itself and nothing is saved.
+ * বাকির মেসেজ: everyone who owes and has a WhatsApp number (most owed first), each with its own
+ * green button that opens WhatsApp at their number with the message typed in; the shopkeeper taps
+ * Send there. Coming back marks that row ✓ (only while this screen is open). Below: those who owe
+ * but have no number; tapping one opens their screen to add it. Nothing is sent by the app itself
+ * and nothing is saved.
  */
 export default function RemindScreen() {
   const db = useSQLiteContext();
   const [ready, setReady] = useState<CustomerBalance[] | null>(null);
   const [noPhone, setNoPhone] = useState<CustomerBalance[]>([]);
   const [shop, setShop] = useState<string | null>(null);
-  const [at, setAt] = useState(0);
-  const [sent, setSent] = useState(0);
-  /** WhatsApp was opened for the current one: coming back to the app moves on. */
-  const opened = useRef(false);
+  const [sent, setSent] = useState<ReadonlySet<string>>(new Set());
+  /** WhatsApp was opened for this customer: coming back to the app marks them sent. */
+  const opened = useRef<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -41,46 +42,44 @@ export default function RemindScreen() {
         const r = reminderList(all);
         setShop(setup.shopName);
         setNoPhone(r.noPhone);
-        // keep the place when coming back from a customer's screen; a number just given joins the end
-        setReady((prev) => (prev ? [...prev, ...r.ready.filter((x) => !prev.some((p) => p.id === x.id))] : r.ready));
+        setReady(r.ready);
       })();
     }, [db]),
   );
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
-      if (s !== 'active' || !opened.current) return;
-      opened.current = false;
-      setSent((n) => n + 1);
-      setAt((i) => i + 1);
+      const id = opened.current;
+      if (s !== 'active' || !id) return;
+      opened.current = null;
+      setSent((prev) => new Set(prev).add(id));
     });
     return () => sub.remove();
   }, []);
 
   const list = ready ?? [];
-  const c = list[at];
-  const text = c ? reminderText(c.balance_poisha, shop) : '';
-  const done = ready !== null && !c;
 
-  const send = async () => {
-    if (!c?.phone) return;
+  const send = async (c: CustomerBalance) => {
+    if (!c.phone) return;
     // set first: WhatsApp may cover the app before openWhatsapp returns
-    opened.current = true;
-    if (await openWhatsapp(c.phone, text)) return;
-    opened.current = false;
+    opened.current = c.id;
+    if (await openWhatsapp(c.phone, reminderText(c.balance_poisha, shop))) return;
+    opened.current = null;
     void speak('এই ফোনে হোয়াটসঅ্যাপ পাওয়া গেল না।');
   };
 
   const words = () => {
     if (ready === null) return '';
-    if (!list.length) return 'নম্বর আছে এমন কারো কাছে বাকি নেই।' + noPhoneWords();
-    if (done) return `শেষ। ${formatNumber(sent)} জনকে হোয়াটসঅ্যাপ খোলা হয়েছে।` + noPhoneWords();
+    const missing = noPhone.length ? ` ${formatNumber(noPhone.length)} জনের নম্বর নেই, নিচে তাদের নাম চেপে নম্বর দিন।` : '';
+    if (!list.length) return 'নম্বর আছে এমন কারো কাছে বাকি নেই।' + missing;
+    const done = list.filter((c) => sent.has(c.id)).length;
     return (
-      `বাকির মেসেজ। ${formatNumber(list.length)} জনের মধ্যে ${formatNumber(at + 1)} নম্বর: ${c!.name}, বাকি ${formatNumber(c!.balance_poisha / 100)} টাকা। ` +
-      'সবুজ বোতাম চাপলে হোয়াটসঅ্যাপ খুলবে, মেসেজ লেখা থাকবে। সেখানে পাঠান চাপলে অ্যাপে ফিরে আসবে, পরের জন আসবে। পাঠাতে না চাইলে বাদ দিন চাপুন।'
+      `বাকির মেসেজ। ${formatNumber(list.length)} জনের হোয়াটসঅ্যাপ নম্বর আছে` +
+      (done ? `, ${formatNumber(done)} জনকে পাঠানো হয়েছে।` : '।') +
+      ' নামের পাশে সবুজ বোতাম চাপলে হোয়াটসঅ্যাপ খুলবে, মেসেজ লেখা থাকবে। সেখানে পাঠান চাপুন, তারপর অ্যাপে ফিরে আসুন।' +
+      missing
     );
   };
-  const noPhoneWords = () => (noPhone.length ? ` ${formatNumber(noPhone.length)} জনের নম্বর নেই।` : '');
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -101,62 +100,46 @@ export default function RemindScreen() {
           </Txt>
         )}
 
-        {c && (
+        {list.length > 0 && (
           <View style={styles.card}>
-            <Txt size={fontSize.label} weight="semibold" color={colors.muted}>
-              {formatNumber(list.length)} জনের মধ্যে {formatNumber(at + 1)}
+            <Txt wrap size={fontSize.label} weight="bold" color={colors.sale}>
+              WhatsApp নম্বর আছে ({formatNumber(list.length)} জন)
             </Txt>
-            <View style={styles.who}>
-              <Avatar name={c.name} />
-              <View style={styles.flex}>
-                <Txt wrap size={fontSize.heading} weight="bold">
-                  {c.name}
-                </Txt>
-                <Txt size={fontSize.amount} weight="bold" color={colors.bakiInk}>
-                  {formatTaka(c.balance_poisha)}
-                </Txt>
-              </View>
-            </View>
-            <View style={styles.bubble}>
-              <Txt wrap size={fontSize.body} weight="medium">
-                {text}
-              </Txt>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${c.name} কে হোয়াটসঅ্যাপে পাঠান`}
-              onPress={() => void send()}
-              style={({ pressed }) => [styles.wa, pressed && styles.pressed]}
-            >
-              <Icon name="chat" size={32} color={colors.onColor} />
-              <Txt size={fontSize.button} weight="bold" color={colors.onColor}>
-                WhatsApp এ পাঠান
-              </Txt>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setAt((i) => i + 1)}
-              style={({ pressed }) => [styles.skip, pressed && styles.pressed]}
-            >
-              <Txt size={fontSize.label} weight="bold">
-                বাদ দিন, পরের জন
-              </Txt>
-              <Icon name="forward" size={24} color={colors.ink} />
-            </Pressable>
-          </View>
-        )}
-
-        {done && list.length > 0 && (
-          <View style={styles.card}>
-            <Icon name="check" size={48} color={colors.sale} strokeWidth={2.6} />
-            <Txt wrap size={fontSize.heading} weight="bold">
-              শেষ! {formatNumber(sent)} জনকে WhatsApp খোলা হয়েছে
-            </Txt>
-            <Pressable accessibilityRole="button" onPress={() => nav.back()} style={({ pressed }) => [styles.skip, pressed && styles.pressed]}>
-              <Txt size={fontSize.label} weight="bold">
-                ফিরে যান
-              </Txt>
-            </Pressable>
+            {list.map((c) => {
+              const done = sent.has(c.id);
+              return (
+                <View key={c.id} style={styles.row}>
+                  <Avatar name={c.name} />
+                  <View style={styles.flex}>
+                    <Txt wrap size={fontSize.body} weight="semibold">
+                      {c.name}
+                    </Txt>
+                    <Txt size={fontSize.body} weight="bold" color={colors.bakiInk}>
+                      {formatTaka(c.balance_poisha)}
+                    </Txt>
+                    {done && (
+                      <View style={styles.sentRow}>
+                        <Icon name="check" size={18} color={colors.sale} strokeWidth={2.6} />
+                        <Txt size={fontSize.label} weight="bold" color={colors.sale}>
+                          পাঠানো হয়েছে
+                        </Txt>
+                      </View>
+                    )}
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${c.name} কে হোয়াটসঅ্যাপে বাকির মেসেজ পাঠান`}
+                    onPress={() => void send(c)}
+                    style={({ pressed }) => [styles.wa, done && styles.waDone, pressed && styles.pressed]}
+                  >
+                    <Icon name="chat" size={24} color={done ? WA_GREEN : colors.onColor} />
+                    <Txt size={fontSize.label} weight="bold" color={done ? WA_GREEN : colors.onColor}>
+                      {done ? 'আবার' : 'পাঠান'}
+                    </Txt>
+                  </Pressable>
+                </View>
+              );
+            })}
           </View>
         )}
 
@@ -195,29 +178,21 @@ const styles = StyleSheet.create({
   square: { width: size.iconButton, height: size.iconButton, borderRadius: radius.icon, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   listen: { width: size.iconButton, height: size.iconButton, borderRadius: radius.pill, backgroundColor: colors.dark, alignItems: 'center', justifyContent: 'center' },
   body: { paddingHorizontal: spacing.screen, paddingBottom: spacing.xl, gap: spacing.md },
-  card: { backgroundColor: colors.surface, borderRadius: radius.card, padding: spacing.screen, gap: spacing.md, alignItems: 'stretch' },
-  who: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  bubble: { backgroundColor: colors.saleTint, borderRadius: radius.sm, padding: spacing.md },
+  card: { backgroundColor: colors.bg, borderRadius: radius.card, gap: spacing.sm },
+  sentRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   wa: {
-    height: 68,
+    minHeight: 56,
+    minWidth: 104,
     borderRadius: radius.button,
     backgroundColor: WA_GREEN,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.sm,
-  },
-  skip: {
-    minHeight: size.iconButton,
-    borderRadius: radius.button,
-    backgroundColor: colors.bg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
+    gap: spacing.xs,
     paddingHorizontal: spacing.md,
   },
+  waDone: { backgroundColor: colors.surface, borderWidth: 2, borderColor: WA_GREEN },
   missing: { backgroundColor: colors.bakiTint, borderRadius: radius.card, padding: spacing.screen, gap: spacing.sm },
-  row: { minHeight: size.iconButton, backgroundColor: colors.surface, borderRadius: radius.sm, paddingHorizontal: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  row: { minHeight: size.iconButton, backgroundColor: colors.surface, borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   pressed: { opacity: 0.85 },
 });
