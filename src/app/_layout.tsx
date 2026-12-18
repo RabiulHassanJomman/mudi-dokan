@@ -41,6 +41,7 @@ export default function RootLayout() {
         <Stack.Screen name="tutorial" options={{ animation: 'fade' }} />
         <Stack.Screen name="pick" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="customer/[id]" />
+        <Stack.Screen name="remind" />
         <Stack.Screen name="import" />
         <Stack.Screen name="cash" />
         <Stack.Screen name="cash-count" />

@@ -9,6 +9,8 @@ export type IconName =
   | 'wallet' | 'edit' | 'forward' | 'up' | 'equals' | 'undo'
   // delete (🗑 মুছুন)
   | 'trash'
+  // বাকির মেসেজ (WhatsApp)
+  | 'chat'
   // মাসের হিসাব
   | 'chart'
   // মাল tab: past days
@@ -128,6 +130,7 @@ export function Icon({ name, size = 24, color, strokeWidth = 1.8 }: Props) {
       )}
       {name === 'alert' && <Path {...p} d="M12 8v5M12 17h.01" />}
       {name === 'trash' && <Path {...p} d="M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v6 M14 11v6" />}
+      {name === 'chat' && <Path {...p} d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H10l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M8 10h8 M8 13h5" />}
       {name === 'arrow' && <Path {...p} d="M5 12h14M13 6l6 6-6 6" />}
       {name === 'phone' && <Path {...p} d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" />}
       {name === 'person' && (

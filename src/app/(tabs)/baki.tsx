@@ -47,6 +47,7 @@ export default function BakiScreen() {
     (
       `বাকি খাতা। মোট পাবো ${formatNumber(total / 100)} টাকা। ` +
         (owing.length ? owing.slice(0, 5).map(balanceWords).join(' ') : 'কারো কাছে বাকি নেই।') +
+        (owing.length ? ' হোয়াটসঅ্যাপে বাকির মেসেজ পাঠাতে উপরের সবুজ বোতাম চাপুন।' : '') +
         ' নামে চাপলে শুনবেন আর হিসাব খুলবে। নাম বদলাতে পেনসিল চাপুন। বাকি বা জমা বলতে নিচের বোতাম চাপুন।'
     );
 
@@ -62,6 +63,19 @@ export default function BakiScreen() {
           {formatTaka(total)}
         </Txt>
       </View>
+      {owing.length > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => nav.push('/remind')}
+          style={({ pressed }) => [styles.remind, pressed && styles.pressed]}
+        >
+          <Icon name="chat" size={28} color={colors.saleDark} />
+          <Txt size={fontSize.label} weight="bold" color={colors.saleDark} style={styles.flex}>
+            বাকির মেসেজ পাঠান (WhatsApp)
+          </Txt>
+          <Icon name="forward" size={24} color={colors.saleDark} />
+        </Pressable>
+      )}
 
       <FlatList
         data={list}
@@ -136,6 +150,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
+  },
+  remind: {
+    marginHorizontal: spacing.screen,
+    marginBottom: spacing.sm,
+    minHeight: size.iconButton,
+    borderRadius: radius.button,
+    backgroundColor: colors.saleTint,
+    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   list: { paddingHorizontal: spacing.screen, gap: spacing.sm, paddingBottom: spacing.md },
   row: {
