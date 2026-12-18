@@ -56,8 +56,19 @@ export function recentLine(e: RecentEntry): RecentLine {
   const qty = e.quantity !== null && e.unit ? formatQty(e.quantity, e.unit) : '';
   const sayQty = e.quantity !== null && e.unit ? spokenQty(e.quantity, e.unit) : '';
   const money = taka(e.amount_poisha);
+  // Gemini's products: a বাকি's, and (Dec 18) a spoken নগদ বিক্রি, মাল কেনা or খরচ's, one per line
+  const items = e.kind === 'baki' || e.kind === 'sale' || e.kind === 'purchase' || e.kind === 'expense' ? splitItems(e.items_json ?? null) : null;
   switch (e.kind) {
     case 'sale': {
+      if (items) {
+        const who = e.customer ? `, ${e.customer}${e.credit ? ', বাকিতে' : ''}` : '';
+        return {
+          title: e.customer ? `নগদ বিক্রি · ${e.customer}` : 'নগদ বিক্রি',
+          detail: items.map(splitLine).join('\n'),
+          badge: e.credit ? 'বাকি' : null,
+          words: `বিক্রি: ${splitWords(items)}${who}, ${money}।`,
+        };
+      }
       const one = e.lines === 1;
       const who = e.customer ? `, ${e.customer}${e.credit ? ', বাকিতে' : ''}` : '';
       return {
@@ -70,7 +81,6 @@ export function recentLine(e: RecentEntry): RecentLine {
     }
     case 'baki': {
       // approved products: one per line, under the name
-      const items = splitItems(e.items_json ?? null);
       if (items) return { title: e.title, detail: items.map(splitLine).join('\n'), badge: 'বাকি', words: `${e.title} বাকি ${money}: ${splitWords(items)}।` };
       // the goods under the name (shown on home and in খাতা), read after the amount
       return e.note
@@ -80,10 +90,12 @@ export function recentLine(e: RecentEntry): RecentLine {
     case 'joma':
       return { title: e.title, detail: 'জমা দিল', badge: 'জমা', words: `${e.title} জমা দিল ${money}।` };
     case 'expense':
+      if (items) return { title: e.title, detail: items.map(splitLine).join('\n'), badge: 'খরচ', words: `খরচ: ${splitWords(items)}, ${money}।` };
       return { title: e.title, detail: 'খরচ', badge: 'খরচ', words: `খরচ: ${e.title}, ${money}।` };
     case 'owner_withdrawal':
       return { title: e.title, detail: 'মালিক নিল', badge: 'মালিক নিল', words: `${e.title} নিল ${money}।` };
     case 'purchase':
+      if (items) return { title: 'মাল কেনা', detail: items.map(splitLine).join('\n'), badge: 'কেনা', words: `কেনা: ${splitWords(items)}, ${money}।` };
       return {
         title: e.title,
         detail: qty ? `কেনা · ${qty}` : 'কেনা',

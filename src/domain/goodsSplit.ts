@@ -70,7 +70,7 @@ export function splitWarning(items: readonly SplitItem[], amountPoisha: number):
  * The ring on a বাকি's icon (Dec 18, user asked): where its goods are on the way to products.
  * waiting ¼ → sending ½ (spins) → review ¾ → approved (full, green); rejected / failed (full, red).
  */
-export type SplitStage = 'waiting' | 'sending' | 'review' | 'approved' | 'rejected' | 'failed';
+export type SplitStage = 'waiting' | 'sending' | 'review' | 'approved' | 'rejected' | 'failed' | 'done';
 
 /** The latest Gemini list of a বাকি (v_goods_splits): null = none yet. */
 export type SplitState = 'review' | 'ok' | 'no' | 'empty' | null;
@@ -82,7 +82,11 @@ export const STAGE_WORDS: Record<SplitStage, string> = {
   approved: 'যাচাই হয়েছে',
   rejected: 'যাচাইয়ে বাতিল',
   failed: 'জেমিনি আলাদা করতে পারেনি',
+  done: 'জেমিনি আলাদা করেছে',
 };
+
+/** Spoken entries Gemini splits without a যাচাই (Dec 18): ring = sending, done or failed only. */
+const NO_REVIEW_KINDS = new Set(['sale', 'purchase', 'expense']);
 
 /**
  * since: when this phone started sending বাকি to Gemini (older ones without a list are never
@@ -92,6 +96,11 @@ export function splitStage(
   e: { id: string; kind: string; note?: string | null; split_state?: SplitState | string; at: number },
   o: { since: number | null; sending: ReadonlySet<string> },
 ): SplitStage | null {
+  if (NO_REVIEW_KINDS.has(e.kind)) {
+    if (e.split_state === 'empty') return 'failed';
+    if (e.split_state) return 'done';
+    return o.sending.has(e.id) ? 'sending' : null;
+  }
   if (e.kind !== 'baki' || !e.note?.trim()) return null;
   switch (e.split_state) {
     case 'ok':

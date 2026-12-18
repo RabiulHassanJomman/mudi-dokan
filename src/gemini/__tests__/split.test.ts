@@ -43,6 +43,17 @@ describe('splitRequest', () => {
     expect(text).not.toContain('ময়দা, একটা কুক');
     expect(r.systemInstruction.parts[0]!.text).toMatch(/audio/);
   });
+  it('the kind of entry is named: বাকি by default, নগদ বিক্রি, মাল কেনা, খরচ (things, not only products)', () => {
+    const sys = (kind?: SplitInput['kind'], audio: SplitInput['audio'] = null) => splitRequest('m', { ...input, kind, audio }).systemInstruction.parts[0]!.text;
+    expect(sys()).toContain('বাকি (credit)');
+    expect(sys('sale', AUDIO)).toContain('নগদ বিক্রি (cash sale)');
+    expect(sys('purchase')).toContain('মাল কেনা (stock bought for the shop)');
+    expect(sys('expense', AUDIO)).toContain('খরচ (shop expense)');
+    expect(sys('expense')).toMatch(/not only products/);
+    expect(sys('sale')).not.toContain('বাকি');
+    const parts = splitRequest('m', { ...input, kind: 'sale', audio: AUDIO }).contents[0]!.parts as Array<{ text?: string }>;
+    expect(parts[1]!.text).toContain('audio: the নগদ বিক্রি above');
+  });
   it('a 2.x model gets thinkingBudget 0', () => {
     expect(splitRequest('gemini-2.5-flash-lite', input).generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
   });

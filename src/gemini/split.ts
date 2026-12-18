@@ -31,29 +31,51 @@ export interface SplitInput {
   knownProducts: readonly string[];
   /** The বাকি's voice clip: sent instead of goods / said when there is one. */
   audio: { mimeType: string; base64: string } | null;
+  /** Default বাকি. */
+  kind?: SplitKind;
 }
 
-const SYSTEM = `You split a Bangladeshi grocery shop's বাকি (credit) goods into products.
-You get "goods": the goods text the shopkeeper confirmed, and maybe "said": the whole sentence that was spoken (it may have per-item prices).
+/** What was said (Dec 18): a বাকি, or a নগদ বিক্রি / মাল কেনা / খরচ split the same way. */
+export type SplitKind = 'baki' | 'sale' | 'purchase' | 'expense';
+
+const KIND_WORDS: Record<SplitKind, string> = {
+  baki: 'বাকি (credit)',
+  sale: 'নগদ বিক্রি (cash sale)',
+  purchase: 'মাল কেনা (stock bought for the shop)',
+  expense: 'খরচ (shop expense)',
+};
+const KIND_LABEL: Record<SplitKind, string> = { baki: 'বাকি', sale: 'নগদ বিক্রি', purchase: 'মাল কেনা', expense: 'খরচ' };
+/** Words in the sentence that are not items, per kind. */
+const NOT_ITEMS: Record<SplitKind, string> = {
+  baki: "The customer's name, verbs, বাকি, টাকা and the total are not items.",
+  sale: 'Verbs, নগদ, বিক্রি, টাকা and the total are not items.',
+  purchase: "Verbs, কেনা, the supplier's name, টাকা and the total are not items.",
+  expense: 'Verbs, খরচ, টাকা and the total are not items.',
+};
+
+const LINES = `- quantity: the number said for that product (একটা/একটি = 1, দুইটা = 2, হাফ/আধা = 0.5, দেড় = 1.5); null if no number was said.
+- unit: kg, g, litre, ml, piece (টা/টি/পিস or a count), packet (প্যাকেট), dozen (ডজন), hali (হালি), bosta (বস্তা); null if no unit or count was said.
+- unitPrice: taka per unit only when said ("১০ টাকা করে", "কেজি ৬০"); else null.
+- total: taka for that line only when said for that line, or quantity × unitPrice; else null.`;
+
+const things = (k: SplitKind) =>
+  k === 'expense' ? ' The items of a খরচ are things or services paid for (চা, নাস্তা, বিদ্যুৎ বিল, ভাড়া), not only products.' : '';
+
+const textSystem = (k: SplitKind) => `You split a Bangladeshi grocery shop's ${KIND_WORDS[k]} goods into products.
+You get "goods": the goods text the shopkeeper confirmed, and maybe "said": the whole sentence that was spoken (it may have per-item prices).${things(k)}
 Return one item per product, in the order said:
 - product: the product name in Bangla script, as said, without quantity or price words. If it is clearly one of "known products", write it exactly that way. Fix obvious speech-to-text slips only when sure ("কুক" → "কোক"); else keep it as said.
-- quantity: the number said for that product (একটা/একটি = 1, দুইটা = 2, হাফ/আধা = 0.5, দেড় = 1.5); null if no number was said.
-- unit: kg, g, litre, ml, piece (টা/টি/পিস or a count), packet (প্যাকেট), dozen (ডজন), hali (হালি), bosta (বস্তা); null if no unit or count was said.
-- unitPrice: taka per unit only when said ("১০ টাকা করে", "কেজি ৬০"); else null.
-- total: taka for that line only when said for that line, or quantity × unitPrice; else null.
-NEVER invent a price. The total of the whole বাকি is given only for context: do not split it among items.
-Only products from "goods": never add one that is not there. Words that are not products (verbs, names, টাকা) are not items.`;
+${LINES}
+NEVER invent a price. The total of the whole ${KIND_LABEL[k]} is given only for context: do not split it among items.
+Only products from "goods" (or, when "goods" is empty, from "said"): never add one that is not there. ${NOT_ITEMS[k]}`;
 
-const AUDIO_SYSTEM = `You split a Bangladeshi grocery shop's বাকি (credit) into products.
-You get audio: the shopkeeper saying one বাকি in Bangla (a customer's name, the goods, maybe prices and a total).
+const audioSystem = (k: SplitKind) => `You split a Bangladeshi grocery shop's ${KIND_WORDS[k]} into products.
+You get audio: the shopkeeper saying one ${KIND_LABEL[k]} in Bangla (the goods, maybe prices and a total).${things(k)}
 Return one item per product, in the order said:
 - product: the product name in Bangla script, without quantity or price words. If it is clearly one of "known products", write it exactly that way.
-- quantity: the number said for that product (একটা/একটি = 1, দুইটা = 2, হাফ/আধা = 0.5, দেড় = 1.5); null if no number was said.
-- unit: kg, g, litre, ml, piece (টা/টি/পিস or a count), packet (প্যাকেট), dozen (ডজন), hali (হালি), bosta (বস্তা); null if no unit or count was said.
-- unitPrice: taka per unit only when said ("১০ টাকা করে", "কেজি ৬০"); else null.
-- total: taka for that line only when said for that line, or quantity × unitPrice; else null.
-NEVER invent a price. The total of the whole বাকি is given only for context: do not split it among items.
-Only products said in the audio: never add one that is not there. The customer's name, verbs, বাকি, টাকা and the total are not items.`;
+${LINES}
+NEVER invent a price. The total of the whole ${KIND_LABEL[k]} is given only for context: do not split it among items.
+Only products said in the audio: never add one that is not there; if no goods are said, return no items. ${NOT_ITEMS[k]}`;
 
 const schema = {
   type: 'object',
@@ -83,12 +105,13 @@ export function splitRequest(model: string, input: SplitInput) {
     `known products: ${input.knownProducts.slice(0, 300).join(', ') || '(none)'}`,
   ];
   const generationConfig = { temperature: 0, responseMimeType: 'application/json', responseJsonSchema: schema, thinkingConfig };
+  const kind = input.kind ?? 'baki';
   if (input.audio) {
     return {
-      systemInstruction: { parts: [{ text: AUDIO_SYSTEM }] },
+      systemInstruction: { parts: [{ text: audioSystem(kind) }] },
       contents: [{
         role: 'user',
-        parts: [{ inlineData: { mimeType: input.audio.mimeType, data: input.audio.base64 } }, { text: `audio: the বাকি above\n${context.join('\n')}` }],
+        parts: [{ inlineData: { mimeType: input.audio.mimeType, data: input.audio.base64 } }, { text: `audio: the ${KIND_LABEL[kind]} above\n${context.join('\n')}` }],
       }],
       generationConfig,
     };
@@ -99,7 +122,7 @@ export function splitRequest(model: string, input: SplitInput) {
     ...context,
   ];
   return {
-    systemInstruction: { parts: [{ text: SYSTEM }] },
+    systemInstruction: { parts: [{ text: textSystem(kind) }] },
     contents: [{ role: 'user', parts: [{ text: lines.join('\n') } as { text?: string; inlineData?: { mimeType: string; data: string } }] }],
     generationConfig,
   };

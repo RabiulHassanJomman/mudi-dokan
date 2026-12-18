@@ -724,8 +724,8 @@ export const recentEntries = (db: Db, limit = 3) =>
               MAX(${CLIP_SQL}) AS audio_path,
               MAX(s.at) AS created_at,
               NULL AS note,
-              NULL AS items_json,
-              NULL AS split_state
+              (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = COALESCE(s.basket_id, s.id) ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS items_json,
+              (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END FROM v_goods_splits g WHERE g.ledger_id = COALESCE(s.basket_id, s.id) ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS split_state
        FROM (SELECT * FROM v_sales ORDER BY at, line_no) s
        JOIN products p ON p.id = s.product_id
        LEFT JOIN customers c ON c.id = s.customer_id
@@ -740,13 +740,13 @@ export const recentEntries = (db: Db, limit = 3) =>
        LEFT JOIN voice_logs v ON v.id = l.voice_log_id
        WHERE l.basket_id IS NULL AND l.sale_id IS NULL
      UNION ALL
-       SELECT 'expense', e.id, e.item, 0, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, e.at, NULL, NULL, NULL
+       SELECT 'expense', e.id, e.item, 0, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, e.at, NULL, (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = e.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1), (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END FROM v_goods_splits g WHERE g.ledger_id = e.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1)
        FROM v_expenses e LEFT JOIN voice_logs v ON v.id = e.voice_log_id
      UNION ALL
        SELECT 'owner_withdrawal', o.id, COALESCE(o.person, 'মালিক'), 0, NULL, NULL, o.amount_poisha, 0, NULL, ${CLIP_SQL}, o.at, NULL, NULL, NULL
        FROM v_owner_withdrawals o LEFT JOIN voice_logs v ON v.id = o.voice_log_id
      UNION ALL
-       SELECT 'purchase', pu.id, COALESCE(pu.note, p.name), 0, NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, pu.at, NULL, NULL, NULL
+       SELECT 'purchase', pu.id, COALESCE(pu.note, p.name), 0, NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, pu.at, NULL, (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = pu.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1), (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END FROM v_goods_splits g WHERE g.ledger_id = pu.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1)
        FROM v_purchases pu JOIN products p ON p.id = pu.product_id
        LEFT JOIN voice_logs v ON v.id = pu.voice_log_id
      )
@@ -1042,7 +1042,8 @@ export const historyRows = (db: Db, start: number, end: number) =>
               NULL AS kind, s.basket_id, s.line_no, NULL AS sale_id, COALESCE(s.note, CASE WHEN s.product_id = '${GOODS_PRODUCT_ID}' THEN 'নগদ বিক্রি' ELSE p.name END) AS title,
               CASE WHEN s.product_id <> '${GOODS_PRODUCT_ID}' THEN s.quantity END AS quantity,
               CASE WHEN s.product_id <> '${GOODS_PRODUCT_ID}' THEN p.unit END AS unit,
-              s.amount_poisha, s.credit, c.name AS customer, ${CLIP_SQL} AS audio_path, NULL AS from_poisha, s.device_id, NULL AS note, NULL AS items_json, NULL AS split_state
+              s.amount_poisha, s.credit, c.name AS customer, ${CLIP_SQL} AS audio_path, NULL AS from_poisha, s.device_id, NULL AS note,
+              (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = COALESCE(s.basket_id, s.id) ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS items_json, (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END FROM v_goods_splits g WHERE g.ledger_id = COALESCE(s.basket_id, s.id) ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS split_state
        FROM sales s JOIN products p ON p.id = s.product_id
        LEFT JOIN customers c ON c.id = s.customer_id LEFT JOIN voice_logs v ON v.id = s.voice_log_id
      UNION ALL
@@ -1055,7 +1056,7 @@ export const historyRows = (db: Db, start: number, end: number) =>
        WHERE l.party_type = 'customer'
      UNION ALL
        SELECT 'expenses', e.id, e.corrects_id, e.voided, COALESCE(e.entry_at, e.created_at), e.created_at,
-              NULL, NULL, NULL, NULL, e.item, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, e.device_id, NULL, NULL, NULL
+              NULL, NULL, NULL, NULL, e.item, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, e.device_id, NULL, (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = e.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1), (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END FROM v_goods_splits g WHERE g.ledger_id = e.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1)
        FROM expenses e LEFT JOIN voice_logs v ON v.id = e.voice_log_id
      UNION ALL
        SELECT 'owner_withdrawals', o.id, o.corrects_id, o.voided, COALESCE(o.entry_at, o.created_at), o.created_at,
@@ -1063,7 +1064,7 @@ export const historyRows = (db: Db, start: number, end: number) =>
        FROM owner_withdrawals o LEFT JOIN voice_logs v ON v.id = o.voice_log_id
      UNION ALL
        SELECT 'purchases', pu.id, pu.corrects_id, pu.voided, COALESCE(pu.entry_at, pu.created_at), pu.created_at,
-              NULL, NULL, NULL, NULL, COALESCE(pu.note, p.name), NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, NULL, pu.device_id, NULL, NULL, NULL
+              NULL, NULL, NULL, NULL, COALESCE(pu.note, p.name), NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, NULL, pu.device_id, NULL, (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = pu.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1), (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END FROM v_goods_splits g WHERE g.ledger_id = pu.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1)
        FROM purchases pu JOIN products p ON p.id = pu.product_id LEFT JOIN voice_logs v ON v.id = pu.voice_log_id
      UNION ALL
        SELECT 'adjustments', a.id, a.corrects_id, a.voided, COALESCE(a.entry_at, a.created_at), a.created_at,
@@ -1670,7 +1671,57 @@ export const bakiToSplit = (db: Db, deviceId: string, since: number, limit = 20)
     limit,
   );
 
-/** Gemini's product list for a বাকি (an empty list = Gemini answered but found nothing usable). */
+/** Not a বাকি (Dec 18): a নগদ বিক্রি (its basket), a মাল কেনা or a খরচ sent to Gemini. */
+export interface EntryToSplit extends BakiToSplit {
+  kind: 'sale' | 'purchase' | 'expense';
+}
+
+const LIVE_CLIP = `CASE WHEN v.audio_status = 'expired' THEN NULL ELSE v.audio_path END`;
+
+/**
+ * Spoken entries of this phone, saved since `since`, that Gemini should split like a বাকি
+ * (Dec 18, user asked; never in বাকির যাচাই): a নগদ বিক্রি said as goods or money only (every
+ * line is the goods product; id = its basket, as home and খাতা group it), a মাল কেনা said the
+ * same way, and every খরচ (goods = the item). Only spoken ones (voice log source 'voice'), and
+ * only when there is a clip on this phone or goods text to send. Not ones already split.
+ */
+export const entriesToSplit = (db: Db, deviceId: string, since: number, limit = 20) =>
+  db.getAllAsync<EntryToSplit>(
+    `SELECT * FROM (
+       SELECT 'sale' AS kind, COALESCE(s.basket_id, s.id) AS id, TRIM(COALESCE(GROUP_CONCAT(s.note, ', '), '')) AS goods,
+              SUM(s.amount_poisha) AS amount_poisha, MAX(v.transcript) AS said, MAX(${LIVE_CLIP}) AS audio_path,
+              MAX(CASE WHEN s.corrects_id IS NULL THEN 0 ELSE 1 END) AS fixed, MIN(s.created_at) AS created_at, MAX(v.source) AS source
+       FROM v_sales s JOIN voice_logs v ON v.id = s.voice_log_id
+       WHERE s.device_id = ? AND s.created_at >= ? AND s.credit = 0
+       GROUP BY COALESCE(s.basket_id, s.id)
+       HAVING MAX(CASE WHEN s.product_id = '${GOODS_PRODUCT_ID}' THEN 0 ELSE 1 END) = 0
+     UNION ALL
+       SELECT 'purchase', pu.id, TRIM(COALESCE(pu.note, '')), pu.total_poisha, v.transcript, ${LIVE_CLIP},
+              CASE WHEN pu.corrects_id IS NULL THEN 0 ELSE 1 END, pu.created_at, v.source
+       FROM v_purchases pu JOIN voice_logs v ON v.id = pu.voice_log_id
+       WHERE pu.device_id = ? AND pu.created_at >= ? AND pu.product_id = '${GOODS_PRODUCT_ID}'
+     UNION ALL
+       SELECT 'expense', e.id, TRIM(e.item), e.amount_poisha, v.transcript, ${LIVE_CLIP},
+              CASE WHEN e.corrects_id IS NULL THEN 0 ELSE 1 END, e.created_at, v.source
+       FROM v_expenses e JOIN voice_logs v ON v.id = e.voice_log_id
+       WHERE e.device_id = ? AND e.created_at >= ?
+     ) t
+     WHERE t.source = 'voice' AND (t.audio_path IS NOT NULL OR t.goods <> '')
+       AND NOT EXISTS (SELECT 1 FROM goods_splits g WHERE g.ledger_id = t.id)
+     ORDER BY t.created_at, t.id LIMIT ?`,
+    deviceId,
+    since,
+    deviceId,
+    since,
+    deviceId,
+    since,
+    limit,
+  );
+
+/**
+ * Gemini's product list for a বাকি, or (Dec 18) a নগদ বিক্রি basket / মাল কেনা / খরচ: ledgerId is
+ * the entry's id (no foreign key). An empty list = Gemini answered but found nothing usable.
+ */
 export async function saveGoodsSplit(
   db: Db,
   w: Writer,

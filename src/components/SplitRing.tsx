@@ -18,6 +18,7 @@ const LOOK: Record<SplitStage, { part: number; color: string }> = {
   approved: { part: 1, color: colors.sale },
   rejected: { part: 1, color: DANGER },
   failed: { part: 1, color: DANGER },
+  done: { part: 1, color: colors.sale },
 };
 
 /**

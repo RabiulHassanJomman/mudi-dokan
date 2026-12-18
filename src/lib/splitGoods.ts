@@ -8,9 +8,10 @@
 import NetInfo from '@react-native-community/netinfo';
 import { File } from 'expo-file-system';
 
-import { bakiToSplit, knownNames, saveGoodsSplit, type Db } from '../db/repo';
+import { bakiToSplit, entriesToSplit, knownNames, saveGoodsSplit, type Db } from '../db/repo';
 import { useCallback, useSyncExternalStore } from 'react';
-import { goodsSplitSince, goodsSplitSinceIfSet, writer } from '../device';
+import { entrySplitSince, goodsSplitSince, goodsSplitSinceIfSet, writer } from '../device';
+import { dayStart, today } from '../domain/cash';
 import { splitStage, type SplitStage, type SplitState } from '../domain/goodsSplit';
 import { DEFAULT_MODEL, type ClientDeps } from '../gemini/client';
 import { clipMime, retryAfterMs, splitGoods } from '../gemini/split';
@@ -87,7 +88,12 @@ async function run() {
   busy = true;
   try {
     const w = writer();
-    const due = (await bakiToSplit(db, w.deviceId, goodsSplitSince(Date.now()))).filter((r) => (tries.get(r.id)?.nextAt ?? 0) <= Date.now());
+    // বাকি first, then (Dec 18) spoken নগদ বিক্রি / মাল কেনা / খরচ from the day this was first on
+    const all = [
+      ...(await bakiToSplit(db, w.deviceId, goodsSplitSince(Date.now()))).map((r) => ({ ...r, kind: 'baki' as const })),
+      ...(await entriesToSplit(db, w.deviceId, entrySplitSince(dayStart(today())))),
+    ];
+    const due = all.filter((r) => (tries.get(r.id)?.nextAt ?? 0) <= Date.now());
     if (!due.length) return;
     const names = await knownNames(db, { learned: true });
     const deps: ClientDeps & { model: string } = { apiKey, model: DEFAULT_MODEL, fetch: fetch as unknown as ClientDeps['fetch'] };
@@ -99,7 +105,7 @@ async function run() {
       let audio: Awaited<ReturnType<typeof clipOf>> = null;
       try {
         audio = r.fixed ? null : await clipOf(r.audio_path);
-        res = await splitGoods(deps, { goods: r.goods, said: r.said, totalTaka: r.amount_poisha / 100, knownProducts: names.products, audio });
+        res = await splitGoods(deps, { goods: r.goods, said: r.said, totalTaka: r.amount_poisha / 100, knownProducts: names.products, audio, kind: r.kind });
       } finally {
         setSending(r.id, false);
       }
@@ -107,7 +113,7 @@ async function run() {
         await saveGoodsSplit(db, w, { ledgerId: r.id, goods: r.goods, items: res.items, model: res.model });
         tries.delete(r.id);
         saved++;
-        console.log(`MUDI_SPLIT ${r.id} (${audio ? 'audio' : 'text'}) → ${res.items.length} products`);
+        console.log(`MUDI_SPLIT ${r.kind} ${r.id} (${audio ? 'audio' : 'text'}) → ${res.items.length} products`);
         continue;
       }
       console.log(`MUDI_SPLIT ${r.id} failed (${res.retry ? 'retry' : 'bad'}): ${res.error}`);

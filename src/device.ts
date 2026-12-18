@@ -78,6 +78,18 @@ export function goodsSplitSince(now: number): number {
   return now;
 }
 
+/**
+ * When this phone started sending নগদ বিক্রি / মাল কেনা / খরচ to Gemini (Dec 18): the start of the
+ * day it was first on, so that day's entries are sent too (user asked). Set once per phone.
+ */
+const KEY_ENTRY_SPLIT_SINCE = 'entry_split_since';
+export function entrySplitSince(startOfToday: number): number {
+  const v = Number(Storage.getItemSync(KEY_ENTRY_SPLIT_SINCE));
+  if (Number.isFinite(v) && v > 0) return v;
+  Storage.setItemSync(KEY_ENTRY_SPLIT_SINCE, String(startOfToday));
+  return startOfToday;
+}
+
 /** goodsSplitSince without setting it: null until this phone has started sending. */
 export function goodsSplitSinceIfSet(): number | null {
   const v = Number(Storage.getItemSync(KEY_SPLIT_SINCE));
