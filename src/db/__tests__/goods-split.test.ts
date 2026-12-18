@@ -236,6 +236,24 @@ describe('দিনের বাকি যাচাই', () => {
     expect(await dayLedger(db, w.now() + 10_000, w.now() + 20_000)).toEqual([]);
   });
 
+  it('dayLedger: each entry has the clip it was said in (this phone, Drive, or none)', async () => {
+    const { db, w } = await phone();
+    const d = withEntryCustomer(entryFromFixed(parseFixed(SAID), { products: new Map(), knownCustomers: [] })!, 'সাজু', true);
+    const log = await createVoiceLog(db, w, { transcript: SAID, source: 'voice', contextTab: 'sale', audioPath: 'file:///clip.wav' });
+    const said = await saveEntry(db, w, d, log, []);
+    const drive = await saveBaki(db, w);
+    await db.runAsync(
+      "UPDATE voice_logs SET drive_file_id = 'f1' WHERE id = (SELECT voice_log_id FROM ledger WHERE id = ?)",
+      drive,
+    );
+    const typed = await saveBaki(db, w, 'সাজু ৫০ টাকা জমা দিয়েছে');
+    const rows = await dayLedger(db, 0, w.now() + 10_000);
+    const clip = (id: string) => rows.find((r) => r.id === id)!.audio_path;
+    expect(clip(said)).toBe('file:///clip.wav');
+    expect(clip(drive)).toMatch(/^drive:/);
+    expect(clip(typed)).toBeNull();
+  });
+
   it('✅ (maybe edited): the হিসাব shows the products; before that, the goods as said', async () => {
     const { db, w } = await phone();
     const id = await saveBaki(db, w);

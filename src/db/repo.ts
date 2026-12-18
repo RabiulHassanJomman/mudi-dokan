@@ -1745,8 +1745,10 @@ export const dayLedger = (db: Db, from: number, to: number) =>
           WHERE l.basket_id IS NOT NULL AND s.basket_id = l.basket_id ORDER BY s.line_no)) AS products,
        (SELECT g.id FROM v_goods_splits g WHERE g.ledger_id = l.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS split_id,
        (SELECT g.items_json FROM v_goods_splits g WHERE g.ledger_id = l.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS items_json,
-       (SELECT g.review FROM v_goods_splits g WHERE g.ledger_id = l.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS review
+       (SELECT g.review FROM v_goods_splits g WHERE g.ledger_id = l.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS review,
+       ${CLIP_SQL} AS audio_path
      FROM v_ledger l JOIN customers c ON c.id = l.party_id
+     LEFT JOIN voice_logs v ON v.id = l.voice_log_id
      WHERE l.party_type = 'customer' AND l.kind IN ('baki', 'joma') AND l.at >= ? AND l.at < ?
      ORDER BY l.at, l.id`,
     from,

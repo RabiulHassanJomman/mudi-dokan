@@ -19,6 +19,8 @@ const FAIL_BN = {
  * `ref` is repo CLIP_SQL: a file on this phone, or 'drive:<id>' (another phone's clip,
  * downloaded from Drive once, then played from the cache).
  */
+export type ClipPlayer = ReturnType<typeof useClipPlayer>;
+
 export function useClipPlayer() {
   const db = useSQLiteContext() as unknown as Db;
   const player = useAudioPlayer(null);

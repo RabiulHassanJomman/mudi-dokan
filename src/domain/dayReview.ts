@@ -24,6 +24,8 @@ export interface DayLedgerRow {
   items_json: string | null;
   /** null = not checked yet; 'ok' = the list is right; 'no' = keep the goods as said. */
   review: 'ok' | 'no' | null;
+  /** The clip it was said in (repo CLIP_SQL: a file here, 'drive:<id>', or null = none / expired). */
+  audio_path: string | null;
 }
 
 export interface DayCustomer {

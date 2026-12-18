@@ -5,6 +5,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { Avatar } from '../components/Avatar';
+import { ClipIcon } from '../components/ClipIcon';
 import { Icon } from '../components/Icon';
 import { ListenButton } from '../components/ListenButton';
 import { Txt } from '../components/Txt';
@@ -30,6 +31,7 @@ import { waNumber } from '../domain/reminder';
 import { clock12, dayLabel, formatNumber, formatTaka, toBnDigits } from '../lib/bn';
 import { nav } from '../lib/nav';
 import { speak, stopSpeaking } from '../lib/speak';
+import { useClipPlayer, type ClipPlayer } from '../lib/useClipPlayer';
 import { openWhatsapp } from '../lib/whatsapp';
 import { dataChanged, syncAfterSave, useDataVersion } from '../sync/app';
 import { colors, fonts, fontSize, radius, size, spacing } from '../theme/tokens';
@@ -65,6 +67,7 @@ export default function DayReviewScreen() {
   const [edit, setEdit] = useState<{ id: string; rows: ItemInput[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
+  const clip = useClipPlayer();
 
   useFocusEffect(
     useCallback(() => {
@@ -149,7 +152,8 @@ export default function DayReviewScreen() {
     if (!customers) return null;
     if (c) {
       const n = toCheck(c);
-      return `${c.name}। ${n ? `${toBnDigits(n)}টা বাকির জিনিস যাচাই বাকি। প্রতিটার নিচে ঠিক আছে, ঠিক করুন বা লেখাই থাক চাপুন।` : 'সব যাচাই হয়েছে। নিচে মেসেজ দেখে হোয়াটসঅ্যাপে পাঠান।'}`;
+      const play = c.entries.some((e) => e.audio_path) ? ' সবুজ প্লে বোতাম চাপলে যা বলেছিলেন তা শুনবেন।' : '';
+      return `${c.name}। ${n ? `${toBnDigits(n)}টা বাকির জিনিস যাচাই বাকি। প্রতিটার নিচে ঠিক আছে, ঠিক করুন বা লেখাই থাক চাপুন।` : 'সব যাচাই হয়েছে। নিচে মেসেজ দেখে হোয়াটসঅ্যাপে পাঠান।'}${play}`;
     }
     if (!list.length) return `${label} কোনো বাকি বা জমা নেই।`;
     const left = list.filter((x) => !allSent(x, sent)).length;
@@ -177,6 +181,7 @@ export default function DayReviewScreen() {
             <EntryCard
               key={r.id}
               r={r}
+              clip={clip}
               edit={edit?.id === r.id ? edit.rows : null}
               busy={busy}
               onEdit={() => setEdit({ id: r.id, rows: (rowItems(r) ?? []).map(itemToInput).concat(rowItems(r) ? [] : [BLANK]) })}
@@ -298,6 +303,7 @@ export default function DayReviewScreen() {
 
 interface CardProps {
   r: DayLedgerRow;
+  clip: ClipPlayer;
   edit: ItemInput[] | null;
   busy: boolean;
   onEdit: () => void;
@@ -309,7 +315,7 @@ interface CardProps {
 }
 
 /** One বাকি / জমা: time, amount, and for a বাকি with goods its products and the check buttons. */
-function EntryCard({ r, edit, busy, onEdit, onRows, onCancel, onSaveEdit, onOk, onKeep }: CardProps) {
+function EntryCard({ r, clip, edit, busy, onEdit, onRows, onCancel, onSaveEdit, onOk, onKeep }: CardProps) {
   const isBaki = r.kind === 'baki';
   const items = rowItems(r);
   const goods = isBaki && !r.products && !!r.note?.trim();
@@ -322,14 +328,27 @@ function EntryCard({ r, edit, busy, onEdit, onRows, onCancel, onSaveEdit, onOk, 
 
   return (
     <View style={[styles.card, pending && styles.cardPending]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={words} onPress={() => void speak(words)} style={styles.cardHead}>
-        <Txt size={fontSize.label} weight="bold" color={isBaki ? colors.bakiInk : colors.saleDark} style={styles.flex}>
-          {head}
-        </Txt>
-        <Txt size={fontSize.label} weight="bold">
-          {formatTaka(r.amount_poisha)}
-        </Txt>
-      </Pressable>
+      <View style={styles.cardHeadRow}>
+        <Pressable accessibilityRole="button" accessibilityLabel={words} onPress={() => void speak(words)} style={[styles.cardHead, styles.flex]}>
+          <Txt size={fontSize.label} weight="bold" color={isBaki ? colors.bakiInk : colors.saleDark} style={styles.flex}>
+            {head}
+          </Txt>
+          <Txt size={fontSize.label} weight="bold">
+            {formatTaka(r.amount_poisha)}
+          </Txt>
+        </Pressable>
+        {r.audio_path && (
+          // the shopkeeper's own words, to check Gemini's list against
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${head}, রেকর্ড শুনুন`}
+            onPress={() => clip.toggle(r.audio_path)}
+            style={({ pressed }) => [styles.play, pressed && styles.pressed]}
+          >
+            <ClipIcon state={clip.icon(r.audio_path)} size={24} color={colors.sale} />
+          </Pressable>
+        )}
+      </View>
 
       {r.products && (
         <Txt wrap size={fontSize.body} weight="medium">
@@ -481,6 +500,8 @@ const styles = StyleSheet.create({
   rowDone: { backgroundColor: colors.saleTint },
   card: { backgroundColor: colors.surface, borderRadius: radius.card, padding: spacing.screen, gap: spacing.sm },
   cardPending: { borderWidth: 2, borderColor: colors.bakiBorder },
+  cardHeadRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  play: { width: size.iconButton, height: size.iconButton, borderRadius: radius.pill, backgroundColor: colors.saleTint, alignItems: 'center', justifyContent: 'center' },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: size.minTouch },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
   ok: { minHeight: size.iconButton, borderRadius: radius.button, backgroundColor: colors.sale, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.lg },

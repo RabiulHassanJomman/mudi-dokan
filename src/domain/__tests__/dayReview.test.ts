@@ -7,7 +7,7 @@ const ITEMS = [
 ];
 const row = (o: Partial<DayLedgerRow>): DayLedgerRow => ({
   id: 'l1', party_id: 'c1', name: 'সাজু', phone: '01711223344', kind: 'baki', amount_poisha: 18000,
-  note: 'এক কেজি ময়দা, একটা কোক', products: null, at: at(10, 35), split_id: null, items_json: null, review: null, ...o,
+  note: 'এক কেজি ময়দা, একটা কোক', products: null, at: at(10, 35), split_id: null, items_json: null, review: null, audio_path: null, ...o,
 });
 
 describe('dayCustomers', () => {
