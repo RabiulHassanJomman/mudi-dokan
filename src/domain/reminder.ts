@@ -36,11 +36,11 @@ export function waNumber(phone: string): string | null {
   return local ? `88${local}` : null;
 }
 
-/** The message the customer gets. Taka in Bangla digits, whole taka unless there are poisha. */
-export function reminderText(name: string, balancePoisha: number, shopName?: string | null): string {
+/** The message the customer gets (no name: WhatsApp already shows who it's for). Taka in Bangla digits. */
+export function reminderText(balancePoisha: number, shopName?: string | null): string {
   const shop = shopName?.trim();
   return (
-    `${name.trim()}, ${shop ? `${shop} থেকে` : 'দোকান থেকে'} বলছি। ` +
+    `${shop ? `${shop} থেকে` : 'দোকান থেকে'} বলছি। ` +
     `আপনার বাকি আছে ${formatNumber(balancePoisha / 100)} টাকা। ` +
     'সুবিধামতো পরিশোধ করার অনুরোধ রইল। ধন্যবাদ।'
   );

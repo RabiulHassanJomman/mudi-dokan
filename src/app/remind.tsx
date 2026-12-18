@@ -10,7 +10,8 @@ import { ListenButton } from '../components/ListenButton';
 import { Txt } from '../components/Txt';
 import { customerBalances, getSetup, type CustomerBalance } from '../db/repo';
 import { getDevice } from '../device';
-import { reminderList, reminderText, whatsappLinks } from '../domain/reminder';
+import { reminderList, reminderText, waNumber, whatsappLinks } from '../domain/reminder';
+import { shareToWhatsapp } from '../../modules/phone-call';
 import { formatNumber, formatTaka } from '../lib/bn';
 import { nav } from '../lib/nav';
 import { speak } from '../lib/speak';
@@ -58,13 +59,18 @@ export default function RemindScreen() {
 
   const list = ready ?? [];
   const c = list[at];
-  const text = c ? reminderText(c.name, c.balance_poisha, shop) : '';
+  const text = c ? reminderText(c.balance_poisha, shop) : '';
   const done = ready !== null && !c;
 
   const send = async () => {
     if (!c?.phone) return;
+    const n = waNumber(c.phone);
     const links = whatsappLinks(c.phone, text);
-    if (!links) return;
+    if (!n || !links) return;
+    // share screen first: WhatsApp comes back here by itself after Send
+    opened.current = true;
+    if (shareToWhatsapp(n, text)) return;
+    opened.current = false;
     for (const url of links) {
       try {
         opened.current = true;
@@ -83,7 +89,7 @@ export default function RemindScreen() {
     if (done) return `শেষ। ${formatNumber(sent)} জনকে হোয়াটসঅ্যাপ খোলা হয়েছে।` + noPhoneWords();
     return (
       `বাকির মেসেজ। ${formatNumber(list.length)} জনের মধ্যে ${formatNumber(at + 1)} নম্বর: ${c!.name}, বাকি ${formatNumber(c!.balance_poisha / 100)} টাকা। ` +
-      'সবুজ বোতাম চাপলে হোয়াটসঅ্যাপ খুলবে, মেসেজ লেখা থাকবে। সেখানে পাঠান চেপে ফিরে আসুন, পরের জন আসবে। পাঠাতে না চাইলে বাদ দিন চাপুন।'
+      'সবুজ বোতাম চাপলে হোয়াটসঅ্যাপ খুলবে, মেসেজ লেখা থাকবে। সেখানে পাঠান চাপলে অ্যাপে ফিরে আসবে, পরের জন আসবে। পাঠাতে না চাইলে বাদ দিন চাপুন।'
     );
   };
   const noPhoneWords = () => (noPhone.length ? ` ${formatNumber(noPhone.length)} জনের নম্বর নেই।` : '');

@@ -1,6 +1,7 @@
 package expo.modules.phonecall
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -33,6 +34,30 @@ class PhoneCallModule : Module() {
       val intent = Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       context.startActivity(intent)
       true
+    }
+
+    /**
+     * বাকির মেসেজ: WhatsApp's share screen straight into this number's chat (jid) with the text
+     * typed in. Started from our activity (no new task), so after Send WhatsApp closes and our app
+     * is back. WhatsApp first, then WhatsApp Business. false = neither installed.
+     */
+    Function("whatsapp") { number: String, text: String ->
+      val activity = appContext.currentActivity
+      for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+        val intent = Intent(Intent.ACTION_SEND)
+          .setType("text/plain")
+          .putExtra(Intent.EXTRA_TEXT, text)
+          .putExtra("jid", "$number@s.whatsapp.net")
+          .setPackage(pkg)
+        try {
+          if (activity != null) activity.startActivity(intent)
+          else context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+          return@Function true
+        } catch (_: ActivityNotFoundException) {
+          // not installed: try the next one
+        }
+      }
+      false
     }
   }
 }

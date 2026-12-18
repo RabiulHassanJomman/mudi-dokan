@@ -37,15 +37,15 @@ describe('waNumber', () => {
 });
 
 describe('reminderText', () => {
-  it('names the customer, the shop and the amount in Bangla digits', () => {
-    expect(reminderText('সাজু', 125000, 'রহিম স্টোর')).toBe(
-      'সাজু, রহিম স্টোর থেকে বলছি। আপনার বাকি আছে ১,২৫০ টাকা। সুবিধামতো পরিশোধ করার অনুরোধ রইল। ধন্যবাদ।',
+  it('names the shop and the amount in Bangla digits, not the customer', () => {
+    expect(reminderText(125000, 'রহিম স্টোর')).toBe(
+      'রহিম স্টোর থেকে বলছি। আপনার বাকি আছে ১,২৫০ টাকা। সুবিধামতো পরিশোধ করার অনুরোধ রইল। ধন্যবাদ।',
     );
   });
 
   it('works without a shop name and keeps poisha', () => {
-    expect(reminderText(' করিম ', 4550, null)).toBe(
-      'করিম, দোকান থেকে বলছি। আপনার বাকি আছে ৪৫.৫ টাকা। সুবিধামতো পরিশোধ করার অনুরোধ রইল। ধন্যবাদ।',
+    expect(reminderText(4550, '  ')).toBe(
+      'দোকান থেকে বলছি। আপনার বাকি আছে ৪৫.৫ টাকা। সুবিধামতো পরিশোধ করার অনুরোধ রইল। ধন্যবাদ।',
     );
   });
 });
