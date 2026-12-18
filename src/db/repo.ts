@@ -663,6 +663,13 @@ export async function setCustomerPhone(db: Db, w: Writer, id: string, phone: str
 export const CLIP_SQL = `CASE WHEN v.audio_status = 'expired' THEN NULL WHEN v.audio_path IS NOT NULL THEN v.audio_path
   WHEN v.drive_file_id IS NOT NULL THEN 'drive:' || v.id END`;
 
+/**
+ * The products a বাকি shows everywhere (home, খাতা, হিসাব): the latest list as soon as Gemini
+ * answers, checked or not; none when "লেখাই থাক" / ❌ (review 'no') or Gemini found nothing.
+ * Used on the latest goods_splits row `g`.
+ */
+const SHOWN_LIST = `CASE WHEN g.review = 'no' OR g.items_json = '[]' THEN NULL ELSE g.items_json END`;
+
 export interface LedgerLine {
   id: string;
   /** A credit sale's baki row: deleting it deletes the sale (voidEntry 'sales', basket_id). */
@@ -674,7 +681,7 @@ export interface LedgerLine {
   products: string | null;
   /** A plain baki said with goods but no quantities: "তেল, আটা, ময়দা". */
   note: string | null;
-  /** v21: the goods split into products by Gemini (JSON SplitItem[]); v22: only once an admin approved it. */
+  /** The goods split into products by Gemini (JSON SplitItem[]), shown at once; null after লেখাই থাক / ❌. */
   items_json: string | null;
   /** The ring: the latest Gemini list's state (domain/goodsSplit SplitState). */
   split_state: SplitState;
@@ -689,7 +696,7 @@ export const customerHistory = (db: Db, customerId: string) =>
        (SELECT GROUP_CONCAT(name, ', ') FROM (
           SELECT COALESCE(s.note, CASE WHEN s.product_id = '${GOODS_PRODUCT_ID}' THEN 'নগদ বিক্রি' ELSE p.name END) AS name FROM v_sales s JOIN products p ON p.id = s.product_id
           WHERE l.basket_id IS NOT NULL AND s.basket_id = l.basket_id ORDER BY s.line_no)) AS products,
-       (SELECT g.items_json FROM v_goods_splits g WHERE g.ledger_id = l.id AND g.review = 'ok' ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS items_json,
+       (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = l.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS items_json,
        (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END
                 FROM v_goods_splits g WHERE g.ledger_id = l.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS split_state,
        v.transcript, ${CLIP_SQL} AS audio_path
@@ -726,7 +733,7 @@ export const recentEntries = (db: Db, limit = 3) =>
        GROUP BY COALESCE(s.basket_id, s.id)
      UNION ALL
        SELECT l.kind, l.id, c.name, 0, NULL, NULL, l.amount_poisha, 0, NULL, ${CLIP_SQL}, l.at, l.note,
-              (SELECT g.items_json FROM v_goods_splits g WHERE g.ledger_id = l.id AND g.review = 'ok' ORDER BY g.created_at DESC, g.id DESC LIMIT 1),
+              (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = l.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1),
               (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END
                 FROM v_goods_splits g WHERE g.ledger_id = l.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1)
        FROM v_ledger l JOIN customers c ON c.id = l.party_id
@@ -1041,7 +1048,7 @@ export const historyRows = (db: Db, start: number, end: number) =>
      UNION ALL
        SELECT 'ledger', l.id, l.corrects_id, l.voided, COALESCE(l.entry_at, l.created_at), l.created_at,
               l.kind, l.basket_id, NULL, l.sale_id, c.name, NULL, NULL, l.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, l.device_id, l.note,
-              (SELECT g.items_json FROM v_goods_splits g WHERE g.ledger_id = l.id AND g.review = 'ok' ORDER BY g.created_at DESC, g.id DESC LIMIT 1),
+              (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = l.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1),
               (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END
                 FROM v_goods_splits g WHERE g.ledger_id = l.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1)
        FROM ledger l JOIN customers c ON c.id = l.party_id LEFT JOIN voice_logs v ON v.id = l.voice_log_id

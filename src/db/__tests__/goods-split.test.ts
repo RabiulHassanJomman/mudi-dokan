@@ -75,15 +75,15 @@ describe('the clip sent to Gemini', () => {
 });
 
 describe('the customer’s হিসাব', () => {
-  it('shows the products only after an admin approves; balance, stock and entry counts unchanged', async () => {
+  it('shows Gemini’s products as soon as they arrive (before যাচাই); balance, stock and entry counts unchanged', async () => {
     const { db, w } = await phone();
     const id = await saveBaki(db, w);
     const c = (await customerByName(db, 'সাজু'))!;
     expect((await customerHistory(db, c.id))[0]).toMatchObject({ note: 'এক কেজি ময়দা, একটা কুক', items_json: null });
     const before = await wipeCounts(db);
     const sid = await saveGoodsSplit(db, w, { ledgerId: id, goods: 'এক কেজি ময়দা, একটা কুক', items: ITEMS, model: 'gemini-3.5-flash-lite' });
-    // waiting for review: still the offline text
-    expect((await customerHistory(db, c.id))[0]).toMatchObject({ note: 'এক কেজি ময়দা, একটা কুক', items_json: null });
+    // not checked yet: Gemini's list already shows
+    expect(JSON.parse((await customerHistory(db, c.id))[0]!.items_json!)).toEqual(ITEMS);
     expect(await reviewGoodsSplit(db, w, sid, 'ok')).toBe(true);
     const line = (await customerHistory(db, c.id))[0]!;
     expect(JSON.parse(line.items_json!)).toEqual(ITEMS);
@@ -101,7 +101,7 @@ describe('the customer’s হিসাব', () => {
     await expect(db.runAsync("UPDATE goods_splits SET goods = 'y'")).rejects.toThrow(/append-only/);
     await expect(db.runAsync('DELETE FROM goods_splits')).rejects.toThrow(/append-only/);
   });
-  it('syncs: the admin phone reviews what the other phone split; both show the products after ✅', async () => {
+  it('syncs: the other phone shows the products as soon as it pulls them, and after ✅', async () => {
     const cloud = new FakeCloud();
     const a = await phoneOf('A', cloud);
     const b = await phoneOf('B', cloud, 'shop-uid', DAY0 + 5000);
@@ -110,7 +110,7 @@ describe('the customer’s হিসাব', () => {
     await syncPhone(a);
     await syncPhone(b);
     const c = (await customerByName(b.db, 'সাজু'))!;
-    expect((await customerHistory(b.db, c.id))[0]!.items_json).toBeNull();
+    expect(JSON.parse((await customerHistory(b.db, c.id))[0]!.items_json!)).toEqual(ITEMS);
     expect(await bakiToSplit(b.db, b.w.deviceId, 0)).toEqual([]);
     const [r] = await splitsToReview(b.db);
     expect(await reviewGoodsSplit(b.db, b.w, r!.id, 'ok')).toBe(true);
@@ -173,21 +173,23 @@ describe('admin review (যাচাই)', () => {
   });
 });
 
-describe('home শেষ entry and খাতা show the approved products', () => {
-  it('home: the offline text until ✅, then one product per line', async () => {
+describe('home শেষ entry and খাতা show Gemini’s products', () => {
+  it('home: the offline text until Gemini answers, then one product per line (no ✅ needed); an empty answer keeps the text', async () => {
     const { db, w } = await phone();
     const id = await saveBaki(db, w);
-    const sid = await saveGoodsSplit(db, w, { ledgerId: id, goods: 'এক কেজি ময়দা, একটা কুক', items: ITEMS, model: 'm' });
     expect(recentLine((await recentEntries(db, 3))[0]!).detail).toBe('এক কেজি ময়দা, একটা কুক');
-    await reviewGoodsSplit(db, w, sid, 'ok');
+    await saveGoodsSplit(db, w, { ledgerId: id, goods: 'এক কেজি ময়দা, একটা কুক', items: ITEMS, model: 'm' });
     const line = recentLine((await recentEntries(db, 3))[0]!);
     expect(line.detail).toBe('ময়দা · ১ কেজি · ৳ ৯০\nকোক · ১ পিস · ৳ ৯০');
     expect(line.words).toBe(`সাজু বাকি ১৮০ টাকা: ${splitWords(ITEMS)}।`);
+    const other = await saveBaki(db, w, 'সাজু দুইটা আচার বাকি ৫০ টাকা');
+    await saveGoodsSplit(db, w, { ledgerId: other, goods: 'দুইটা আচার', items: [], model: null });
+    expect((await recentEntries(db, 1))[0]).toMatchObject({ items_json: null });
   });
-  it('খাতা: the same after ✅', async () => {
+  it('খাতা: the same, before ✅', async () => {
     const { db, w } = await phone();
     const id = await saveBaki(db, w);
-    await reviewGoodsSplit(db, w, await saveGoodsSplit(db, w, { ledgerId: id, goods: 'g', items: ITEMS, model: 'm' }), 'ok');
+    await saveGoodsSplit(db, w, { ledgerId: id, goods: 'g', items: ITEMS, model: 'm' });
     const items = buildHistory(await historyRows(db, 0, w.now() + 1000));
     const baki = items.find((i) => i.kind === 'baki')!;
     expect(recentLine(baki).detail).toBe('ময়দা · ১ কেজি · ৳ ৯০\nকোক · ১ পিস · ৳ ৯০');
@@ -254,12 +256,12 @@ describe('দিনের বাকি যাচাই', () => {
     expect(clip(typed)).toBeNull();
   });
 
-  it('✅ (maybe edited): the হিসাব shows the products; before that, the goods as said', async () => {
+  it('✅ (maybe edited): the হিসাব shows the edited products; before that, Gemini’s', async () => {
     const { db, w } = await phone();
     const id = await saveBaki(db, w);
     const sid = await saveGoodsSplit(db, w, { ledgerId: id, goods: 'এক কেজি ময়দা, একটা কুক', items: ITEMS, model: 'm' });
     const c = (await customerByName(db, 'সাজু'))!;
-    expect((await customerHistory(db, c.id))[0]!.items_json).toBeNull();
+    expect(JSON.parse((await customerHistory(db, c.id))[0]!.items_json!)).toEqual(ITEMS);
     const edited = [{ ...ITEMS[0]!, product: 'আটা' }, ITEMS[1]!];
     await setGoodsList(db, w, id, edited);
     expect(JSON.parse((await customerHistory(db, c.id))[0]!.items_json!)).toEqual(edited);
@@ -268,13 +270,15 @@ describe('দিনের বাকি যাচাই', () => {
     expect(await splitsToReview(db)).toEqual([]);
   });
 
-  it('"লেখাই থাক": the goods stay as said', async () => {
+  it('"লেখাই থাক": the goods go back to as said everywhere, even after an earlier ✅', async () => {
     const { db, w } = await phone();
     const id = await saveBaki(db, w);
     await saveGoodsSplit(db, w, { ledgerId: id, goods: 'g', items: ITEMS, model: 'm' });
+    await setGoodsList(db, w, id, ITEMS);
     await setGoodsList(db, w, id, null);
     const c = (await customerByName(db, 'সাজু'))!;
     expect((await customerHistory(db, c.id))[0]).toMatchObject({ note: 'এক কেজি ময়দা, একটা কুক', items_json: null, split_state: 'no' });
+    expect((await recentEntries(db, 1))[0]).toMatchObject({ items_json: null });
   });
 
   it('checked before Gemini answered: kept, and not sent to Gemini any more', async () => {
