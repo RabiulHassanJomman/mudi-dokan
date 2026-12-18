@@ -103,6 +103,7 @@ import { useClipPlayer } from '../lib/useClipPlayer';
 import { openNextQueued, queueChanged } from '../lib/understand';
 import { leaveQueue, queuedClip } from '../db/understand';
 import { saidAtWords } from '../domain/offline';
+import { kickGoodsSplit } from '../lib/splitGoods';
 import { syncAfterSave } from '../sync/app';
 
 type How = 'voice' | 'typed' | 'pick';
@@ -507,7 +508,11 @@ export default function ConfirmScreen() {
     decided.current = true;
     try {
       const changed = b ? await saveBasketFix(db, writer(), f.id, b) : await saveEntryFix(db, writer(), f.stored!, e!);
-      if (changed) syncAfterSave();
+      if (changed) {
+        syncAfterSave();
+        // a fixed বাকি's goods: Gemini splits them again
+        void kickGoodsSplit();
+      }
       void speak(changed ? 'ঠিক করা হয়েছে।' : 'কিছু বদলায়নি।');
       leave();
     } catch (err) {
@@ -709,6 +714,8 @@ export default function ConfirmScreen() {
     decided.current = true;
     try {
       await saveEntry(db, writer(), e, logId.current, firstEntry.current ? diffEntries(firstEntry.current, e) : [], pastAt ?? queuedAt.current);
+      // a বাকি with goods: Gemini splits them into products in the background
+      if (e.kind === 'baki' && e.note) void kickGoodsSplit();
       await learnCustomerAlias(heardCustomer.current, e.customerName);
       await doneQueued();
       syncAfterSave();

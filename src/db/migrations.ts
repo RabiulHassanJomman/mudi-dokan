@@ -560,14 +560,42 @@ ${rootFill('total_fixes')}
 ${forkSafeView('total_fixes')}
 `;
 
+/**
+ * v21 (Dec 18, user asked): a বাকি's goods split into products by Gemini, after it was saved
+ * (gemini/split). Display only: stock, cash and balances never read it. ledger_id = the v_ledger
+ * row that was split (a fixed বাকি has a new id and is split again); goods = the text that was
+ * sent; items_json = [{product, quantity, unit, unitPrice, total}] (taka). Only the phone that
+ * saved the বাকি sends it, and the rows sync, so the other phone shows the same list. No foreign
+ * key on ledger_id: a row may arrive before its বাকি.
+ */
+const V21 = `
+CREATE TABLE goods_splits (
+  ledger_id TEXT NOT NULL,
+  goods TEXT NOT NULL,
+  items_json TEXT NOT NULL,
+  model TEXT,
+  voided INTEGER NOT NULL DEFAULT 0 CHECK (voided IN (0,1)),
+  entry_at INTEGER,
+  root_id TEXT,
+  rev INTEGER,
+  ${entry('goods_splits')}
+);
+${noDeleteTrigger('goods_splits')}
+CREATE INDEX goods_splits_corrects ON goods_splits(corrects_id);
+CREATE INDEX goods_splits_created ON goods_splits(created_at);
+CREATE INDEX goods_splits_ledger ON goods_splits(ledger_id);
+${rootFill('goods_splits')}
+${forkSafeView('goods_splits')}
+`;
+
 /** Entry tables added after v11 (same columns, triggers and fork-safe view as ENTRY_TABLES). */
-export const LATER_ENTRY_TABLES = ['adjustments', 'savings', 'total_fixes'] as const;
+export const LATER_ENTRY_TABLES = ['adjustments', 'savings', 'total_fixes', 'goods_splits'] as const;
 
 /**
  * Index i holds the SQL that takes the DB from user_version i to i + 1.
  * Append only; never edit or renumber a shipped one.
  */
-export const MIGRATIONS: readonly string[] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20];
+export const MIGRATIONS: readonly string[] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21];
 
 /**
  * Nov 14 fork: an early main build shipped v7 = customers.note (no Gemini columns) while

@@ -671,6 +671,8 @@ export interface LedgerLine {
   products: string | null;
   /** A plain baki said with goods but no quantities: "তেল, আটা, ময়দা". */
   note: string | null;
+  /** v21: the goods split into products by Gemini (JSON SplitItem[]), null until split. */
+  items_json: string | null;
   transcript: string | null;
   audio_path: string | null;
 }
@@ -682,6 +684,7 @@ export const customerHistory = (db: Db, customerId: string) =>
        (SELECT GROUP_CONCAT(name, ', ') FROM (
           SELECT COALESCE(s.note, CASE WHEN s.product_id = '${GOODS_PRODUCT_ID}' THEN 'নগদ বিক্রি' ELSE p.name END) AS name FROM v_sales s JOIN products p ON p.id = s.product_id
           WHERE l.basket_id IS NOT NULL AND s.basket_id = l.basket_id ORDER BY s.line_no)) AS products,
+       (SELECT g.items_json FROM v_goods_splits g WHERE g.ledger_id = l.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS items_json,
        v.transcript, ${CLIP_SQL} AS audio_path
      FROM v_ledger l LEFT JOIN voice_logs v ON v.id = l.voice_log_id
      WHERE l.party_id = ?
@@ -1423,7 +1426,7 @@ export const debugLog = (db: Db, limit = DEBUG_LOG_LIMIT) =>
 
 /** Tables emptied by a wipe, children before parents (foreign keys). */
 const WIPE_ORDER = [
-  'ledger', 'sales', 'purchases', 'expenses', 'owner_withdrawals', 'day_close', 'adjustments', 'savings', 'total_fixes',
+  'ledger', 'sales', 'purchases', 'expenses', 'owner_withdrawals', 'day_close', 'adjustments', 'savings', 'total_fixes', 'goods_splits',
   'product_aliases', 'products', 'customer_aliases', 'customers', 'voice_logs', 'shop',
 ] as const;
 
@@ -1456,7 +1459,8 @@ export async function wipeAllData(db: Db, keepDeviceId: string | null, keepMeta:
 export async function wipeCounts(db: Db): Promise<{ entries: number; customers: number; products: number }> {
   const n = async (sql: string) => (await db.getFirstAsync<{ n: number }>(sql))?.n ?? 0;
   const entries = (
-    await Promise.all([...ENTRY_TABLES, ...LATER_ENTRY_TABLES].map((t) => n(`SELECT COUNT(*) AS n FROM v_${t}`)))
+    // goods_splits only describe a বাকি: not entries of their own
+    await Promise.all([...ENTRY_TABLES, ...LATER_ENTRY_TABLES].filter((t) => t !== 'goods_splits').map((t) => n(`SELECT COUNT(*) AS n FROM v_${t}`)))
   ).reduce((a, b) => a + b, 0);
   return {
     entries,
@@ -1609,6 +1613,52 @@ export async function addMissingBakiGoods(db: Db, w: Writer): Promise<number> {
   });
   await learnGoods(db, found.flatMap((r) => goodsNames(r.goods!)));
   return found.length;
+}
+
+// ── বাকি goods → products (v21, Gemini) ──────────────────────────
+
+export interface BakiToSplit {
+  id: string;
+  goods: string;
+  amount_poisha: number;
+  /** The sentence said, when the বাকি was spoken. */
+  said: string | null;
+}
+
+/**
+ * বাকি with goods that this phone saved (or fixed) since `since` and that have no product list
+ * yet, oldest first. Only this phone's: the other phone gets the list by sync.
+ */
+export const bakiToSplit = (db: Db, deviceId: string, since: number, limit = 20) =>
+  db.getAllAsync<BakiToSplit>(
+    `SELECT l.id, TRIM(l.note) AS goods, l.amount_poisha, v.transcript AS said
+     FROM v_ledger l LEFT JOIN voice_logs v ON v.id = l.voice_log_id
+     WHERE l.kind = 'baki' AND l.basket_id IS NULL AND l.sale_id IS NULL AND l.note IS NOT NULL AND TRIM(l.note) <> ''
+       AND l.device_id = ? AND l.created_at >= ?
+       AND NOT EXISTS (SELECT 1 FROM goods_splits g WHERE g.ledger_id = l.id)
+     ORDER BY l.created_at, l.id LIMIT ?`,
+    deviceId,
+    since,
+    limit,
+  );
+
+/** Gemini's product list for a বাকি (an empty list = Gemini answered but found nothing usable). */
+export async function saveGoodsSplit(
+  db: Db,
+  w: Writer,
+  s: { ledgerId: string; goods: string; items: readonly unknown[]; model: string | null },
+): Promise<string> {
+  const id = w.newId();
+  await insert(db, 'goods_splits', {
+    id,
+    ledger_id: s.ledgerId,
+    goods: s.goods,
+    items_json: JSON.stringify(s.items),
+    model: s.model,
+    device_name: w.deviceName,
+    ...rowCols(w),
+  });
+  return id;
 }
 
 /** Learns the product names of every goods text saved so far (once, when learning started). */

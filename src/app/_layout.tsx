@@ -12,6 +12,7 @@ import { startDrive } from '../drive/app';
 import { WipeNotice } from '../components/WipeNotice';
 import { RemoteLogoutNotice } from '../components/RemoteLogoutNotice';
 import { registerDriveTask } from '../drive/background';
+import { startGoodsSplit } from '../lib/splitGoods';
 import { startUnderstand } from '../lib/understand';
 import { startUpdates } from '../update/app';
 import { colors } from '../theme/tokens';
@@ -82,6 +83,8 @@ function SyncBoot() {
     void registerDriveTask();
     // offline 🎤: clips recorded with no internet are read when it is back
     startUnderstand(db);
+    // বাকি goods → products by Gemini, in the background (needs internet and a key in the build)
+    startGoodsSplit(db);
     // remote app update: listen for the admin's "everyone, install this version"
     startUpdates();
     // once: old বাকি lines that show only "বাকি" get the goods their sentence had; saved goods teach their names

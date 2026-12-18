@@ -67,6 +67,18 @@ export const isBakiGoodsDone = () => Storage.getItemSync(KEY_BAKI_GOODS) === '1'
 export const markBakiGoodsDone = () => Storage.setItemSync(KEY_BAKI_GOODS, '1');
 
 /**
+ * বাকি goods → products by Gemini (v21): only বাকি saved from the first start of that build on
+ * (older ones are not sent). Set once per phone.
+ */
+const KEY_SPLIT_SINCE = 'goods_split_since';
+export function goodsSplitSince(now: number): number {
+  const v = Number(Storage.getItemSync(KEY_SPLIT_SINCE));
+  if (Number.isFinite(v) && v > 0) return v;
+  Storage.setItemSync(KEY_SPLIT_SINCE, String(now));
+  return now;
+}
+
+/**
  * ফোনগুলো: this phone's sign-in session. A new one on each Google sign-in (kept across
  * restarts, cleared at লগ আউট), so an admin's remote logout ends only the session it saw.
  */

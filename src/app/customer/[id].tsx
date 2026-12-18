@@ -17,6 +17,7 @@ import { customerHistory, getCustomer, setCustomerPhone, type CustomerBalance, t
 import { writer } from '../../device';
 import { bakiSummary, bakiSummaryWords, balanceWords, leftAfter, leftAfterLabel, leftAfterWords } from '../../domain/customers';
 import { dayLabel, formatNumber, formatTaka, toBnDigits } from '../../lib/bn';
+import { splitItems, splitLine, splitWords } from '../../domain/goodsSplit';
 import { speak, stopSpeaking } from '../../lib/speak';
 import { useClipPlayer } from '../../lib/useClipPlayer';
 import { useReadAloud } from '../../lib/useReadAloud';
@@ -24,7 +25,18 @@ import { colors, fontSize, radius, size, spacing } from '../../theme/tokens';
 import { nav } from '../../lib/nav';
 import { useDataVersion } from '../../sync/app';
 
-const what = (l: LedgerLine) => (l.kind === 'joma' ? 'জমা দিল' : l.products ?? l.note ?? 'বাকি');
+/** A বাকি's products once Gemini split its goods (v21); else the goods as said. */
+const itemsOf = (l: LedgerLine) => (l.kind === 'baki' ? splitItems(l.items_json) : null);
+/** On screen: one product per line when split. */
+const what = (l: LedgerLine) => {
+  const items = itemsOf(l);
+  return l.kind === 'joma' ? 'জমা দিল' : items ? items.map(splitLine).join('\n') : l.products ?? l.note ?? 'বাকি';
+};
+/** Read aloud. */
+const whatSaid = (l: LedgerLine) => {
+  const items = itemsOf(l);
+  return items ? splitWords(items) : what(l);
+};
 
 /**
  * ক্রেতার হিসাব (Customer.dc.html): balance (fixed at the top), summary, call, and every বাকি/জমা newest first with its clip.
@@ -85,7 +97,7 @@ export default function CustomerScreen() {
   const leftOf = (r: LedgerLine) => (r.kind === 'joma' ? left.get(r.id) : undefined);
   const rowWords = (r: LedgerLine) => {
     const l = leftOf(r);
-    return `${dayLabel(r.created_at)}, ${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।${l === undefined ? '' : ` ${leftAfterWords(l)}`}`;
+    return `${dayLabel(r.created_at)}, ${whatSaid(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।${l === undefined ? '' : ` ${leftAfterWords(l)}`}`;
   };
 
   const readScreen = () =>
@@ -240,7 +252,7 @@ export default function CustomerScreen() {
           const l = leftOf(r);
           return (
             <EntryRow
-              a11y={`${dayLabel(r.created_at)}, ${what(r)}, ${formatTaka(r.amount_poisha)}${l === undefined ? '' : `, ${leftAfterLabel(l)}`}`}
+              a11y={`${dayLabel(r.created_at)}, ${whatSaid(r)}, ${formatTaka(r.amount_poisha)}${l === undefined ? '' : `, ${leftAfterLabel(l)}`}`}
               onPress={() => void speak(words)}
               tile={baki ? { icon: 'book', bg: colors.bakiTint, color: colors.bakiInk } : { icon: 'book', bg: colors.saleTint, color: colors.saleDark }}
               title={what(r)}
@@ -261,7 +273,7 @@ export default function CustomerScreen() {
                 del.ask({
                   table: r.basket_id ? 'sales' : 'ledger',
                   id: r.basket_id ?? r.id,
-                  text: deleteWords(`${c.name}, ${what(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।`),
+                  text: deleteWords(`${c.name}, ${whatSaid(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।`),
                 })
               }
               clip={clip}

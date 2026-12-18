@@ -1,0 +1,75 @@
+import { BACKOFF_503_MS } from '../client';
+import { readSplit, splitGoods, splitRequest, type SplitInput } from '../split';
+import { fakeTime, mockFetch } from './mock';
+
+const input: SplitInput = {
+  goods: 'এক কেজি ময়দা, একটা কুক',
+  said: 'তিনতলা মহিলা, বাকি নিয়েছে, এক কেজি ময়দা ৯০ টাকা একটা কুক ৯০ টাকা, ১৮০ টাকা, মোট বাকি',
+  totalTaka: 180,
+  knownProducts: ['ময়দা', 'কোক'],
+};
+const ITEMS = [
+  { product: 'ময়দা', quantity: 1, unit: 'kg', unitPrice: null, total: 90 },
+  { product: 'কোক', quantity: 1, unit: 'piece', unitPrice: null, total: 90 },
+];
+const deps = (fetch: ReturnType<typeof mockFetch>['fetch'], t = fakeTime()) => ({ apiKey: 'k', model: 'gemini-3.5-flash-lite', fetch, now: t.now, sleep: t.sleep });
+
+describe('splitRequest', () => {
+  it('sends the goods, the sentence said, the total and the known products; JSON schema, temperature 0', () => {
+    const r = splitRequest('gemini-3.5-flash-lite', input);
+    const text = r.contents[0]!.parts[0]!.text;
+    expect(text).toContain('goods: এক কেজি ময়দা, একটা কুক');
+    expect(text).toContain('said: তিনতলা মহিলা');
+    expect(text).toContain('total: 180 টাকা');
+    expect(text).toContain('known products: ময়দা, কোক');
+    expect(r.generationConfig).toMatchObject({ temperature: 0, responseMimeType: 'application/json', thinkingConfig: { thinkingLevel: 'minimal' } });
+    expect(r.systemInstruction.parts[0]!.text).toMatch(/NEVER invent a price/);
+  });
+  it('no "said" line when nothing was said or it is just the goods', () => {
+    expect(splitRequest('m', { ...input, said: null }).contents[0]!.parts[0]!.text).not.toContain('said:');
+    expect(splitRequest('m', { ...input, said: input.goods }).contents[0]!.parts[0]!.text).not.toContain('said:');
+  });
+  it('a 2.x model gets thinkingBudget 0', () => {
+    expect(splitRequest('gemini-2.5-flash-lite', input).generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
+  });
+});
+
+describe('readSplit', () => {
+  it('keeps the items; unknown units and bad numbers become null', () => {
+    expect(readSplit({ items: ITEMS })).toEqual(ITEMS);
+    expect(readSplit({ items: [{ product: ' আচার ', quantity: 2, unit: 'jar', unitPrice: -1, total: 'x' }] })).toEqual([
+      { product: 'আচার', quantity: 2, unit: null, unitPrice: null, total: null },
+    ]);
+  });
+  it('a line with no product is dropped; quantity 0 is "not said"', () => {
+    expect(readSplit({ items: [{ product: '', quantity: 1 }, { product: 'ডিম', quantity: 0, unit: 'dozen' }] })).toEqual([
+      { product: 'ডিম', quantity: null, unit: 'dozen', unitPrice: null, total: null },
+    ]);
+  });
+  it('an answer wrapped in a list is unwrapped; other shapes are null', () => {
+    expect(readSplit([{ items: ITEMS }])).toEqual(ITEMS);
+    expect(readSplit({ products: ITEMS })).toBeNull();
+    expect(readSplit(null)).toBeNull();
+  });
+});
+
+describe('splitGoods', () => {
+  it('returns the items and the model', async () => {
+    const { fetch } = mockFetch([{ answer: { items: ITEMS } }]);
+    await expect(splitGoods(deps(fetch), input)).resolves.toEqual({ ok: true, items: ITEMS, model: 'gemini-3.5-flash-lite' });
+  });
+  it('network, quota and server errors: try again later', async () => {
+    const down = mockFetch([{ throws: 'Network request failed' }]);
+    await expect(splitGoods(deps(down.fetch), input)).resolves.toMatchObject({ ok: false, retry: true });
+    const t = fakeTime();
+    const busy = mockFetch([{ status: 503 }]);
+    await expect(splitGoods(deps(busy.fetch, t), input)).resolves.toMatchObject({ ok: false, retry: true });
+    expect(t.waits).toEqual(BACKOFF_503_MS);
+  });
+  it('an answer that is not items: not retried', async () => {
+    const prose = mockFetch([{ text: 'Sure! Here is the JSON' }]);
+    await expect(splitGoods(deps(prose.fetch), input)).resolves.toMatchObject({ ok: false, retry: false });
+    const wrong = mockFetch([{ answer: { intent: 'baki' } }]);
+    await expect(splitGoods(deps(wrong.fetch), input)).resolves.toMatchObject({ ok: false, retry: false });
+  });
+});

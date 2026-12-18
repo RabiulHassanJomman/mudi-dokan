@@ -311,8 +311,8 @@ describe('v7–v9 (shared by main and exp/gemini-audio)', () => {
     expect(() => db.exec("UPDATE sales SET quantity = 1 WHERE id = 's1'")).toThrow(/append-only/);
   }
 
-  it('v7–v9 are shared by every branch (the latest is now 20)', () => {
-    expect(SCHEMA_VERSION).toBe(20);
+  it('v7–v9 are shared by every branch (the latest is now 21)', () => {
+    expect(SCHEMA_VERSION).toBe(21);
   });
 
   it('v6 shop phone (main) → v9: data kept, new columns null', async () => {
@@ -796,6 +796,37 @@ describe('v10: voided + entry_at (corrections and undo)', () => {
     ]);
     expect(() => old.exec('UPDATE total_fixes SET amount_poisha = 1')).toThrow(/append-only/);
     expect(() => old.exec('DELETE FROM total_fixes')).toThrow(/append-only/);
+    old.close();
+  });
+  it('v20 shop phone (বাকি with goods, a day fix) → v21: every row kept, balances and stock the same; goods_splits empty and append-only', async () => {
+    const old = v9Shop();
+    for (let v = 9; v < 20; v++) old.exec(`${MIGRATIONS[v]}\nPRAGMA user_version = ${v + 1};`);
+    const party = old.prepare('SELECT id FROM customers LIMIT 1').get()!.id as string;
+    insert(old, 'ledger', { ...entry('lb1'), party_id: party, kind: 'baki', amount_poisha: 18000, note: 'এক কেজি ময়দা, একটা কোক' });
+    insert(old, 'total_fixes', { ...entry('f1'), target: 'baki', from_poisha: 1000, to_poisha: 3000, amount_poisha: 2000, entry_at: now });
+    const before = dumpAll(old);
+    const stock = old.prepare('SELECT * FROM v_stock ORDER BY product_id').all();
+    const ledger = old.prepare('SELECT * FROM v_ledger ORDER BY id').all();
+    const fixes = old.prepare('SELECT * FROM total_fixes ORDER BY id').all();
+    await expect(migrate(adapter(old))).resolves.toBe(20);
+    expect(old.prepare('PRAGMA user_version').get()).toEqual({ user_version: SCHEMA_VERSION });
+    const after = dumpAll(old);
+    for (const t of TABLES) expect(after[t]).toEqual(before[t]);
+    expect(old.prepare('SELECT * FROM v_stock ORDER BY product_id').all()).toEqual(stock);
+    expect(old.prepare('SELECT * FROM v_ledger ORDER BY id').all()).toEqual(ledger);
+    expect(old.prepare('SELECT * FROM total_fixes ORDER BY id').all()).toEqual(fixes);
+    // a বাকি's products: entry rules like the others, a correction replaces it in the view
+    expect(old.prepare('SELECT COUNT(*) AS n FROM goods_splits').get()).toEqual({ n: 0 });
+    const items = JSON.stringify([{ product: 'ময়দা', quantity: 1, unit: 'kg', unitPrice: null, total: 90 }]);
+    insert(old, 'goods_splits', { ...entry('g1'), ledger_id: 'lb1', goods: 'এক কেজি ময়দা, একটা কোক', items_json: items, model: 'gemini-3.5-flash-lite' });
+    insert(old, 'goods_splits', { ...entry('g2'), ledger_id: 'lb1', goods: 'এক কেজি ময়দা, একটা কোক', items_json: '[]', model: null, corrects_id: 'g1' });
+    expect(old.prepare('SELECT id, root_id, rev FROM goods_splits ORDER BY id').all()).toEqual([
+      { id: 'g1', root_id: 'g1', rev: 0 },
+      { id: 'g2', root_id: 'g1', rev: 1 },
+    ]);
+    expect(old.prepare('SELECT id, ledger_id, items_json FROM v_goods_splits').all()).toEqual([{ id: 'g2', ledger_id: 'lb1', items_json: '[]' }]);
+    expect(() => old.exec("UPDATE goods_splits SET goods = 'x'")).toThrow(/append-only/);
+    expect(() => old.exec('DELETE FROM goods_splits')).toThrow(/append-only/);
     old.close();
   });
 
