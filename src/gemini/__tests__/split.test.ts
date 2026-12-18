@@ -1,5 +1,5 @@
 import { BACKOFF_503_MS } from '../client';
-import { readSplit, splitGoods, splitRequest, type SplitInput } from '../split';
+import { AUDIO_TIMEOUT_MS, clipMime, readSplit, retryAfterMs, splitGoods, splitRequest, type SplitInput } from '../split';
 import { fakeTime, mockFetch } from './mock';
 
 const input: SplitInput = {
@@ -87,3 +87,37 @@ describe('splitGoods', () => {
     await expect(splitGoods(deps(wrong.fetch), input)).resolves.toMatchObject({ ok: false, retry: false });
   });
 });
+
+describe('the clip (Dec 18 fix)', () => {
+  it('labelled by its real type: the recorder’s WAV, or the AAC it is turned into for Drive', () => {
+    expect(clipMime('file:///data/voice_1.wav')).toBe('audio/wav');
+    expect(clipMime('file:///data/voice_1.WAV')).toBe('audio/wav');
+    expect(clipMime('file:///data/voice_1.aac')).toBe('audio/aac');
+  });
+  it('audio gets 30 s to answer; text keeps the usual limit', async () => {
+    const t = fakeTime();
+    const never = { fetch: () => new Promise<never>(() => {}) };
+    const slow = (audio: SplitInput['audio']) => {
+      const waits: number[] = [];
+      const real = global.setTimeout;
+      jest.spyOn(global, 'setTimeout').mockImplementation(((fn: () => void, ms: number) => {
+        waits.push(ms);
+        return real(fn, 0);
+      }) as never);
+      return splitGoods({ apiKey: 'k', model: 'm', fetch: never.fetch as never, now: t.now, sleep: t.sleep }, { ...input, audio }).then((r) => {
+        jest.restoreAllMocks();
+        return { r, waits };
+      });
+    };
+    const a = await slow(AUDIO);
+    expect(a.r).toMatchObject({ ok: false, retry: true });
+    expect(a.waits).toContain(AUDIO_TIMEOUT_MS);
+    expect(AUDIO_TIMEOUT_MS).toBe(30_000);
+    const b = await slow(null);
+    expect(b.waits).not.toContain(AUDIO_TIMEOUT_MS);
+  });
+  it('tries again after 30 s, then 5 min, 30 min, 2 h', () => {
+    expect([1, 2, 3, 4, 9].map(retryAfterMs)).toEqual([30_000, 5 * 60_000, 30 * 60_000, 2 * 3_600_000, 2 * 3_600_000]);
+  });
+});
+

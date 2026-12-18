@@ -11,12 +11,10 @@ import { File } from 'expo-file-system';
 import { bakiToSplit, knownNames, saveGoodsSplit, type Db } from '../db/repo';
 import { goodsSplitSince, writer } from '../device';
 import { DEFAULT_MODEL, type ClientDeps } from '../gemini/client';
-import { splitGoods } from '../gemini/split';
+import { clipMime, retryAfterMs, splitGoods } from '../gemini/split';
 import { dataChanged, syncAfterSave } from '../sync/app';
 
 const TICK_MS = 30_000;
-/** After a failed try (network, quota): wait 1 min, 5 min, 30 min, then 2 h each time. */
-const RETRY_MS = [60_000, 5 * 60_000, 30 * 60_000, 2 * 3_600_000];
 /** Gemini answered, but not with products, this many times: kept as "no list" (goods stay as said). */
 const MAX_BAD = 2;
 
@@ -48,7 +46,7 @@ async function clipOf(path: string | null): Promise<{ mimeType: string; base64: 
   if (!path) return null;
   try {
     const f = new File(path);
-    return f.exists ? { mimeType: 'audio/wav', base64: await f.base64() } : null;
+    return f.exists ? { mimeType: clipMime(path), base64: await f.base64() } : null;
   } catch (e) {
     console.warn('goods split: clip not read', e);
     return null;
@@ -90,7 +88,7 @@ async function run() {
         continue;
       }
       const failed = res.retry ? t.failed + 1 : t.failed;
-      tries.set(r.id, { failed, bad: res.retry ? t.bad : t.bad + 1, nextAt: Date.now() + RETRY_MS[Math.min(Math.max(failed - 1, 0), RETRY_MS.length - 1)]! });
+      tries.set(r.id, { failed, bad: res.retry ? t.bad : t.bad + 1, nextAt: Date.now() + retryAfterMs(failed) });
       // network or quota: the rest would fail the same way; next tick
       if (res.retry) break;
     }

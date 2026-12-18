@@ -121,13 +121,23 @@ export function readSplit(json: unknown): SplitItem[] | null {
   });
 }
 
+/** A clip's type: the recorder writes WAV; for Drive it is turned into AAC (ADTS). */
+export const clipMime = (path: string) => (path.toLowerCase().endsWith('.wav') ? 'audio/wav' : 'audio/aac');
+
+/** Audio can take Gemini much longer than text (seen 40–60 s on Dec 18); text keeps the client's 8 s. */
+export const AUDIO_TIMEOUT_MS = 30_000;
+
+const RETRY_MS = [30_000, 5 * 60_000, 30 * 60_000, 2 * 3_600_000];
+/** Wait before the next try after `failed` network / quota / timeout failures in a row (1 = the first). */
+export const retryAfterMs = (failed: number) => RETRY_MS[Math.min(Math.max(failed - 1, 0), RETRY_MS.length - 1)]!;
+
 export type SplitResult =
   | { ok: true; items: SplitItem[]; model: string }
   /** retry = try again later (network, quota, timeout); else Gemini answered but not usably. */
   | { ok: false; retry: boolean; error: string };
 
 export async function splitGoods(deps: ClientDeps & { model: string }, input: SplitInput): Promise<SplitResult> {
-  const r: CallResult = await generateBody(deps, (model) => splitRequest(model, input));
+  const r: CallResult = await generateBody(input.audio ? { ...deps, timeoutMs: AUDIO_TIMEOUT_MS } : deps, (model) => splitRequest(model, input));
   if (!r.ok) return { ok: false, retry: r.kind !== 'bad_json', error: r.error };
   const items = readSplit(r.json);
   if (!items) return { ok: false, retry: false, error: `not items: ${r.text.slice(0, 200)}` };
