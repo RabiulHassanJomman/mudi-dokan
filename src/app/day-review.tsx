@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { BackHandler, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -88,6 +88,17 @@ export default function DayReviewScreen() {
       };
     }, [db, date, synced, reload]),
   );
+
+  // Android back on a customer: ✏️ closes first, then back to the day's list (not out of the screen)
+  useEffect(() => {
+    if (!open) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (edit) setEdit(null);
+      else setOpen(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [open, edit]);
 
   const list = customers ?? [];
   const c = open ? (list.find((x) => x.id === open) ?? null) : null;
