@@ -8,6 +8,7 @@ import { Avatar } from '../../components/Avatar';
 import { ListenButton } from '../../components/ListenButton';
 import { Icon } from '../../components/Icon';
 import { EntryRow } from '../../components/EntryRow';
+import { useSplitStage } from '../../lib/splitGoods';
 import { PhoneSheet } from '../../components/PhoneSheet';
 import { useRenameCustomer } from '../../components/RenameCustomer';
 import { Txt } from '../../components/Txt';
@@ -45,6 +46,7 @@ export default function CustomerScreen() {
   const db = useSQLiteContext();
   /** Rows from another phone came in: reload. */
   const synced = useDataVersion();
+  const ringOf = useSplitStage();
   const clip = useClipPlayer();
   const sumRead = useReadAloud();
   /**
@@ -180,6 +182,8 @@ export default function CustomerScreen() {
 
       <FlatList
         data={rows}
+        // the ring changes while a বাকি is with Gemini
+        extraData={ringOf}
         keyExtractor={(r) => r.id}
         contentContainerStyle={styles.list}
         ListHeaderComponent={
@@ -255,6 +259,7 @@ export default function CustomerScreen() {
               a11y={`${dayLabel(r.created_at)}, ${whatSaid(r)}, ${formatTaka(r.amount_poisha)}${l === undefined ? '' : `, ${leftAfterLabel(l)}`}`}
               onPress={() => void speak(words)}
               tile={baki ? { icon: 'book', bg: colors.bakiTint, color: colors.bakiInk } : { icon: 'book', bg: colors.saleTint, color: colors.saleDark }}
+              ring={r.basket_id ? null : ringOf({ id: r.id, kind: r.kind, note: r.note, split_state: r.split_state, at: r.created_at })}
               title={what(r)}
               detail={l === undefined ? dayLabel(r.created_at) : `${dayLabel(r.created_at)} · ${leftAfterLabel(l)}`}
               amount={formatTaka(r.amount_poisha)}

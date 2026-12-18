@@ -9,7 +9,9 @@ import NetInfo from '@react-native-community/netinfo';
 import { File } from 'expo-file-system';
 
 import { bakiToSplit, knownNames, saveGoodsSplit, type Db } from '../db/repo';
-import { goodsSplitSince, writer } from '../device';
+import { useCallback, useSyncExternalStore } from 'react';
+import { goodsSplitSince, goodsSplitSinceIfSet, writer } from '../device';
+import { splitStage, type SplitStage, type SplitState } from '../domain/goodsSplit';
 import { DEFAULT_MODEL, type ClientDeps } from '../gemini/client';
 import { clipMime, retryAfterMs, splitGoods } from '../gemini/split';
 import { dataChanged, syncAfterSave } from '../sync/app';
@@ -25,6 +27,27 @@ let started = false;
 let busy = false;
 let online = true;
 const tries = new Map<string, { failed: number; bad: number; nextAt: number }>();
+
+/** বাকি (ledger ids) being sent to Gemini right now: the ring spins on them. */
+let sending: ReadonlySet<string> = new Set();
+const listeners = new Set<() => void>();
+function setSending(id: string, on: boolean) {
+  const next = new Set(sending);
+  if (on) next.add(id);
+  else next.delete(id);
+  sending = next;
+  listeners.forEach((l) => l());
+}
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+
+/** For a list of entries: each বাকি's ring stage (null = no ring). */
+export function useSplitStage(): (e: { id: string; kind: string; note?: string | null; split_state?: SplitState | string; at: number }) => SplitStage | null {
+  const now = useSyncExternalStore(subscribe, () => sending);
+  return useCallback((e) => splitStage(e, { since: goodsSplitSinceIfSet(), sending: now }), [now]);
+}
 
 /** Called once the DB is ready (root layout). */
 export function startGoodsSplit(d: Db) {
@@ -71,8 +94,15 @@ async function run() {
     let saved = 0;
     for (const r of due) {
       const t = tries.get(r.id) ?? { failed: 0, bad: 0, nextAt: 0 };
-      const audio = r.fixed ? null : await clipOf(r.audio_path);
-      const res = await splitGoods(deps, { goods: r.goods, said: r.said, totalTaka: r.amount_poisha / 100, knownProducts: names.products, audio });
+      setSending(r.id, true);
+      let res: Awaited<ReturnType<typeof splitGoods>>;
+      let audio: Awaited<ReturnType<typeof clipOf>> = null;
+      try {
+        audio = r.fixed ? null : await clipOf(r.audio_path);
+        res = await splitGoods(deps, { goods: r.goods, said: r.said, totalTaka: r.amount_poisha / 100, knownProducts: names.products, audio });
+      } finally {
+        setSending(r.id, false);
+      }
       if (res.ok) {
         await saveGoodsSplit(db, w, { ledgerId: r.id, goods: r.goods, items: res.items, model: res.model });
         tries.delete(r.id);

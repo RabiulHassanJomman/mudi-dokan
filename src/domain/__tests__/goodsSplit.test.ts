@@ -1,4 +1,4 @@
-import { splitItems, splitLine, splitWarning, splitWords } from '../goodsSplit';
+import { splitItems, splitLine, splitStage, splitWarning, splitWords, STAGE_WORDS } from '../goodsSplit';
 
 const ITEMS = [
   { product: 'ময়দা', quantity: 1, unit: 'kg', unitPrice: null, total: 90 },
@@ -38,5 +38,31 @@ describe('one line per product', () => {
   });
   it('read aloud', () => {
     expect(splitWords(ITEMS as never)).toBe('ময়দা ১ কেজি ৯০ টাকা, আচার ২ পিস ২০ টাকা, লবণ আধা কেজি, নুডুলস, ডিম ৬ ১২ টাকা করে');
+  });
+});
+
+describe('splitStage (the ring on a বাকি’s icon)', () => {
+  const SINCE = 1000;
+  const e = (over: Partial<Parameters<typeof splitStage>[0]> = {}) => ({ id: 'l1', kind: 'baki', note: 'এক কেজি ময়দা', split_state: null, at: 2000, ...over });
+  const o = (sending: string[] = []) => ({ since: SINCE, sending: new Set(sending) });
+  it('no split yet: waiting, or sending while it is with Gemini', () => {
+    expect(splitStage(e(), o())).toBe('waiting');
+    expect(splitStage(e(), o(['l1']))).toBe('sending');
+  });
+  it('after Gemini: review, approved, rejected, failed', () => {
+    expect(splitStage(e({ split_state: 'review' }), o())).toBe('review');
+    expect(splitStage(e({ split_state: 'ok' }), o())).toBe('approved');
+    expect(splitStage(e({ split_state: 'no' }), o())).toBe('rejected');
+    expect(splitStage(e({ split_state: 'empty' }), o())).toBe('failed');
+  });
+  it('no ring: not a বাকি, no goods, or saved before Gemini was on and never split', () => {
+    expect(splitStage(e({ kind: 'joma' }), o())).toBeNull();
+    expect(splitStage(e({ note: null }), o())).toBeNull();
+    expect(splitStage(e({ note: '  ' }), o())).toBeNull();
+    expect(splitStage(e({ at: 500 }), o())).toBeNull();
+    expect(splitStage(e({ at: 500, split_state: 'ok' }), o())).toBe('approved');
+  });
+  it('every stage has words for 🔊', () => {
+    for (const s of ['waiting', 'sending', 'review', 'approved', 'rejected', 'failed'] as const) expect(STAGE_WORDS[s]).toBeTruthy();
   });
 });

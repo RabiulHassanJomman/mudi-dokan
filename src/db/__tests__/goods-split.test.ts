@@ -193,3 +193,28 @@ describe('home শেষ entry and খাতা show the approved products', () 
     expect(recentLine(baki).detail).toBe('ময়দা · ১ কেজি · ৳ ৯০\nকোক · ১ পিস · ৳ ৯০');
   });
 });
+
+describe('split_state on every list (the ring)', () => {
+  it('null → review → ok, the same on home, খাতা and the customer’s হিসাব; an empty answer = empty; ❌ = no', async () => {
+    const { db, w } = await phone();
+    const c = async () => (await customerByName(db, 'সাজু'))!.id;
+    const states = async () => [
+      (await recentEntries(db, 1))[0]!.split_state,
+      buildHistory(await historyRows(db, 0, w.now() + 1000)).find((i) => i.kind === 'baki')!.split_state,
+      (await customerHistory(db, await c()))[0]!.split_state,
+    ];
+    const id = await saveBaki(db, w);
+    expect(await states()).toEqual([null, null, null]);
+    const sid = await saveGoodsSplit(db, w, { ledgerId: id, goods: 'g', items: ITEMS, model: 'm' });
+    expect(await states()).toEqual(['review', 'review', 'review']);
+    await reviewGoodsSplit(db, w, sid, 'ok');
+    expect(await states()).toEqual(['ok', 'ok', 'ok']);
+    const b = await saveBaki(db, w);
+    await saveGoodsSplit(db, w, { ledgerId: b, goods: 'g', items: [], model: null });
+    expect((await recentEntries(db, 1))[0]!.split_state).toBe('empty');
+    const d = await saveBaki(db, w);
+    await reviewGoodsSplit(db, w, await saveGoodsSplit(db, w, { ledgerId: d, goods: 'g', items: ITEMS, model: 'm' }), 'no');
+    expect((await recentEntries(db, 1))[0]!.split_state).toBe('no');
+  });
+});
+

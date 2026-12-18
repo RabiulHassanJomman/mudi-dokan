@@ -78,6 +78,12 @@ export function goodsSplitSince(now: number): number {
   return now;
 }
 
+/** goodsSplitSince without setting it: null until this phone has started sending. */
+export function goodsSplitSinceIfSet(): number | null {
+  const v = Number(Storage.getItemSync(KEY_SPLIT_SINCE));
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+
 /**
  * ফোনগুলো: this phone's sign-in session. A new one on each Google sign-in (kept across
  * restarts, cleared at লগ আউট), so an admin's remote logout ends only the session it saw.

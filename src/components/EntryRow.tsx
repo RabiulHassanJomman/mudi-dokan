@@ -6,6 +6,8 @@ import { colors, fontSize, radius, size, spacing } from '../theme/tokens';
 import { ClipIcon } from './ClipIcon';
 import { Icon, type IconName } from './Icon';
 import { RowLines } from './RowLines';
+import { SplitRing } from './SplitRing';
+import { STAGE_WORDS, type SplitStage } from '../domain/goodsSplit';
 import { Txt } from './Txt';
 
 /**
@@ -34,6 +36,7 @@ export function EntryRow({
   audioPath,
   playTint = colors.saleTint,
   playColor = colors.sale,
+  ring,
 }: {
   tile: { icon: IconName; bg: string; color: string };
   title: string;
@@ -59,11 +62,13 @@ export function EntryRow({
   audioPath: string | null;
   playTint?: string;
   playColor?: string;
+  /** বাকি: the Gemini ring at the bottom of the icon (domain/goodsSplit splitStage). */
+  ring?: SplitStage | null;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${a11y} শুনুন`}
+      accessibilityLabel={`${a11y}${ring ? `, ${STAGE_WORDS[ring]}` : ''} শুনুন`}
       onPress={onPress}
       style={({ pressed }) => [styles.row, { borderColor }, dim && styles.dim, pressed && styles.pressed]}
     >
@@ -72,6 +77,7 @@ export function EntryRow({
         lead={
           <View style={[styles.tile, { backgroundColor: tile.bg }]}>
             <Icon name={tile.icon} size={30} color={tile.color} strokeWidth={1.6} />
+            {ring && <SplitRing stage={ring} />}
           </View>
         }
         text={

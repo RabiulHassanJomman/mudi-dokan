@@ -7,6 +7,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { ListenButton } from '../components/ListenButton';
 import { Icon, productIcon, type IconName } from '../components/Icon';
 import { EntryRow } from '../components/EntryRow';
+import { useSplitStage } from '../lib/splitGoods';
 import { EntryDetailSheet } from '../components/EntryDetailSheet';
 import { Txt } from '../components/Txt';
 import { historyRows, phoneNames } from '../db/repo';
@@ -73,6 +74,7 @@ export default function HistoryScreen() {
   const db = useSQLiteContext();
   /** Rows from another phone came in: reload. */
   const synced = useDataVersion();
+  const ringOf = useSplitStage();
   const clip = useClipPlayer();
   const params = useLocalSearchParams<{ filter?: string; date?: string; view?: string }>();
   const [date, setDate] = useState(params.date ?? today());
@@ -290,6 +292,7 @@ export default function HistoryScreen() {
                 borderColor={i.fixed ? colors.stock : 'transparent'}
                 dim={i.voided}
                 tile={{ icon: lk.icon, bg: lk.tile, color: i.kind === 'sale' || i.kind === 'purchase' ? colors.ink : lk.ink }}
+                ring={i.voided ? null : ringOf({ id: i.id, kind: i.kind, note: i.note, split_state: i.split_state, at: i.created_at })}
                 title={line.title}
                 titleStruck={i.voided}
                 detail={

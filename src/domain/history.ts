@@ -8,6 +8,7 @@ import type { Unit } from '../parser/types';
 import { adjustLine } from './adjust';
 import { settleDay } from './cash';
 import { FIX_KIND, dayFixLine, fixTargetOf, isDayFixTarget } from './dayFix';
+import type { SplitState } from './goodsSplit';
 import { recentLine, type RecentEntry, type RecentKind } from './recent';
 
 export type EntryTable = 'sales' | 'ledger' | 'expenses' | 'owner_withdrawals' | 'purchases' | 'adjustments' | 'total_fixes';
@@ -42,6 +43,8 @@ export interface RawEntry {
   note?: string | null;
   /** ledger: Gemini's products for a বাকি, once an admin approved them (v22). */
   items_json?: string | null;
+  /** বাকি: the latest Gemini list's state, for the ring (domain/goodsSplit). */
+  split_state?: SplitState;
   /** The phone that wrote this version (a voided one = the phone that cancelled). */
   device_id: string;
 }
@@ -169,6 +172,7 @@ export function buildHistory(rows: readonly RawEntry[]): HistoryItem[] {
         created_at: latest.at,
         note: table === 'ledger' ? (latest.note ?? null) : null,
         items_json: table === 'ledger' ? (latest.items_json ?? null) : null,
+        split_state: table === 'ledger' ? (latest.split_state ?? null) : null,
         voided: !!latest.voided,
         fixed,
         oldQuantity: fixed && root.quantity !== latest.quantity ? root.quantity : null,

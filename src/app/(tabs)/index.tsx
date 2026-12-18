@@ -30,6 +30,7 @@ import { openNextQueued, useQueueCounts } from '../../lib/understand';
 import { waitingNote, waitingSpeech, waitingTitle } from '../../domain/offline';
 import { useAppUpdate } from '../../update/app';
 import { useTextSize } from '../../lib/textScale';
+import { useSplitStage } from '../../lib/splitGoods';
 
 /** Tile picture and colours per entry type (sale lines keep their product picture). */
 function entryLook(e: RecentEntry): { icon: IconName; tile: string; ink: string; border: string } {
@@ -88,6 +89,7 @@ export default function SaleScreen() {
   const queued = queue.ready + queue.waiting;
   const update = useAppUpdate();
   const textSize = useTextSize();
+  const ringOf = useSplitStage();
   const openQueue = () => {
     void openNextQueued(db, 'push').then((opened) => {
       if (!opened) void speak(waitingSpeech(queue));
@@ -270,6 +272,7 @@ export default function SaleScreen() {
               }}
               borderColor={look.border}
               tile={{ icon: look.icon, bg: look.tile, color: r.kind === 'sale' || r.kind === 'purchase' ? colors.ink : look.ink }}
+              ring={ringOf({ id: r.id, kind: r.kind, note: r.note, split_state: r.split_state, at: r.created_at })}
               title={line.title}
               detail={line.detail}
               amount={formatTaka(r.amount_poisha)}

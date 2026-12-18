@@ -2,7 +2,7 @@
 import { formatQty, spokenQty, toBnDigits } from '../lib/bn';
 import type { Unit } from '../parser/types';
 import { adjustLine } from './adjust';
-import { splitItems, splitLine, splitWords } from './goodsSplit';
+import { splitItems, splitLine, splitWords, type SplitState } from './goodsSplit';
 import { dayFixLine, fixTargetOf, type DayFixKind } from './dayFix';
 
 /** cash_adjust / sales_adjust: হাতে ক্যাশ / আজ বিক্রি set by hand (domain/adjust); only in খাতা and the sales screen. */
@@ -37,6 +37,8 @@ export interface RecentEntry {
   note?: string | null;
   /** বাকি: Gemini's products, once an admin approved them (v22); shown instead of note. */
   items_json?: string | null;
+  /** বাকি: the latest Gemini list's state, for the ring (domain/goodsSplit). */
+  split_state?: SplitState;
 }
 
 export interface RecentLine {
