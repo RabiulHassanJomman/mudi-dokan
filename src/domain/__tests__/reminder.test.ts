@@ -1,4 +1,4 @@
-import { entryText, reminderList, reminderText, waNumber, whatsappLinks } from '../reminder';
+import { entryText, goodsText, reminderList, reminderText, waNumber, whatsappLinks } from '../reminder';
 
 const c = (id: string, balance_poisha: number, phone: string | null) => ({ id, name: id, phone, balance_poisha });
 
@@ -84,5 +84,17 @@ describe('entryText', () => {
     expect(entryText('joma', 30000, -5000, 'রহিম স্টোর')).toBe(
       'রহিম স্টোর থেকে বলছি। আপনি ৩০০ টাকা জমা দিলেন, ধন্যবাদ। অগ্রিম আছে ৫০ টাকা।',
     );
+  });
+});
+
+describe('goodsText', () => {
+  it('day, amount, one product per line, balance', () => {
+    expect(goodsText('গতকাল', 18000, ['ময়দা · ১ কেজি · ৳ ৯০', 'কোক · ১ পিস · ৳ ৯০'], 120000, 'রহিম স্টোর')).toBe(
+      'রহিম স্টোর থেকে বলছি। গতকাল ১৮০ টাকা বাকির জিনিস:\n• ময়দা · ১ কেজি · ৳ ৯০\n• কোক · ১ পিস · ৳ ৯০\nমোট বাকি ১,২০০ টাকা। ধন্যবাদ।',
+    );
+  });
+
+  it('paid off since: says so', () => {
+    expect(goodsText('আজ', 5000, ['নুডুলস'], 0, null)).toBe('দোকান থেকে বলছি। আজ ৫০ টাকা বাকির জিনিস:\n• নুডুলস\nএখন কোনো বাকি নেই। ধন্যবাদ।');
   });
 });

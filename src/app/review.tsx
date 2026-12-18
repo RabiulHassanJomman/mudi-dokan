@@ -4,14 +4,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
+import { ConfirmSheet } from '../components/ConfirmSheet';
 import { Icon } from '../components/Icon';
 import { ListenButton } from '../components/ListenButton';
 import { Txt } from '../components/Txt';
 import { deviceEvents } from '../db/devices';
-import { reviewGoodsSplit, splitsToReview, type SplitToReview } from '../db/repo';
+import { getCustomer, getSetup, reviewGoodsSplit, splitsToReview, type SplitToReview } from '../db/repo';
 import { getDevice, writer } from '../device';
 import { adminIds } from '../domain/devices';
 import { splitItems, splitLine, splitWarning, splitWords } from '../domain/goodsSplit';
+import { goodsText, waNumber } from '../domain/reminder';
+import { openWhatsapp } from '../lib/whatsapp';
 import { dayLabel, formatNumber, formatTaka, toBnDigits } from '../lib/bn';
 import { nav } from '../lib/nav';
 import { speak, stopSpeaking } from '../lib/speak';
@@ -38,6 +41,27 @@ export default function ReviewScreen() {
   const [rows, setRows] = useState<SplitToReview[]>([]);
   const [admin, setAdmin] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  /** After ✅ for a customer with a number: "WhatsApp এ জিনিসের হিসাব পাঠাবো?" */
+  const [tell, setTell] = useState<{ name: string; phone: string; text: string } | null>(null);
+
+  /** The approved list, as the customer will read it; only when they have a usable number. */
+  const offerTell = async (r: SplitToReview) => {
+    try {
+      const c = await getCustomer(db, r.customer_id);
+      const items = splitItems(r.items_json);
+      if (!c?.phone || !waNumber(c.phone) || !items) return;
+      const { shopName } = await getSetup(db, getDevice().id);
+      setTell({ name: c.name, phone: c.phone, text: goodsText(dayLabel(r.at), r.amount_poisha, items.map(splitLine), c.balance_poisha, shopName) });
+    } catch (e) {
+      console.warn('offerTell failed', e);
+    }
+  };
+
+  const answerTell = async (yes: boolean) => {
+    const t = tell;
+    setTell(null);
+    if (yes && t && !(await openWhatsapp(t.phone, t.text))) void speak('এই ফোনে হোয়াটসঅ্যাপ পাওয়া গেল না।');
+  };
 
   const load = useCallback(async () => {
     setAdmin(adminIds(await deviceEvents(db)).has(getDevice().id));
@@ -61,6 +85,7 @@ export default function ReviewScreen() {
       void speak(done ? (review === 'ok' ? `ঠিক আছে। ${r.customer}ের হিসাবে জিনিসগুলো দেখাবে।` : 'বাতিল। লেখাটা যেমন ছিল তেমন থাকবে।') : 'এটা আগেই দেখা হয়েছে।');
       dataChanged();
       void syncAfterSave();
+      if (done && review === 'ok') await offerTell(r);
     } catch (e) {
       console.warn('split review failed', e);
       void speak('করা গেল না। আবার দেখুন।');
@@ -180,6 +205,12 @@ export default function ReviewScreen() {
           );
         })}
       </ScrollView>
+      <ConfirmSheet
+        visible={tell !== null}
+        text={tell ? `${tell.name}কে হোয়াটসঅ্যাপে জিনিসের হিসাব পাঠাবো? ঠিক আছে?` : ''}
+        onYes={() => void answerTell(true)}
+        onNo={() => void answerTell(false)}
+      />
     </SafeAreaView>
   );
 }

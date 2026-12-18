@@ -84,3 +84,22 @@ export function entryText(
   }
   return `${from} আপনি ${amount} জমা দিলেন, ধন্যবাদ। ${balanceLine(balancePoisha)}`;
 }
+
+/**
+ * After an admin approves Gemini's product list for a বাকি (যাচাই ✅): what the বাকি was for,
+ * one product per line ("ময়দা · ১ কেজি · ৳ ৯০"), and the balance now. `day` = "আজ" / "গতকাল" / "১২ ডিসেম্বর".
+ */
+export function goodsText(
+  day: string,
+  amountPoisha: number,
+  lines: readonly string[],
+  balancePoisha: number,
+  shopName?: string | null,
+): string {
+  const shop = shopName?.trim();
+  return [
+    `${shop ? `${shop} থেকে` : 'দোকান থেকে'} বলছি। ${day} ${formatNumber(amountPoisha / 100)} টাকা বাকির জিনিস:`,
+    ...lines.map((l) => `• ${l}`),
+    `${balanceLine(balancePoisha)} ধন্যবাদ।`,
+  ].join('\n');
+}

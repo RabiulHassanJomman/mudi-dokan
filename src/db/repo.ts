@@ -1685,6 +1685,8 @@ export interface SplitToReview {
   id: string;
   ledger_id: string;
   customer: string;
+  /** For the WhatsApp message after ✅. */
+  customer_id: string;
   amount_poisha: number;
   goods: string;
   items_json: string;
@@ -1699,7 +1701,7 @@ export interface SplitToReview {
  */
 export const splitsToReview = (db: Db) =>
   db.getAllAsync<SplitToReview>(
-    `SELECT g.id, g.ledger_id, c.name AS customer, l.amount_poisha, g.goods, g.items_json, v.transcript AS said, l.at
+    `SELECT g.id, g.ledger_id, c.name AS customer, c.id AS customer_id, l.amount_poisha, g.goods, g.items_json, v.transcript AS said, l.at
      FROM v_goods_splits g
      JOIN v_ledger l ON l.id = g.ledger_id
      JOIN customers c ON c.id = l.party_id
