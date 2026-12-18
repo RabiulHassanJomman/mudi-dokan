@@ -671,7 +671,7 @@ export interface LedgerLine {
   products: string | null;
   /** A plain baki said with goods but no quantities: "তেল, আটা, ময়দা". */
   note: string | null;
-  /** v21: the goods split into products by Gemini (JSON SplitItem[]), null until split. */
+  /** v21: the goods split into products by Gemini (JSON SplitItem[]); v22: only once an admin approved it. */
   items_json: string | null;
   transcript: string | null;
   audio_path: string | null;
@@ -684,7 +684,7 @@ export const customerHistory = (db: Db, customerId: string) =>
        (SELECT GROUP_CONCAT(name, ', ') FROM (
           SELECT COALESCE(s.note, CASE WHEN s.product_id = '${GOODS_PRODUCT_ID}' THEN 'নগদ বিক্রি' ELSE p.name END) AS name FROM v_sales s JOIN products p ON p.id = s.product_id
           WHERE l.basket_id IS NOT NULL AND s.basket_id = l.basket_id ORDER BY s.line_no)) AS products,
-       (SELECT g.items_json FROM v_goods_splits g WHERE g.ledger_id = l.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS items_json,
+       (SELECT g.items_json FROM v_goods_splits g WHERE g.ledger_id = l.id AND g.review = 'ok' ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS items_json,
        v.transcript, ${CLIP_SQL} AS audio_path
      FROM v_ledger l LEFT JOIN voice_logs v ON v.id = l.voice_log_id
      WHERE l.party_id = ?
@@ -1659,6 +1659,55 @@ export async function saveGoodsSplit(
     ...rowCols(w),
   });
   return id;
+}
+
+/** A Gemini list waiting for an admin (যাচাই), with the বাকি it describes. */
+export interface SplitToReview {
+  id: string;
+  ledger_id: string;
+  customer: string;
+  amount_poisha: number;
+  goods: string;
+  items_json: string;
+  said: string | null;
+  /** When the বাকি was saved. */
+  at: number;
+}
+
+/**
+ * v22: Gemini lists no admin has reviewed yet, oldest first. Only lists with products, for a
+ * বাকি that is still live (a বাকি deleted or fixed since drops out; a fix is split again).
+ */
+export const splitsToReview = (db: Db) =>
+  db.getAllAsync<SplitToReview>(
+    `SELECT g.id, g.ledger_id, c.name AS customer, l.amount_poisha, g.goods, g.items_json, v.transcript AS said, l.at
+     FROM v_goods_splits g
+     JOIN v_ledger l ON l.id = g.ledger_id
+     JOIN customers c ON c.id = l.party_id
+     LEFT JOIN voice_logs v ON v.id = l.voice_log_id
+     WHERE g.review IS NULL AND g.items_json <> '[]'
+     ORDER BY l.at, g.id`,
+  );
+
+/**
+ * An admin's ✅ ('ok') or ❌ ('no') on a waiting list: a correction row with the same products.
+ * False (nothing saved) when the list is no longer waiting, e.g. another admin reviewed it.
+ */
+export async function reviewGoodsSplit(db: Db, w: Writer, splitId: string, review: 'ok' | 'no'): Promise<boolean> {
+  const g = await db.getFirstAsync<{ ledger_id: string; goods: string; items_json: string; model: string | null }>(
+    'SELECT ledger_id, goods, items_json, model FROM v_goods_splits WHERE id = ? AND review IS NULL',
+    splitId,
+  );
+  if (!g) return false;
+  await insert(db, 'goods_splits', {
+    id: w.newId(),
+    ...g,
+    review,
+    corrects_id: splitId,
+    device_name: w.deviceName,
+    ...rowCols(w),
+  });
+  return true;
 }
 
 /** Learns the product names of every goods text saved so far (once, when learning started). */

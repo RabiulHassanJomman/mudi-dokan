@@ -1,4 +1,4 @@
-import { splitItems, splitLine, splitWords } from '../goodsSplit';
+import { splitItems, splitLine, splitWarning, splitWords } from '../goodsSplit';
 
 const ITEMS = [
   { product: 'ময়দা', quantity: 1, unit: 'kg', unitPrice: null, total: 90 },

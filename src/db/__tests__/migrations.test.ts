@@ -312,7 +312,7 @@ describe('v7–v9 (shared by main and exp/gemini-audio)', () => {
   }
 
   it('v7–v9 are shared by every branch (the latest is now 21)', () => {
-    expect(SCHEMA_VERSION).toBe(21);
+    expect(SCHEMA_VERSION).toBe(22);
   });
 
   it('v6 shop phone (main) → v9: data kept, new columns null', async () => {
@@ -827,6 +827,39 @@ describe('v10: voided + entry_at (corrections and undo)', () => {
     expect(old.prepare('SELECT id, ledger_id, items_json FROM v_goods_splits').all()).toEqual([{ id: 'g2', ledger_id: 'lb1', items_json: '[]' }]);
     expect(() => old.exec("UPDATE goods_splits SET goods = 'x'")).toThrow(/append-only/);
     expect(() => old.exec('DELETE FROM goods_splits')).toThrow(/append-only/);
+    old.close();
+  });
+
+  it('v21 shop phone (বাকি split by Gemini, a fixed list) → v22: every row kept; old lists wait for review; reviews are new rows', async () => {
+    const old = v9Shop();
+    for (let v = 9; v < 21; v++) old.exec(`${MIGRATIONS[v]}\nPRAGMA user_version = ${v + 1};`);
+    const party = old.prepare('SELECT id FROM customers LIMIT 1').get()!.id as string;
+    insert(old, 'ledger', { ...entry('lb1'), party_id: party, kind: 'baki', amount_poisha: 18000, note: 'এক কেজি ময়দা, একটা কোক' });
+    insert(old, 'ledger', { ...entry('lb2'), party_id: party, kind: 'baki', amount_poisha: 2000, note: 'দুইটা আচার' });
+    const items = JSON.stringify([{ product: 'ময়দা', quantity: 1, unit: 'kg', unitPrice: null, total: 90 }]);
+    insert(old, 'goods_splits', { ...entry('g1'), ledger_id: 'lb1', goods: 'এক কেজি ময়দা, একটা কোক', items_json: items, model: 'gemini-3.5-flash-lite' });
+    insert(old, 'goods_splits', { ...entry('g2'), ledger_id: 'lb2', goods: 'দুইটা আচার', items_json: '[]', model: null });
+    const before = dumpAll(old);
+    const ledger = old.prepare('SELECT * FROM v_ledger ORDER BY id').all();
+    const splits = old.prepare('SELECT * FROM goods_splits ORDER BY id').all();
+    await expect(migrate(adapter(old))).resolves.toBe(21);
+    expect(old.prepare('PRAGMA user_version').get()).toEqual({ user_version: SCHEMA_VERSION });
+    const after = dumpAll(old);
+    for (const t of TABLES) expect(after[t]).toEqual(before[t]);
+    expect(old.prepare('SELECT * FROM v_ledger ORDER BY id').all()).toEqual(ledger);
+    // the old lists are kept as they were, now with review = null (waiting)
+    expect(old.prepare('SELECT * FROM goods_splits ORDER BY id').all()).toEqual(splits.map((r) => ({ ...(r as object), review: null })));
+    expect(old.prepare('SELECT id, review FROM v_goods_splits ORDER BY id').all()).toEqual([
+      { id: 'g1', review: null },
+      { id: 'g2', review: null },
+    ]);
+    insert(old, 'goods_splits', { ...entry('g3'), ledger_id: 'lb1', goods: 'এক কেজি ময়দা, একটা কোক', items_json: items, model: 'gemini-3.5-flash-lite', corrects_id: 'g1', review: 'ok' });
+    expect(old.prepare('SELECT id, review FROM v_goods_splits ORDER BY id').all()).toEqual([
+      { id: 'g2', review: null },
+      { id: 'g3', review: 'ok' },
+    ]);
+    expect(() => insert(old, 'goods_splits', { ...entry('g4'), ledger_id: 'lb2', goods: 'x', items_json: '[]', review: 'maybe' })).toThrow(/CHECK/);
+    expect(() => old.exec("UPDATE goods_splits SET review = 'no'")).toThrow(/append-only/);
     old.close();
   });
 
