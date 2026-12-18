@@ -1,0 +1,125 @@
+/**
+ * দিনের বাকি যাচাই (Dec 18): before closing, the shopkeeper goes through each customer who took
+ * বাকি or paid জমা that day: checks (✅ / ✏️) Gemini's product list for each বাকি, sees the
+ * WhatsApp message, sends it. Pure TS.
+ */
+import { clock12, formatNumber, parseTakaInput, UNIT_BN } from '../lib/bn';
+import type { Unit } from '../parser/types';
+import type { SplitItem } from '../gemini/split';
+import { splitItems, splitLine } from './goodsSplit';
+
+/** One বাকি / জমা of the day, with its customer and Gemini's latest list (if any). */
+export interface DayLedgerRow {
+  id: string;
+  party_id: string;
+  name: string;
+  phone: string | null;
+  kind: 'baki' | 'joma';
+  amount_poisha: number;
+  note: string | null;
+  /** A বাকি sale from the cart (মাল বেছে): its products, already known; null otherwise. */
+  products: string | null;
+  at: number;
+  split_id: string | null;
+  items_json: string | null;
+  /** null = not checked yet; 'ok' = the list is right; 'no' = keep the goods as said. */
+  review: 'ok' | 'no' | null;
+}
+
+export interface DayCustomer {
+  id: string;
+  name: string;
+  phone: string | null;
+  entries: DayLedgerRow[];
+}
+
+/** By customer, in the order they first came that day; each customer's entries by time. */
+export function dayCustomers(rows: readonly DayLedgerRow[]): DayCustomer[] {
+  const by = new Map<string, DayCustomer>();
+  for (const r of [...rows].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id))) {
+    const c = by.get(r.party_id) ?? { id: r.party_id, name: r.name, phone: r.phone, entries: [] };
+    c.entries.push(r);
+    by.set(r.party_id, c);
+  }
+  return [...by.values()];
+}
+
+/** A বাকি with goods whose list nobody has checked yet. */
+export const needsCheck = (r: DayLedgerRow): boolean => r.kind === 'baki' && !r.products && !!r.note?.trim() && r.review === null;
+
+/** How many of the customer's বাকি still need a check. */
+export const toCheck = (c: DayCustomer): number => c.entries.filter(needsCheck).length;
+
+/** Gemini's products for the row, or null (none yet, Gemini found none, or "লেখাই থাক"). */
+export const rowItems = (r: DayLedgerRow): SplitItem[] | null => (r.review === 'no' ? null : splitItems(r.items_json));
+
+/** Every entry of the customer was in the message already sent. */
+export const allSent = (c: DayCustomer, sent: ReadonlySet<string>): boolean => c.entries.every((e) => sent.has(e.id));
+
+/** "বাকি · সকাল ১০:৩৫ · ১৮০ টাকা" + what it was for (checked products, else the goods as said). */
+function entryBlock(r: DayLedgerRow): string[] {
+  const head = `${r.kind === 'baki' ? 'বাকি' : 'জমা'} · ${clock12(r.at)} · ${formatNumber(r.amount_poisha / 100)} টাকা`;
+  if (r.kind !== 'baki') return [head];
+  const items = r.review === 'ok' ? splitItems(r.items_json) : null;
+  if (items) return [head, ...items.map((i) => `• ${splitLine(i)}`)];
+  if (r.products) return [head, `• ${r.products}`];
+  return r.note?.trim() ? [head, `• ${r.note.trim()}`] : [head];
+}
+
+function balanceLine(balancePoisha: number): string {
+  if (balancePoisha > 0) return `মোট বাকি ${formatNumber(balancePoisha / 100)} টাকা।`;
+  if (balancePoisha < 0) return `অগ্রিম আছে ${formatNumber(-balancePoisha / 100)} টাকা।`;
+  return 'এখন কোনো বাকি নেই।';
+}
+
+/**
+ * The day's WhatsApp message for one customer (no name: WhatsApp shows who it's for).
+ * `day` = "আজকের" or "১৭ ডিসে এর". A blank line before, between and after the entries.
+ */
+export function dayText(entries: readonly DayLedgerRow[], balancePoisha: number, day: string, shopName?: string | null): string {
+  const shop = shopName?.trim();
+  const blocks = [...entries].sort((a, b) => a.at - b.at).map((e) => entryBlock(e).join('\n'));
+  return [`${shop ? `${shop} থেকে` : 'দোকান থেকে'} বলছি। ${day} হিসাব:`, ...blocks, `${balanceLine(balancePoisha)} ধন্যবাদ।`].join('\n\n');
+}
+
+/** ✏️ boxes for one product, as typed. */
+export interface ItemInput {
+  product: string;
+  quantity: string;
+  unit: Unit | null;
+  /** Taka for this line. */
+  total: string;
+}
+
+export function itemToInput(i: SplitItem): ItemInput {
+  return {
+    product: i.product,
+    quantity: i.quantity === null ? '' : formatNumber(i.quantity, 2).replace(/,/g, ''),
+    unit: i.unit,
+    total: i.total === null ? '' : formatNumber(i.total).replace(/,/g, ''),
+  };
+}
+
+/**
+ * The boxes → a product, or why not: 'name' (no name), 'quantity' / 'total' (not a number).
+ * Empty quantity or price = not said. A changed price drops the old "… করে".
+ */
+export function inputToItem(v: ItemInput, before?: SplitItem): SplitItem | 'name' | 'quantity' | 'total' {
+  const product = v.product.trim().replace(/\s+/g, ' ');
+  if (!product) return 'name';
+  const qText = v.quantity.trim();
+  const quantity = qText ? parseTakaInput(qText) : null;
+  if (qText && (quantity === null || quantity <= 0)) return 'quantity';
+  const tText = v.total.trim();
+  const total = tText ? parseTakaInput(tText) : null;
+  if (tText && total === null) return 'total';
+  const totalTaka = total === null ? null : total / 100;
+  const quantityN = quantity === null ? null : quantity / 100;
+  const keepEach = before && before.total === totalTaka && before.quantity === quantityN ? before.unitPrice : null;
+  return { product, quantity: quantityN, unit: quantityN === null ? null : v.unit, unitPrice: keepEach, total: totalTaka };
+}
+
+/** For the unit chips. */
+export const UNIT_CHOICES: readonly { unit: Unit; label: string }[] = (
+  ['kg', 'g', 'litre', 'ml', 'piece', 'packet', 'dozen', 'hali', 'bosta'] as const
+).map((unit) => ({ unit, label: UNIT_BN[unit] }));

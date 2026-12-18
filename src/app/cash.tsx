@@ -10,11 +10,12 @@ import { NumberPadSheet } from '../components/NumberPadSheet';
 import { Icon, type IconName } from '../components/Icon';
 import { ClipIcon } from '../components/ClipIcon';
 import { Txt } from '../components/Txt';
-import { cashDay, daySavings, historyRows, setDaySavings, type CashDay } from '../db/repo';
+import { cashDay, dayLedger, daySavings, daySent, historyRows, setDaySavings, type CashDay } from '../db/repo';
+import { allSent, dayCustomers, toCheck } from '../domain/dayReview';
 import { writer } from '../device';
 import { addDays, cashRows, type CashRowKey, cashWords, dayStart, gapOf, savingsAsk, savingsAt, savingsWords, today } from '../domain/cash';
 import { buildHistory, historyLine, matchesFilter, type HistoryItem } from '../domain/history';
-import { dayLabel, formatTaka } from '../lib/bn';
+import { dayLabel, formatTaka, toBnDigits } from '../lib/bn';
 import { speak, stopSpeaking } from '../lib/speak';
 import { useClipPlayer } from '../lib/useClipPlayer';
 import { colors, fontSize, radius, size, spacing } from '../theme/tokens';
@@ -55,6 +56,8 @@ export default function CashScreen() {
   const [ask, setAsk] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
+  /** বাকির যাচাই ও মেসেজ: the day's customers, how many still to check / to message. */
+  const [review, setReview] = useState({ customers: 0, check: 0, unsent: 0 });
   const isToday = date === today();
   const label = isToday ? 'আজ' : dayLabel(dayStart(date));
 
@@ -66,7 +69,14 @@ export default function CashScreen() {
         const c = await cashDay(db, d);
         const h = buildHistory(await historyRows(db, dayStart(d), dayStart(addDays(d, 1))));
         const sv = await daySavings(db, d);
+        const cs = dayCustomers(await dayLedger(db, dayStart(d), dayStart(addDays(d, 1))));
+        const sentIds = await daySent(db, d);
         if (!alive) return;
+        setReview({
+          customers: cs.length,
+          check: cs.reduce((n, c) => n + toCheck(c), 0),
+          unsent: cs.filter((c) => !allSent(c, sentIds)).length,
+        });
         setDay(c);
         setSaved(sv);
         // cash out only: a খরচ total set by hand in খাতা is not cash
@@ -110,7 +120,7 @@ export default function CashScreen() {
     let s = cashWords(day.openingPoisha, day.source, day.flows);
     if (day.close) s += ` দিন শেষ করা হয়েছে, গুনে পেলাম ${formatTaka(day.close.counted_cash_poisha).replace('৳ ', '')} টাকা।`;
     if (day.closedOnTwoPhones) s += ' দুইটা ফোন থেকে দিন শেষ করা হয়েছে।';
-    return `${s} খরচ বলতে বা নোট গুনে মিলাতে নিচের বোতাম চাপুন।`;
+    return `${s} দোকান বন্ধের আগে বাকির যাচাই ও মেসেজ চাপুন। খরচ বলতে বা নোট গুনে মিলাতে নিচের বোতাম চাপুন।`;
   };
   const go = (to: () => void) => {
     stopSpeaking();
@@ -214,6 +224,28 @@ export default function CashScreen() {
             {saved ? formatTaka(saved) : '৳ ০'}
           </Txt>
           <Icon name="edit" size={22} color={colors.stock} strokeWidth={1.8} />
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`বাকির যাচাই ও মেসেজ, ${toBnDigits(review.customers)} জন`}
+          onPress={() => go(() => nav.push({ pathname: '/day-review', params: { date } }))}
+          style={({ pressed }) => [styles.savings, styles.reviewCard, pressed && styles.pressed]}
+        >
+          <View style={[styles.tile, { backgroundColor: colors.surface }]}>
+            <Icon name="chat" size={26} color={colors.bakiInk} strokeWidth={1.8} />
+          </View>
+          <View style={styles.flex}>
+            <Txt size={fontSize.label} weight="bold" color={colors.bakiInk}>
+              বাকির যাচাই ও মেসেজ
+            </Txt>
+            <Txt wrap size={fontSize.captionLg} weight="medium" color={colors.ink2}>
+              {review.customers
+                ? `${toBnDigits(review.customers)} জন · যাচাই বাকি ${toBnDigits(review.check)}টা · মেসেজ বাকি ${toBnDigits(review.unsent)} জন`
+                : 'দোকান বন্ধের আগে: আজ কোনো বাকি বা জমা নেই'}
+            </Txt>
+          </View>
+          <Icon name="forward" size={24} color={colors.bakiInk} strokeWidth={2.4} />
         </Pressable>
 
         {day?.close && gap && (
@@ -368,6 +400,7 @@ const styles = StyleSheet.create({
   closedGap: { backgroundColor: colors.bakiTint },
   outRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: size.iconButton },
   play: { width: size.iconButton, height: size.iconButton, borderRadius: radius.pill, backgroundColor: colors.saleTint, alignItems: 'center', justifyContent: 'center' },
+  reviewCard: { backgroundColor: colors.bakiTint },
   historyLink: {
     height: 64,
     borderRadius: radius.button,

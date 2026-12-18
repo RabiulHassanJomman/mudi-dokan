@@ -1,0 +1,111 @@
+import { allSent, dayCustomers, dayText, inputToItem, itemToInput, needsCheck, rowItems, toCheck, type DayLedgerRow } from '../dayReview';
+
+const at = (h: number, m: number) => new Date(2026, 11, 18, h, m).getTime();
+const ITEMS = [
+  { product: 'ময়দা', quantity: 1, unit: 'kg' as const, unitPrice: null, total: 90 },
+  { product: 'কোক', quantity: 1, unit: 'piece' as const, unitPrice: null, total: 90 },
+];
+const row = (o: Partial<DayLedgerRow>): DayLedgerRow => ({
+  id: 'l1', party_id: 'c1', name: 'সাজু', phone: '01711223344', kind: 'baki', amount_poisha: 18000,
+  note: 'এক কেজি ময়দা, একটা কোক', products: null, at: at(10, 35), split_id: null, items_json: null, review: null, ...o,
+});
+
+describe('dayCustomers', () => {
+  it('groups by customer in the order they first came, entries by time', () => {
+    const rows = [
+      row({ id: 'b', party_id: 'c2', name: 'করিম', at: at(9, 0) }),
+      row({ id: 'c', at: at(16, 10) }),
+      row({ id: 'a', at: at(10, 35) }),
+      row({ id: 'd', party_id: 'c2', name: 'করিম', kind: 'joma', note: null, at: at(12, 0) }),
+    ];
+    const cs = dayCustomers(rows);
+    expect(cs.map((c) => [c.name, c.entries.map((e) => e.id)])).toEqual([
+      ['করিম', ['b', 'd']],
+      ['সাজু', ['a', 'c']],
+    ]);
+  });
+});
+
+describe('what needs a check', () => {
+  it('only a বাকি with goods not yet checked', () => {
+    expect(needsCheck(row({}))).toBe(true);
+    expect(needsCheck(row({ review: 'ok' }))).toBe(false);
+    expect(needsCheck(row({ review: 'no' }))).toBe(false);
+    expect(needsCheck(row({ note: '  ' }))).toBe(false);
+    expect(needsCheck(row({ kind: 'joma', note: null }))).toBe(false);
+    expect(needsCheck(row({ products: 'চাল, ডাল' }))).toBe(false);
+    expect(toCheck({ id: 'c1', name: 'সাজু', phone: null, entries: [row({}), row({ id: 'x', review: 'ok' })] })).toBe(1);
+  });
+  it('rowItems: Gemini’s list unless "লেখাই থাক"', () => {
+    expect(rowItems(row({ items_json: JSON.stringify(ITEMS) }))).toEqual(ITEMS);
+    expect(rowItems(row({ items_json: JSON.stringify(ITEMS), review: 'no' }))).toBeNull();
+    expect(rowItems(row({}))).toBeNull();
+  });
+  it('allSent: every entry was in a sent message', () => {
+    const c = { id: 'c1', name: 'সাজু', phone: null, entries: [row({ id: 'a' }), row({ id: 'b' })] };
+    expect(allSent(c, new Set(['a']))).toBe(false);
+    expect(allSent(c, new Set(['a', 'b']))).toBe(true);
+  });
+});
+
+describe('dayText', () => {
+  it('each বাকি with its time and products, each জমা with its time, then the total; blank lines between', () => {
+    const entries = [
+      row({ id: 'a', at: at(16, 10), amount_poisha: 5000, note: 'চাল', review: null }),
+      row({ id: 'b', items_json: JSON.stringify(ITEMS), review: 'ok' }),
+      row({ id: 'c', kind: 'joma', note: null, amount_poisha: 10000, at: at(13, 0) }),
+      row({ id: 'd', at: at(17, 0), amount_poisha: 2000, note: null }),
+    ];
+    expect(dayText(entries, 120000, 'আজকের', 'রহিম স্টোর')).toBe(
+      [
+        'রহিম স্টোর থেকে বলছি। আজকের হিসাব:',
+        '',
+        'বাকি · সকাল ১০:৩৫ · ১৮০ টাকা',
+        '• ময়দা · ১ কেজি · ৳ ৯০',
+        '• কোক · ১ পিস · ৳ ৯০',
+        '',
+        'জমা · দুপুর ১:০০ · ১০০ টাকা',
+        '',
+        'বাকি · বিকাল ৪:১০ · ৫০ টাকা',
+        '• চাল',
+        '',
+        'বাকি · বিকাল ৫:০০ · ২০ টাকা',
+        '',
+        'মোট বাকি ১,২০০ টাকা। ধন্যবাদ।',
+      ].join('\n'),
+    );
+  });
+  it('a list not checked, or "লেখাই থাক", shows the goods as said; nothing owed / paid ahead', () => {
+    const e = [row({ items_json: JSON.stringify(ITEMS), review: 'no' })];
+    expect(dayText(e, 0, '১৭ ডিসে এর', null)).toBe(
+      'দোকান থেকে বলছি। ১৭ ডিসে এর হিসাব:\n\nবাকি · সকাল ১০:৩৫ · ১৮০ টাকা\n• এক কেজি ময়দা, একটা কোক\n\nএখন কোনো বাকি নেই। ধন্যবাদ।',
+    );
+    expect(dayText([row({ note: null, products: 'চাল, ডাল' })], 100, 'আজকের', null)).toContain('বাকি · সকাল ১০:৩৫ · ১৮০ টাকা\n• চাল, ডাল');
+    expect(dayText([row({ kind: 'joma', note: null })], -5000, 'আজকের', 'দোকান')).toMatch(/অগ্রিম আছে ৫০ টাকা। ধন্যবাদ।$/);
+  });
+});
+
+describe('✏️ a product', () => {
+  it('round trip through the boxes', () => {
+    const v = itemToInput({ product: 'চাল', quantity: 2.5, unit: 'kg', unitPrice: 60, total: 150 });
+    expect(v).toEqual({ product: 'চাল', quantity: '২.৫', unit: 'kg', total: '১৫০' });
+    expect(inputToItem(v, { product: 'চাল', quantity: 2.5, unit: 'kg', unitPrice: 60, total: 150 })).toEqual({
+      product: 'চাল', quantity: 2.5, unit: 'kg', unitPrice: 60, total: 150,
+    });
+  });
+  it('a changed price drops the old price each; empty boxes = not said', () => {
+    const before = { product: 'চাল', quantity: 2, unit: 'kg' as const, unitPrice: 60, total: 120 };
+    expect(inputToItem({ product: ' পোলাওর  চাল ', quantity: '2', unit: 'kg', total: '১৩০' }, before)).toEqual({
+      product: 'পোলাওর চাল', quantity: 2, unit: 'kg', unitPrice: null, total: 130,
+    });
+    expect(inputToItem({ product: 'নুডুলস', quantity: '', unit: 'piece', total: '' })).toEqual({
+      product: 'নুডুলস', quantity: null, unit: null, unitPrice: null, total: null,
+    });
+  });
+  it('says what is wrong', () => {
+    expect(inputToItem({ product: ' ', quantity: '', unit: null, total: '' })).toBe('name');
+    expect(inputToItem({ product: 'চাল', quantity: 'দুই', unit: 'kg', total: '' })).toBe('quantity');
+    expect(inputToItem({ product: 'চাল', quantity: '0', unit: 'kg', total: '' })).toBe('quantity');
+    expect(inputToItem({ product: 'চাল', quantity: '', unit: null, total: 'x' })).toBe('total');
+  });
+});

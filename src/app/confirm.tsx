@@ -61,7 +61,6 @@ import {
   createVoiceLog,
   customerBalances,
   customerByName,
-  getSetup,
   findProduct,
   findProducts,
   getVoiceLog,
@@ -104,10 +103,8 @@ import { useClipPlayer } from '../lib/useClipPlayer';
 import { openNextQueued, queueChanged } from '../lib/understand';
 import { leaveQueue, queuedClip } from '../db/understand';
 import { saidAtWords } from '../domain/offline';
-import { geminiKey, kickGoodsSplit } from '../lib/splitGoods';
+import { kickGoodsSplit } from '../lib/splitGoods';
 import { syncAfterSave } from '../sync/app';
-import { entryText, waNumber } from '../domain/reminder';
-import { openWhatsapp } from '../lib/whatsapp';
 
 type How = 'voice' | 'typed' | 'pick';
 
@@ -198,8 +195,6 @@ export default function ConfirmScreen() {
   const [goodSheet, setGoodSheet] = useState<string | null>(null);
   /** ✏️ fix: "এটা বাতিল করবো?" */
   const [askVoid, setAskVoid] = useState(false);
-  /** After a বাকি / জমা is saved for a customer with a number: "WhatsApp এ জানাবো?" (হ্যাঁ opens WhatsApp). */
-  const [tell, setTell] = useState<{ name: string; phone: string; text: string; then: () => void } | null>(null);
   /** ✏️ fix: what is being fixed. */
   const fixRef = useRef<{ table: string; id: string; stored: StoredEntry | null } | null>(null);
   /** "ভুল হয়েছে": the entry to cancel. */
@@ -700,10 +695,7 @@ export default function ConfirmScreen() {
       await learnCustomerAlias(heardCustomer.current, b.customerName);
       syncAfterSave();
       void speak('রাখা হয়েছে।');
-      if (b.credit && b.totalPoisha !== null) {
-        const goods = b.items.map((i) => i.productName).filter(Boolean).join(', ');
-        void offerTell('baki', b.customerName, b.totalPoisha, goods, leave);
-      } else leave();
+      leave();
     } catch (e) {
       decided.current = false;
       setSaving(false);
@@ -728,38 +720,13 @@ export default function ConfirmScreen() {
       await doneQueued();
       syncAfterSave();
       void speak('রাখা হয়েছে।');
-      // a বাকি with goods: asked after Gemini's list instead (components/SplitTell)
-      const geminiLater = e.kind === 'baki' && !!e.note?.trim() && !!geminiKey();
-      if ((e.kind === 'baki' || e.kind === 'joma') && e.amountPoisha !== null && !geminiLater) {
-        void offerTell(e.kind, e.customerName, e.amountPoisha, e.kind === 'baki' ? e.note : null, leaveNext);
-      } else leaveNext();
+      leaveNext();
     } catch (err) {
       decided.current = false;
       setSaving(false);
       void speak('রাখা গেল না।');
       console.warn('saveEntry failed', err);
     }
-  }
-
-  /** Customer has a usable number → ask; else go on at once. Never blocks leaving on an error. */
-  async function offerTell(kind: 'baki' | 'joma', name: string | null, amount: number, goods: string | null, then: () => void) {
-    try {
-      const c = name ? await customerByName(db, name) : null;
-      if (!c?.phone || !waNumber(c.phone)) return then();
-      const { shopName } = await getSetup(db, getDevice().id);
-      setTell({ name: c.name, phone: c.phone, text: entryText(kind, amount, c.balance_poisha, shopName, goods), then });
-    } catch (err) {
-      console.warn('offerTell failed', err);
-      then();
-    }
-  }
-
-  async function answerTell(yes: boolean) {
-    const t = tell;
-    if (!t) return;
-    setTell(null);
-    if (yes && !(await openWhatsapp(t.phone, t.text))) void speak('এই ফোনে হোয়াটসঅ্যাপ পাওয়া গেল না।');
-    t.then();
   }
 
   async function onNo() {
@@ -1176,12 +1143,6 @@ export default function ConfirmScreen() {
         busy={saving}
         onYes={() => void voidFixed()}
         onNo={() => setAskVoid(false)}
-      />
-      <ConfirmSheet
-        visible={tell !== null}
-        text={tell ? `রাখা হয়েছে। ${tell.name}কে হোয়াটসঅ্যাপে মেসেজ পাঠাবো? ঠিক আছে?` : ''}
-        onYes={() => void answerTell(true)}
-        onNo={() => void answerTell(false)}
       />
     </SafeAreaView>
   );

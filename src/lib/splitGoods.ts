@@ -8,7 +8,7 @@
 import NetInfo from '@react-native-community/netinfo';
 import { File } from 'expo-file-system';
 
-import { approvePendingSplits, bakiToSplit, knownNames, saveGoodsSplit, type Db } from '../db/repo';
+import { bakiToSplit, knownNames, saveGoodsSplit, type Db } from '../db/repo';
 import { useCallback, useSyncExternalStore } from 'react';
 import { goodsSplitSince, goodsSplitSinceIfSet, writer } from '../device';
 import { splitStage, type SplitStage, type SplitState } from '../domain/goodsSplit';
@@ -49,33 +49,12 @@ export function useSplitStage(): (e: { id: string; kind: string; note?: string |
   return useCallback((e) => splitStage(e, { since: goodsSplitSinceIfSet(), sending: now }), [now]);
 }
 
-/**
- * A বাকি's goods are done with Gemini: its products (approved at once), or none (Gemini could
- * not make a list; the goods stay as said). The WhatsApp popup listens (components/SplitTell).
- */
-export interface SplitDone {
-  ledgerId: string;
-  goods: string;
-  amountPoisha: number;
-  items: readonly unknown[];
-}
-const doneListeners = new Set<(d: SplitDone) => void>();
-export function onSplitDone(l: (d: SplitDone) => void): () => void {
-  doneListeners.add(l);
-  return () => doneListeners.delete(l);
-}
-const splitDone = (d: SplitDone) => doneListeners.forEach((l) => l(d));
-
 /** Called once the DB is ready (root layout). */
 export function startGoodsSplit(d: Db) {
   db = d;
   if (started || !geminiKey()) return;
   started = true;
   goodsSplitSince(Date.now());
-  // lists left from when an admin had to approve them (যাচাই, removed Dec 18)
-  void approvePendingSplits(d, writer())
-    .then((n) => n && (dataChanged(), syncAfterSave()))
-    .catch((e) => console.warn('approve pending splits failed', e));
   NetInfo.addEventListener((s) => {
     const was = online;
     online = !!s.isConnected && s.isInternetReachable !== false;
@@ -128,7 +107,6 @@ async function run() {
         await saveGoodsSplit(db, w, { ledgerId: r.id, goods: r.goods, items: res.items, model: res.model });
         tries.delete(r.id);
         saved++;
-        splitDone({ ledgerId: r.id, goods: r.goods, amountPoisha: r.amount_poisha, items: res.items });
         console.log(`MUDI_SPLIT ${r.id} (${audio ? 'audio' : 'text'}) → ${res.items.length} products`);
         continue;
       }
@@ -137,7 +115,6 @@ async function run() {
         await saveGoodsSplit(db, w, { ledgerId: r.id, goods: r.goods, items: [], model: null });
         tries.delete(r.id);
         saved++;
-        splitDone({ ledgerId: r.id, goods: r.goods, amountPoisha: r.amount_poisha, items: [] });
         continue;
       }
       const failed = res.retry ? t.failed + 1 : t.failed;

@@ -15,6 +15,8 @@ import type { Candidate } from '../domain/names';
 import type { PickProduct } from '../domain/pick';
 import type { RecentEntry } from '../domain/recent';
 import type { SplitState } from '../domain/goodsSplit';
+import type { DayLedgerRow } from '../domain/dayReview';
+import type { SplitItem } from '../gemini/split';
 import type { StockRow } from '../domain/stock';
 import type { Role, SetupDraft } from '../domain/setup';
 import { ENTRY_TABLES, LATER_ENTRY_TABLES, noDeleteTrigger } from './migrations';
@@ -1661,10 +1663,7 @@ export const bakiToSplit = (db: Db, deviceId: string, since: number, limit = 20)
     limit,
   );
 
-/**
- * Gemini's product list for a বাকি (an empty list = Gemini answered but found nothing usable).
- * A list with products is approved at once (review 'ok', Dec 18: no admin যাচাই any more).
- */
+/** Gemini's product list for a বাকি (an empty list = Gemini answered but found nothing usable). */
 export async function saveGoodsSplit(
   db: Db,
   w: Writer,
@@ -1677,35 +1676,10 @@ export async function saveGoodsSplit(
     goods: s.goods,
     items_json: JSON.stringify(s.items),
     model: s.model,
-    ...(s.items.length ? { review: 'ok' } : {}),
     device_name: w.deviceName,
     ...rowCols(w),
   });
   return id;
-}
-
-/**
- * Lists this phone saved while যাচাই still existed and nobody reviewed: approved now (a ✅
- * correction row each, as an admin's ✅ was). Only this phone's own, so two phones never both do it.
- */
-export async function approvePendingSplits(db: Db, w: Writer): Promise<number> {
-  const rows = await db.getAllAsync<{ id: string }>(
-    "SELECT id FROM v_goods_splits WHERE review IS NULL AND items_json <> '[]' AND device_id = ?",
-    w.deviceId,
-  );
-  let n = 0;
-  for (const r of rows) if (await reviewGoodsSplit(db, w, r.id, 'ok')) n++;
-  return n;
-}
-
-/** The customer of a ledger row and when it happened (for the WhatsApp message after Gemini's list). */
-export async function ledgerCustomer(db: Db, ledgerId: string): Promise<{ customer: CustomerBalance; at: number } | null> {
-  const l = await db.getFirstAsync<{ party_id: string; at: number }>(
-    "SELECT party_id, at FROM v_ledger WHERE id = ? AND party_type = 'customer'",
-    ledgerId,
-  );
-  const customer = l ? await getCustomer(db, l.party_id) : null;
-  return l && customer ? { customer, at: l.at } : null;
 }
 
 /** A Gemini list waiting for an admin (যাচাই), with the বাকি it describes. */
@@ -1757,6 +1731,73 @@ export async function reviewGoodsSplit(db: Db, w: Writer, splitId: string, revie
     ...rowCols(w),
   });
   return true;
+}
+
+/**
+ * দিনের বাকি যাচাই: every বাকি / জমা of customers in [from, to), with the customer's number and
+ * the বাকি's latest Gemini list (any review). A cart বাকি carries its products.
+ */
+export const dayLedger = (db: Db, from: number, to: number) =>
+  db.getAllAsync<DayLedgerRow>(
+    `SELECT l.id, l.party_id, c.name, c.phone, l.kind, l.amount_poisha, l.note, l.at,
+       (SELECT GROUP_CONCAT(name, ', ') FROM (
+          SELECT COALESCE(s.note, CASE WHEN s.product_id = '${GOODS_PRODUCT_ID}' THEN 'নগদ বিক্রি' ELSE p.name END) AS name FROM v_sales s JOIN products p ON p.id = s.product_id
+          WHERE l.basket_id IS NOT NULL AND s.basket_id = l.basket_id ORDER BY s.line_no)) AS products,
+       (SELECT g.id FROM v_goods_splits g WHERE g.ledger_id = l.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS split_id,
+       (SELECT g.items_json FROM v_goods_splits g WHERE g.ledger_id = l.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS items_json,
+       (SELECT g.review FROM v_goods_splits g WHERE g.ledger_id = l.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1) AS review
+     FROM v_ledger l JOIN customers c ON c.id = l.party_id
+     WHERE l.party_type = 'customer' AND l.kind IN ('baki', 'joma') AND l.at >= ? AND l.at < ?
+     ORDER BY l.at, l.id`,
+    from,
+    to,
+  );
+
+/**
+ * The shopkeeper checked a বাকি's goods: `items` = the products as they are now (Gemini's, maybe
+ * edited) → review 'ok'; null = "লেখাই থাক" (the goods stay as said) → review 'no'. A new row
+ * correcting the latest list; the first row when Gemini has not answered yet (it is then not sent).
+ */
+export async function setGoodsList(db: Db, w: Writer, ledgerId: string, items: readonly SplitItem[] | null): Promise<void> {
+  const l = await db.getFirstAsync<{ note: string | null }>('SELECT note FROM v_ledger WHERE id = ?', ledgerId);
+  if (!l) throw new Error(`ledger ${ledgerId} not found`);
+  const g = await db.getFirstAsync<{ id: string; items_json: string; model: string | null }>(
+    'SELECT id, items_json, model FROM v_goods_splits WHERE ledger_id = ? ORDER BY created_at DESC, id DESC LIMIT 1',
+    ledgerId,
+  );
+  await insert(db, 'goods_splits', {
+    id: w.newId(),
+    ledger_id: ledgerId,
+    goods: l.note?.trim() ?? '',
+    items_json: items ? JSON.stringify(items) : (g?.items_json ?? '[]'),
+    model: g?.model ?? null,
+    review: items ? 'ok' : 'no',
+    corrects_id: g?.id ?? null,
+    device_name: w.deviceName,
+    ...rowCols(w),
+  });
+}
+
+const DAY_SENT = (date: string) => `day_sent:${date}`;
+
+/** Ledger ids already in a WhatsApp message sent from this phone for that day (YYYY-MM-DD). */
+export async function daySent(db: Db, date: string): Promise<Set<string>> {
+  const r = await db.getFirstAsync<{ value: string | null }>('SELECT value FROM sync_meta WHERE key = ?', DAY_SENT(date));
+  try {
+    const v: unknown = r?.value ? JSON.parse(r.value) : [];
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export async function markDaySent(db: Db, date: string, ids: readonly string[]): Promise<void> {
+  const all = [...new Set([...(await daySent(db, date)), ...ids])];
+  await db.runAsync(
+    'INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    DAY_SENT(date),
+    JSON.stringify(all),
+  );
 }
 
 /** Learns the product names of every goods text saved so far (once, when learning started). */
