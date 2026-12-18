@@ -1623,6 +1623,10 @@ export interface BakiToSplit {
   amount_poisha: number;
   /** The sentence said, when the বাকি was spoken. */
   said: string | null;
+  /** The clip on this phone (null: typed, expired or not kept). */
+  audio_path: string | null;
+  /** 1 = a fixed বাকি: its clip says the old goods. */
+  fixed: number;
 }
 
 /**
@@ -1631,7 +1635,9 @@ export interface BakiToSplit {
  */
 export const bakiToSplit = (db: Db, deviceId: string, since: number, limit = 20) =>
   db.getAllAsync<BakiToSplit>(
-    `SELECT l.id, TRIM(l.note) AS goods, l.amount_poisha, v.transcript AS said
+    `SELECT l.id, TRIM(l.note) AS goods, l.amount_poisha, v.transcript AS said,
+       CASE WHEN v.audio_status = 'expired' THEN NULL ELSE v.audio_path END AS audio_path,
+       CASE WHEN l.corrects_id IS NULL THEN 0 ELSE 1 END AS fixed
      FROM v_ledger l LEFT JOIN voice_logs v ON v.id = l.voice_log_id
      WHERE l.kind = 'baki' AND l.basket_id IS NULL AND l.sale_id IS NULL AND l.note IS NOT NULL AND TRIM(l.note) <> ''
        AND l.device_id = ? AND l.created_at >= ?

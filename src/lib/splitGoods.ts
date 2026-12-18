@@ -6,6 +6,7 @@
  * stock is not touched. No key in the build (EXPO_PUBLIC_GEMINI_KEY in .env) = off.
  */
 import NetInfo from '@react-native-community/netinfo';
+import { File } from 'expo-file-system';
 
 import { bakiToSplit, knownNames, saveGoodsSplit, type Db } from '../db/repo';
 import { goodsSplitSince, writer } from '../device';
@@ -42,6 +43,18 @@ export function startGoodsSplit(d: Db) {
   void kickGoodsSplit();
 }
 
+/** The বাকি's WAV clip as base64; null when it is not on this phone. */
+async function clipOf(path: string | null): Promise<{ mimeType: string; base64: string } | null> {
+  if (!path) return null;
+  try {
+    const f = new File(path);
+    return f.exists ? { mimeType: 'audio/wav', base64: await f.base64() } : null;
+  } catch (e) {
+    console.warn('goods split: clip not read', e);
+    return null;
+  }
+}
+
 /** A বাকি was just saved: try it now. */
 export function kickGoodsSplit(): Promise<void> {
   return run().catch((e) => console.warn('goods split failed', e));
@@ -60,12 +73,13 @@ async function run() {
     let saved = 0;
     for (const r of due) {
       const t = tries.get(r.id) ?? { failed: 0, bad: 0, nextAt: 0 };
-      const res = await splitGoods(deps, { goods: r.goods, said: r.said, totalTaka: r.amount_poisha / 100, knownProducts: names.products });
+      const audio = r.fixed ? null : await clipOf(r.audio_path);
+      const res = await splitGoods(deps, { goods: r.goods, said: r.said, totalTaka: r.amount_poisha / 100, knownProducts: names.products, audio });
       if (res.ok) {
         await saveGoodsSplit(db, w, { ledgerId: r.id, goods: r.goods, items: res.items, model: res.model });
         tries.delete(r.id);
         saved++;
-        console.log(`MUDI_SPLIT ${r.id} → ${res.items.length} products`);
+        console.log(`MUDI_SPLIT ${r.id} (${audio ? 'audio' : 'text'}) → ${res.items.length} products`);
         continue;
       }
       console.log(`MUDI_SPLIT ${r.id} failed (${res.retry ? 'retry' : 'bad'}): ${res.error}`);

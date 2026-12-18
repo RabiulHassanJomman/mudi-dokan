@@ -7,7 +7,9 @@ const input: SplitInput = {
   said: 'তিনতলা মহিলা, বাকি নিয়েছে, এক কেজি ময়দা ৯০ টাকা একটা কুক ৯০ টাকা, ১৮০ টাকা, মোট বাকি',
   totalTaka: 180,
   knownProducts: ['ময়দা', 'কোক'],
+  audio: null,
 };
+const AUDIO = { mimeType: 'audio/wav', base64: 'UklGRgAAAAA=' };
 const ITEMS = [
   { product: 'ময়দা', quantity: 1, unit: 'kg', unitPrice: null, total: 90 },
   { product: 'কোক', quantity: 1, unit: 'piece', unitPrice: null, total: 90 },
@@ -28,6 +30,18 @@ describe('splitRequest', () => {
   it('no "said" line when nothing was said or it is just the goods', () => {
     expect(splitRequest('m', { ...input, said: null }).contents[0]!.parts[0]!.text).not.toContain('said:');
     expect(splitRequest('m', { ...input, said: input.goods }).contents[0]!.parts[0]!.text).not.toContain('said:');
+  });
+  it('with the clip: the audio, the total and the known products; no goods or said text', () => {
+    const r = splitRequest('gemini-3.5-flash-lite', { ...input, audio: AUDIO });
+    const parts = r.contents[0]!.parts as Array<{ text?: string; inlineData?: unknown }>;
+    expect(parts[0]).toEqual({ inlineData: { mimeType: 'audio/wav', data: 'UklGRgAAAAA=' } });
+    const text = parts.map((p) => p.text ?? '').join('\n');
+    expect(text).toContain('total: 180 টাকা');
+    expect(text).toContain('known products: ময়দা, কোক');
+    expect(text).not.toContain('goods:');
+    expect(text).not.toContain('said:');
+    expect(text).not.toContain('ময়দা, একটা কুক');
+    expect(r.systemInstruction.parts[0]!.text).toMatch(/audio/);
   });
   it('a 2.x model gets thinkingBudget 0', () => {
     expect(splitRequest('gemini-2.5-flash-lite', input).generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });

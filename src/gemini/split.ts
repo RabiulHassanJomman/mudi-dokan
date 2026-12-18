@@ -1,7 +1,8 @@
 /**
  * বাকি goods → products, by Gemini (Dec 18, user asked). Our parser keeps a বাকি's goods as one
- * text ("২ কেজি আটা, এক প্যাকেট নুডুলস"); after the বাকি is saved, the app sends that text (and
- * the sentence that was said) here and keeps the product list. Display only: stock is not
+ * text ("২ কেজি আটা, এক প্যাকেট নুডুলস"); after the বাকি is saved, the app sends its voice clip
+ * (Dec 18, user: "send the audio not the text"), or the text when there is no clip (typed, or a
+ * fixed বাকি whose clip says the old goods), and keeps the product list. Display only: stock is not
  * touched. Pure TS.
  */
 import type { Unit } from '../parser/types';
@@ -28,6 +29,8 @@ export interface SplitInput {
   totalTaka: number;
   /** The shop's product names, so Gemini writes them the same way. */
   knownProducts: readonly string[];
+  /** The বাকি's voice clip: sent instead of goods / said when there is one. */
+  audio: { mimeType: string; base64: string } | null;
 }
 
 const SYSTEM = `You split a Bangladeshi grocery shop's বাকি (credit) goods into products.
@@ -40,6 +43,17 @@ Return one item per product, in the order said:
 - total: taka for that line only when said for that line, or quantity × unitPrice; else null.
 NEVER invent a price. The total of the whole বাকি is given only for context: do not split it among items.
 Only products from "goods": never add one that is not there. Words that are not products (verbs, names, টাকা) are not items.`;
+
+const AUDIO_SYSTEM = `You split a Bangladeshi grocery shop's বাকি (credit) into products.
+You get audio: the shopkeeper saying one বাকি in Bangla (a customer's name, the goods, maybe prices and a total).
+Return one item per product, in the order said:
+- product: the product name in Bangla script, without quantity or price words. If it is clearly one of "known products", write it exactly that way.
+- quantity: the number said for that product (একটা/একটি = 1, দুইটা = 2, হাফ/আধা = 0.5, দেড় = 1.5); null if no number was said.
+- unit: kg, g, litre, ml, piece (টা/টি/পিস or a count), packet (প্যাকেট), dozen (ডজন), hali (হালি), bosta (বস্তা); null if no unit or count was said.
+- unitPrice: taka per unit only when said ("১০ টাকা করে", "কেজি ৬০"); else null.
+- total: taka for that line only when said for that line, or quantity × unitPrice; else null.
+NEVER invent a price. The total of the whole বাকি is given only for context: do not split it among items.
+Only products said in the audio: never add one that is not there. The customer's name, verbs, বাকি, টাকা and the total are not items.`;
 
 const schema = {
   type: 'object',
@@ -64,16 +78,30 @@ const schema = {
 
 export function splitRequest(model: string, input: SplitInput) {
   const thinkingConfig = /^gemini-2/.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: 'minimal' };
-  const lines = [
-    `goods: ${input.goods}`,
-    ...(input.said && input.said.trim() !== input.goods.trim() ? [`said: ${input.said}`] : []),
+  const context = [
     `total: ${input.totalTaka} টাকা`,
     `known products: ${input.knownProducts.slice(0, 300).join(', ') || '(none)'}`,
   ];
+  const generationConfig = { temperature: 0, responseMimeType: 'application/json', responseJsonSchema: schema, thinkingConfig };
+  if (input.audio) {
+    return {
+      systemInstruction: { parts: [{ text: AUDIO_SYSTEM }] },
+      contents: [{
+        role: 'user',
+        parts: [{ inlineData: { mimeType: input.audio.mimeType, data: input.audio.base64 } }, { text: `audio: the বাকি above\n${context.join('\n')}` }],
+      }],
+      generationConfig,
+    };
+  }
+  const lines = [
+    `goods: ${input.goods}`,
+    ...(input.said && input.said.trim() !== input.goods.trim() ? [`said: ${input.said}`] : []),
+    ...context,
+  ];
   return {
     systemInstruction: { parts: [{ text: SYSTEM }] },
-    contents: [{ role: 'user', parts: [{ text: lines.join('\n') }] }],
-    generationConfig: { temperature: 0, responseMimeType: 'application/json', responseJsonSchema: schema, thinkingConfig },
+    contents: [{ role: 'user', parts: [{ text: lines.join('\n') } as { text?: string; inlineData?: { mimeType: string; data: string } }] }],
+    generationConfig,
   };
 }
 

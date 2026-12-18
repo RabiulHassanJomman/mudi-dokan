@@ -31,7 +31,7 @@ describe('which বাকি go to Gemini', () => {
     const { db, w } = await phone();
     const id = await saveBaki(db, w);
     expect(await bakiToSplit(db, w.deviceId, 0)).toEqual([
-      { id, goods: 'এক কেজি ময়দা, একটা কুক', amount_poisha: 18000, said: SAID },
+      { id, goods: 'এক কেজি ময়দা, একটা কুক', amount_poisha: 18000, said: SAID, audio_path: null, fixed: 0 },
     ]);
   });
   it('not: no goods, a জমা, older than the start, another phone’s, or already split', async () => {
@@ -54,7 +54,19 @@ describe('which বাকি go to Gemini', () => {
        SELECT 'fix-1', party_id, kind, amount_poisha, 'এক কেজি ময়দা', id, voice_log_id, device_name, device_id, created_at + 5000, updated_at + 5000 FROM ledger WHERE id = ?`,
       id,
     );
-    expect(await bakiToSplit(db, w.deviceId, 0)).toEqual([{ id: 'fix-1', goods: 'এক কেজি ময়দা', amount_poisha: 18000, said: SAID }]);
+    // fixed: the clip says the old goods, so the fixed text is sent instead
+    expect(await bakiToSplit(db, w.deviceId, 0)).toEqual([{ id: 'fix-1', goods: 'এক কেজি ময়দা', amount_poisha: 18000, said: SAID, audio_path: null, fixed: 1 }]);
+  });
+});
+
+describe('the clip sent to Gemini', () => {
+  it('the বাকি’s clip on this phone; none once it expired', async () => {
+    const { db, w } = await phone();
+    const id = await saveBaki(db, w);
+    await db.runAsync("UPDATE voice_logs SET audio_path = 'file:///clips/voice_1.wav'");
+    expect((await bakiToSplit(db, w.deviceId, 0))[0]).toMatchObject({ id, audio_path: 'file:///clips/voice_1.wav' });
+    await db.runAsync("UPDATE voice_logs SET audio_status = 'expired'");
+    expect((await bakiToSplit(db, w.deviceId, 0))[0]).toMatchObject({ id, audio_path: null });
   });
 });
 
