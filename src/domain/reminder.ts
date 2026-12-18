@@ -56,3 +56,31 @@ export function whatsappLinks(phone: string, text: string): [string, string] | n
   const t = encodeURIComponent(text);
   return [`whatsapp://send?phone=${n}&text=${t}`, `https://wa.me/${n}?text=${t}`];
 }
+
+/** What left after this entry: "মোট বাকি …" / "এখন কোনো বাকি নেই" / "অগ্রিম আছে …". */
+function balanceLine(balancePoisha: number): string {
+  if (balancePoisha > 0) return `মোট বাকি ${formatNumber(balancePoisha / 100)} টাকা।`;
+  if (balancePoisha < 0) return `অগ্রিম আছে ${formatNumber(-balancePoisha / 100)} টাকা।`;
+  return 'এখন কোনো বাকি নেই।';
+}
+
+/**
+ * One বাকি or জমা just saved, for the customer: the amount, the goods (বাকি), and the balance
+ * after it. No name (WhatsApp shows who it's for).
+ */
+export function entryText(
+  kind: 'baki' | 'joma',
+  amountPoisha: number,
+  balancePoisha: number,
+  shopName?: string | null,
+  goods?: string | null,
+): string {
+  const shop = shopName?.trim();
+  const from = `${shop ? `${shop} থেকে` : 'দোকান থেকে'} বলছি।`;
+  const amount = `${formatNumber(amountPoisha / 100)} টাকা`;
+  if (kind === 'baki') {
+    const what = goods?.trim() ? ` (${goods.trim()})` : '';
+    return `${from} আপনি ${amount} বাকি নিলেন${what}। ${balanceLine(balancePoisha)} ধন্যবাদ।`;
+  }
+  return `${from} আপনি ${amount} জমা দিলেন, ধন্যবাদ। ${balanceLine(balancePoisha)}`;
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -10,8 +10,8 @@ import { ListenButton } from '../components/ListenButton';
 import { Txt } from '../components/Txt';
 import { customerBalances, getSetup, type CustomerBalance } from '../db/repo';
 import { getDevice } from '../device';
-import { reminderList, reminderText, waNumber, whatsappLinks } from '../domain/reminder';
-import { shareToWhatsapp } from '../../modules/phone-call';
+import { reminderList, reminderText } from '../domain/reminder';
+import { openWhatsapp } from '../lib/whatsapp';
 import { formatNumber, formatTaka } from '../lib/bn';
 import { nav } from '../lib/nav';
 import { speak } from '../lib/speak';
@@ -64,22 +64,10 @@ export default function RemindScreen() {
 
   const send = async () => {
     if (!c?.phone) return;
-    const n = waNumber(c.phone);
-    const links = whatsappLinks(c.phone, text);
-    if (!n || !links) return;
-    // share screen first: WhatsApp comes back here by itself after Send
+    // set first: WhatsApp may cover the app before openWhatsapp returns
     opened.current = true;
-    if (shareToWhatsapp(n, text)) return;
+    if (await openWhatsapp(c.phone, text)) return;
     opened.current = false;
-    for (const url of links) {
-      try {
-        opened.current = true;
-        await Linking.openURL(url);
-        return;
-      } catch {
-        opened.current = false;
-      }
-    }
     void speak('এই ফোনে হোয়াটসঅ্যাপ পাওয়া গেল না।');
   };
 
