@@ -17,7 +17,7 @@ import { cashDay, getSetup, recentEntries, todayTotals } from '../../db/repo';
 import { today as todayDate } from '../../domain/cash';
 import { canFixRecent, recentLine, type RecentEntry } from '../../domain/recent';
 import { getDevice } from '../../device';
-import { formatTaka, toBnDigits } from '../../lib/bn';
+import { entryWhen, formatTaka, toBnDigits } from '../../lib/bn';
 import { speak, stopSpeaking } from '../../lib/speak';
 import { useClipPlayer } from '../../lib/useClipPlayer';
 import { colors, fontSize, productTiles, radius, size, spacing } from '../../theme/tokens';
@@ -234,6 +234,7 @@ export default function SaleScreen() {
 
         {recent.map((r) => {
           const line = recentLine(r);
+          const when = entryWhen(r.created_at);
           const look = entryLook(r);
           return (
             <EntryRow
@@ -241,13 +242,14 @@ export default function SaleScreen() {
               a11y={line.words}
               onPress={() => {
                 setDetail(r);
-                void speak(line.words);
+                void speak(`${line.words} ${when.spoken}।`);
               }}
               borderColor={look.border}
               tile={{ icon: look.icon, bg: look.tile, color: r.kind === 'sale' || r.kind === 'purchase' ? colors.ink : look.ink }}
               ring={ringOf({ id: r.id, kind: r.kind, note: r.note, split_state: r.split_state, at: r.created_at })}
               title={line.title}
               detail={line.detail}
+              when={when}
               amount={formatTaka(r.amount_poisha)}
               badge={line.badge}
               badgeColor={look.ink}

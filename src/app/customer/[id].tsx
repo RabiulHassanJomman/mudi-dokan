@@ -17,7 +17,7 @@ import { deleteWords } from '../../domain/delete';
 import { customerHistory, getCustomer, setCustomerPhone, type CustomerBalance, type LedgerLine } from '../../db/repo';
 import { writer } from '../../device';
 import { bakiSummary, bakiSummaryWords, balanceWords, leftAfter, leftAfterLabel, leftAfterWords } from '../../domain/customers';
-import { dayLabel, formatNumber, formatTaka, toBnDigits } from '../../lib/bn';
+import { dayLabel, entryWhen, formatNumber, formatTaka, toBnDigits } from '../../lib/bn';
 import { splitItems, splitLine, splitWords } from '../../domain/goodsSplit';
 import { speak, stopSpeaking } from '../../lib/speak';
 import { useClipPlayer } from '../../lib/useClipPlayer';
@@ -99,7 +99,7 @@ export default function CustomerScreen() {
   const leftOf = (r: LedgerLine) => (r.kind === 'joma' ? left.get(r.id) : undefined);
   const rowWords = (r: LedgerLine) => {
     const l = leftOf(r);
-    return `${dayLabel(r.created_at)}, ${whatSaid(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।${l === undefined ? '' : ` ${leftAfterWords(l)}`}`;
+    return `${entryWhen(r.created_at, 'always').spoken}, ${whatSaid(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।${l === undefined ? '' : ` ${leftAfterWords(l)}`}`;
   };
 
   const readScreen = () =>
@@ -256,12 +256,13 @@ export default function CustomerScreen() {
           const l = leftOf(r);
           return (
             <EntryRow
-              a11y={`${dayLabel(r.created_at)}, ${whatSaid(r)}, ${formatTaka(r.amount_poisha)}${l === undefined ? '' : `, ${leftAfterLabel(l)}`}`}
+              a11y={`${whatSaid(r)}, ${formatTaka(r.amount_poisha)}${l === undefined ? '' : `, ${leftAfterLabel(l)}`}`}
               onPress={() => void speak(words)}
               tile={baki ? { icon: 'book', bg: colors.bakiTint, color: colors.bakiInk } : { icon: 'book', bg: colors.saleTint, color: colors.saleDark }}
               ring={r.basket_id ? null : ringOf({ id: r.id, kind: r.kind, note: r.note, split_state: r.split_state, at: r.created_at })}
               title={what(r)}
-              detail={l === undefined ? dayLabel(r.created_at) : `${dayLabel(r.created_at)} · ${leftAfterLabel(l)}`}
+              detail={l === undefined ? '' : leftAfterLabel(l)}
+              when={entryWhen(r.created_at, 'always')}
               amount={formatTaka(r.amount_poisha)}
               amountColor={baki ? colors.bakiInk : colors.saleDark}
               badge={baki ? 'বাকি' : 'জমা'}

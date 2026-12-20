@@ -105,3 +105,14 @@ export function spokenClock12(ms: number): string {
   const h = `${dayPart(d.getHours())} ${toBnDigits(hour12(d.getHours()))}`;
   return d.getMinutes() ? `${h}টা ${toBnDigits(d.getMinutes())} মিনিটে` : `${h}টায়`;
 }
+
+/**
+ * When an entry was made, for its card (Dec 20, user asked): "দুপুর ১২:৫০" today,
+ * "গতকাল রাত ৯:০৫" / "১৮ ডিসে সকাল ৯:১০" on other days. day: 'always' names today too ("আজ …"),
+ * 'never' leaves the day out (a page that already shows the day, like খাতা).
+ */
+export function entryWhen(ms: number, day: 'auto' | 'always' | 'never' = 'auto', now = Date.now()): { text: string; spoken: string } {
+  const label = dayLabel(ms, now);
+  const prefix = day === 'never' || (day === 'auto' && label === 'আজ') ? '' : `${label} `;
+  return { text: `${prefix}${clock12(ms)}`, spoken: `${prefix}${spokenClock12(ms)}` };
+}

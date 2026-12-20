@@ -20,7 +20,7 @@ import { MonthView } from '../components/MonthView';
 import { monthWords, type MonthSummary } from '../domain/month';
 import { openVoice } from '../lib/voice';
 import { HISTORY_FILTERS, buildHistory, daySummary, daySummaryWords, historyLine, historyWords, matchesFilter, voidedByText, type HistoryFilter, type HistoryItem } from '../domain/history';
-import { dayLabel, formatNumber, formatTaka } from '../lib/bn';
+import { dayLabel, entryWhen, formatNumber, formatTaka } from '../lib/bn';
 import { signedTaka } from '../domain/adjust';
 import { speak, stopSpeaking } from '../lib/speak';
 import { useClipPlayer } from '../lib/useClipPlayer';
@@ -279,6 +279,8 @@ export default function HistoryScreen() {
           )}
           {shown.map((i) => {
             const line = historyLine(i);
+            // the day is in the header: time only
+            const when = entryWhen(i.created_at, 'never');
             const lk = look(i);
             const byHand = i.table === 'adjustments' || i.table === 'total_fixes';
             return (
@@ -287,10 +289,11 @@ export default function HistoryScreen() {
                 a11y={line.words}
                 onPress={() => {
                   setDetail(i);
-                  void speak(line.words);
+                  void speak(`${line.words} ${when.spoken}।`);
                 }}
                 borderColor={i.fixed ? colors.stock : 'transparent'}
                 dim={i.voided}
+                when={when}
                 tile={{ icon: lk.icon, bg: lk.tile, color: i.kind === 'sale' || i.kind === 'purchase' ? colors.ink : lk.ink }}
                 ring={i.voided ? null : ringOf({ id: i.id, kind: i.kind, note: i.note, split_state: i.split_state, at: i.created_at })}
                 title={line.title}

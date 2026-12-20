@@ -37,6 +37,7 @@ export function EntryRow({
   playTint = colors.saleTint,
   playColor = colors.sale,
   ring,
+  when,
 }: {
   tile: { icon: IconName; bg: string; color: string };
   title: string;
@@ -64,11 +65,17 @@ export function EntryRow({
   playColor?: string;
   /** বাকি: the Gemini ring at the bottom of the icon (domain/goodsSplit splitStage). */
   ring?: SplitStage | null;
+  /** When it was made (lib/bn entryWhen): shown after the detail, and said by TalkBack. */
+  when?: { text: string; spoken: string };
 }) {
+  const plain = typeof detail === 'string' ? (detail !== '' && detail !== title ? detail : '') : null;
+  // a one-line detail takes the time after a "·"; none, a list, or a node gets it on its own line
+  const inline = when && plain !== null && !plain.includes('\n');
+  const shown = inline ? (plain ? `${plain} · ${when.text}` : when.text) : plain;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${a11y}${ring ? `, ${STAGE_WORDS[ring]}` : ''} শুনুন`}
+      accessibilityLabel={`${a11y}${when ? `, ${when.spoken}` : ''}${ring ? `, ${STAGE_WORDS[ring]}` : ''} শুনুন`}
       onPress={onPress}
       style={({ pressed }) => [styles.row, { borderColor }, dim && styles.dim, pressed && styles.pressed]}
     >
@@ -85,13 +92,18 @@ export function EntryRow({
             <Txt size={20} weight="bold" leading={1.25} style={titleStruck && styles.struck}>
               {title}
             </Txt>
-            {typeof detail === 'string'
-              ? detail !== '' && detail !== title && (
+            {plain === null
+              ? detail
+              : !!shown && (
                   <Txt size={17} weight="medium" color={colors.ink2} leading={1.25}>
-                    {detail}
+                    {shown}
                   </Txt>
-                )
-              : detail}
+                )}
+            {when && !inline && (
+              <Txt size={fontSize.caption} weight="medium" color={colors.muted} leading={1.25}>
+                {when.text}
+              </Txt>
+            )}
           </>
         }
         money={
