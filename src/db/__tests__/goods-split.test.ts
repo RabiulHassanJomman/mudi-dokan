@@ -7,7 +7,7 @@ import { historyRows, recentEntries } from '../repo';
 import { recentLine } from '../../domain/recent';
 import { splitWords } from '../../domain/goodsSplit';
 import { buildHistory } from '../../domain/history';
-import { bakiToSplit, createVoiceLog, customerByName, customerHistory, dayLedger, daySent, ensureDevice, markDaySent, reviewGoodsSplit, saveEntry, saveGoodsSplit, setCustomerPhone, setGoodsList, splitsToReview, stockList, wipeCounts, type Db, type Writer } from '../repo';
+import { bakiToSplit, createVoiceLog, knownNames, customerByName, customerHistory, dayLedger, daySent, ensureDevice, markDaySent, reviewGoodsSplit, saveEntry, saveGoodsSplit, setCustomerPhone, setGoodsList, splitsToReview, stockList, wipeCounts, type Db, type Writer } from '../repo';
 import { migratedDb, testWriter } from './nodeDb';
 import { DAY0, phoneOf, syncPhone } from './shopHelpers';
 
@@ -268,6 +268,16 @@ describe('দিনের বাকি যাচাই', () => {
     expect((await dayLedger(db, 0, w.now() + 10_000))[0]).toMatchObject({ review: 'ok' });
     expect(await db.getFirstAsync('SELECT corrects_id, model FROM goods_splits WHERE review = ?', 'ok')).toEqual({ corrects_id: sid, model: 'm' });
     expect(await splitsToReview(db)).toEqual([]);
+  });
+
+  it('a checked list teaches its product names, so Gemini gets them next time; "লেখাই থাক" teaches none', async () => {
+    const { db, w } = await phone();
+    const id = await saveBaki(db, w);
+    await saveGoodsSplit(db, w, { ledgerId: id, goods: 'g', items: ITEMS, model: 'm' });
+    await setGoodsList(db, w, id, null);
+    expect((await knownNames(db, { learned: true })).products).not.toContain('কোকাকোলা');
+    await setGoodsList(db, w, id, [{ ...ITEMS[1]!, product: ' কোকাকোলা ' }]);
+    expect((await knownNames(db, { learned: true })).products).toContain('কোকাকোলা');
   });
 
   it('"লেখাই থাক": the goods go back to as said everywhere, even after an earlier ✅', async () => {

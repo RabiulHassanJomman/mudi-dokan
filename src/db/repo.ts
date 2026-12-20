@@ -1836,6 +1836,8 @@ export async function setGoodsList(db: Db, w: Writer, ledgerId: string, items: r
     device_name: w.deviceName,
     ...rowCols(w),
   });
+  // the names as checked (maybe fixed) go to Gemini with every later clip (knownNames learned)
+  if (items) await learnGoods(db, items.map((i) => i.product));
 }
 
 const DAY_SENT = (date: string) => `day_sent:${date}`;
