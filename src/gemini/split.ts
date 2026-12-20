@@ -14,16 +14,19 @@ export interface SplitItem {
   product: string;
   quantity: number | null;
   unit: Unit | null;
-  /** Taka per unit, when said ("১০ টাকা করে"). */
+  /**
+   * Taka per unit. Gemini never gives it (Dec 20: the shopkeeper says only the total); only an
+   * admin may type one in বাকির যাচাই.
+   */
   unitPrice: number | null;
-  /** Taka for this line, when said or quantity × unitPrice. */
+  /** Taka for this line: as for unitPrice, never from Gemini. */
   total: number | null;
 }
 
 export interface SplitInput {
   /** The goods as saved on the বাকি. */
   goods: string;
-  /** The sentence that was said, if the বাকি was spoken (may have per-item prices). */
+  /** The sentence that was said, if the বাকি was spoken. */
   said: string | null;
   /** The বাকি's total in taka. */
   totalTaka: number;
@@ -55,26 +58,25 @@ const NOT_ITEMS: Record<SplitKind, string> = {
 
 const LINES = `- quantity: the number said for that product (একটা/একটি = 1, দুইটা = 2, হাফ/আধা = 0.5, দেড় = 1.5); null if no number was said.
 - unit: kg, g, litre, ml, piece (টা/টি/পিস or a count), packet (প্যাকেট), dozen (ডজন), hali (হালি), bosta (বস্তা); null if no unit or count was said.
-- unitPrice: taka per unit only when said ("১০ টাকা করে", "কেজি ৬০"); else null.
-- total: taka for that line only when said for that line, or quantity × unitPrice; else null.`;
+The shopkeeper says only the total of the whole entry, never a price per product: there are no prices in the items. A number before টাকা / টাকা করে / টাকার is money, never a quantity, and never an item.`;
 
 const things = (k: SplitKind) =>
   k === 'expense' ? ' The items of a খরচ are things or services paid for (চা, নাস্তা, বিদ্যুৎ বিল, ভাড়া), not only products.' : '';
 
 const textSystem = (k: SplitKind) => `You split a Bangladeshi grocery shop's ${KIND_WORDS[k]} goods into products.
-You get "goods": the goods text the shopkeeper confirmed, and maybe "said": the whole sentence that was spoken (it may have per-item prices).${things(k)}
+You get "goods": the goods text the shopkeeper confirmed, and maybe "said": the whole sentence that was spoken.${things(k)}
 Return one item per product, in the order said:
 - product: the product name in Bangla script, as said, without quantity or price words. If it is clearly one of "known products", write it exactly that way. Fix obvious speech-to-text slips only when sure ("কুক" → "কোক"); else keep it as said.
 ${LINES}
-NEVER invent a price. The total of the whole ${KIND_LABEL[k]} is given only for context: do not split it among items.
+The shopkeeper said only the total of the whole ${KIND_LABEL[k]}; it is given only for context: never split it among items and never change it.
 Only products from "goods" (or, when "goods" is empty, from "said"): never add one that is not there. ${NOT_ITEMS[k]}`;
 
 const audioSystem = (k: SplitKind) => `You split a Bangladeshi grocery shop's ${KIND_WORDS[k]} into products.
-You get audio: the shopkeeper saying one ${KIND_LABEL[k]} in Bangla (the goods, maybe prices and a total).${things(k)}
+You get audio: the shopkeeper saying one ${KIND_LABEL[k]} in Bangla (the goods and the total).${things(k)}
 Return one item per product, in the order said:
 - product: the product name in Bangla script, without quantity or price words. If it is clearly one of "known products", write it exactly that way.
 ${LINES}
-NEVER invent a price. The total of the whole ${KIND_LABEL[k]} is given only for context: do not split it among items.
+The shopkeeper said only the total of the whole ${KIND_LABEL[k]}; it is given only for context: never split it among items and never change it.
 Only products said in the audio: never add one that is not there; if no goods are said, return no items. ${NOT_ITEMS[k]}`;
 
 const schema = {
@@ -88,10 +90,8 @@ const schema = {
           product: { type: 'string' },
           quantity: { type: ['number', 'null'] },
           unit: { type: ['string', 'null'], enum: [...SPLIT_UNITS, null] },
-          unitPrice: { type: ['number', 'null'] },
-          total: { type: ['number', 'null'] },
         },
-        required: ['product', 'quantity', 'unit', 'unitPrice', 'total'],
+        required: ['product', 'quantity', 'unit'],
       },
     },
   },
@@ -140,7 +140,8 @@ export function readSplit(json: unknown): SplitItem[] | null {
     if (!product) return [];
     const unit = SPLIT_UNITS.find((u) => u === i!.unit) ?? null;
     const quantity = num(i!.quantity);
-    return [{ product, quantity: quantity === 0 ? null : quantity, unit, unitPrice: num(i!.unitPrice), total: num(i!.total) }];
+    // no price per product (Dec 20): only the entry's total is said, so none is kept from Gemini
+    return [{ product, quantity: quantity === 0 ? null : quantity, unit, unitPrice: null, total: null }];
   });
 }
 

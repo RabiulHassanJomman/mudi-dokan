@@ -11,8 +11,8 @@ const input: SplitInput = {
 };
 const AUDIO = { mimeType: 'audio/wav', base64: 'UklGRgAAAAA=' };
 const ITEMS = [
-  { product: 'ময়দা', quantity: 1, unit: 'kg', unitPrice: null, total: 90 },
-  { product: 'কোক', quantity: 1, unit: 'piece', unitPrice: null, total: 90 },
+  { product: 'ময়দা', quantity: 1, unit: 'kg', unitPrice: null, total: null },
+  { product: 'কোক', quantity: 1, unit: 'piece', unitPrice: null, total: null },
 ];
 const deps = (fetch: ReturnType<typeof mockFetch>['fetch'], t = fakeTime()) => ({ apiKey: 'k', model: 'gemini-3.5-flash-lite', fetch, now: t.now, sleep: t.sleep });
 
@@ -25,7 +25,18 @@ describe('splitRequest', () => {
     expect(text).toContain('total: 180 টাকা');
     expect(text).toContain('known products: ময়দা, কোক');
     expect(r.generationConfig).toMatchObject({ temperature: 0, responseMimeType: 'application/json', thinkingConfig: { thinkingLevel: 'minimal' } });
-    expect(r.systemInstruction.parts[0]!.text).toMatch(/NEVER invent a price/);
+    expect(r.systemInstruction.parts[0]!.text).toMatch(/only the total/);
+  });
+  it('asks for products and quantities only: no price per product (Dec 20: only the total is said)', () => {
+    for (const audio of [null, AUDIO]) {
+      const r = splitRequest('m', { ...input, audio });
+      const props = (r.generationConfig.responseJsonSchema as { properties: { items: { items: { properties: object; required: string[] } } } }).properties.items.items;
+      expect(Object.keys(props.properties)).toEqual(['product', 'quantity', 'unit']);
+      expect(props.required).toEqual(['product', 'quantity', 'unit']);
+      const sys = r.systemInstruction.parts[0]!.text;
+      expect(sys).not.toMatch(/unitPrice|per-item prices/);
+      expect(sys).toMatch(/টাকা করে/);
+    }
   });
   it('no "said" line when nothing was said or it is just the goods', () => {
     expect(splitRequest('m', { ...input, said: null }).contents[0]!.parts[0]!.text).not.toContain('said:');
@@ -60,8 +71,9 @@ describe('splitRequest', () => {
 });
 
 describe('readSplit', () => {
-  it('keeps the items; unknown units and bad numbers become null', () => {
+  it('keeps the items; unknown units and bad numbers become null; a price per product is never kept', () => {
     expect(readSplit({ items: ITEMS })).toEqual(ITEMS);
+    expect(readSplit({ items: [{ product: 'ময়দা', quantity: 1, unit: 'kg', unitPrice: 90, total: 90 }] })).toEqual([ITEMS[0]]);
     expect(readSplit({ items: [{ product: ' আচার ', quantity: 2, unit: 'jar', unitPrice: -1, total: 'x' }] })).toEqual([
       { product: 'আচার', quantity: 2, unit: null, unitPrice: null, total: null },
     ]);

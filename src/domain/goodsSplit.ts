@@ -55,11 +55,13 @@ const pricePoisha = (i: SplitItem) =>
   i.total !== null ? Math.round(i.total * 100) : i.unitPrice !== null && i.quantity !== null ? Math.round(i.unitPrice * i.quantity * 100) : null;
 
 /**
- * যাচাই card (v22): why the admin should look twice. Null when every product has a price and
- * they add up to the বাকি; else "২টা জিনিসের দাম নেই" or "দামের যোগফল ৳ ১৭০, বাকি ৳ ১৮০".
+ * যাচাই card (v22): why the admin should look twice. Null when no product has a price (Dec 20:
+ * only the total is said, Gemini gives none) or every product has one and they add up to the
+ * বাকি; else "২টা জিনিসের দাম নেই" or "দামের যোগফল ৳ ১৭০, বাকি ৳ ১৮০".
  */
 export function splitWarning(items: readonly SplitItem[], amountPoisha: number): string | null {
   const prices = items.map(pricePoisha);
+  if (prices.every((p) => p === null)) return null;
   const missing = prices.filter((p) => p === null).length;
   if (missing) return `${toBnDigits(missing)}টা জিনিসের দাম নেই`;
   const sum = prices.reduce<number>((a, p) => a + (p ?? 0), 0);

@@ -4,7 +4,7 @@ import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 
 import { DATABASE_NAME, initDatabase } from '../db/client';
-import { addMissingBakiGoods, fixMultipliedBaki, learnFromSaved } from '../db/repo';
+import { addMissingBakiGoods, fixMultipliedAmounts, learnFromSaved } from '../db/repo';
 import { isBakiEachDone, isBakiGoodsDone, markBakiEachDone, markBakiGoodsDone, writer } from '../device';
 import { nav } from '../lib/nav';
 import { mergePairs, onFirstSync, startSync } from '../sync/app';
@@ -98,13 +98,13 @@ function SyncBoot() {
         console.log(`MUDI_REPARSE baki goods added: ${n}`);
       })().catch((e) => console.warn('baki goods reparse failed', e));
     }
-    // once: বাকি saved as count × price ("দুইটা আচার ১০ টাকা করে" → ৳২০) get the amount said back
+    // once: বাকি / নগদ বিক্রি / মাল কেনা saved as count × price ("দুইটা আচার ১০ টাকা করে" → ৳২০) get the amount said back
     if (!isBakiEachDone()) {
       void (async () => {
-        const n = await fixMultipliedBaki(db, writer());
+        const n = await fixMultipliedAmounts(db, writer());
         markBakiEachDone();
-        console.log(`MUDI_REPARSE baki amounts fixed: ${n}`);
-      })().catch((e) => console.warn('baki amount fix failed', e));
+        console.log(`MUDI_REPARSE amounts fixed: baki ${n.baki}, sale ${n.sale}, purchase ${n.purchase}`);
+      })().catch((e) => console.warn('amount fix failed', e));
     }
     return onFirstSync(() => {
       void mergePairs(db).then((p) => {

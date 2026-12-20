@@ -25,7 +25,7 @@ import type { DayFixTarget } from '../domain/dayFix';
 import { enqueueClip } from '../drive/queue';
 import type { ParsedCommand, Unit } from '../parser/types';
 import { goodsNames } from '../parser/goodsNames';
-import { bakiEachAmounts, bakiGoodsFromSaid } from '../domain/reparse';
+import { bakiGoodsFromSaid, eachAmounts } from '../domain/reparse';
 
 type Bind = string | number | null;
 
@@ -1639,27 +1639,49 @@ export async function addMissingBakiGoods(db: Db, w: Writer): Promise<number> {
 }
 
 /**
- * বাকি said with a price each ("দুইটা আচার ১০ টাকা করে") that were saved as count × price (৳২০,
- * Dec 17–20): the amount said (৳১০) is written back as a correction row (the original is never
- * changed). Only lines whose amount is still exactly count × price (a hand-fixed amount is left
- * alone), and only this phone's own clips, so two phones never fix the same line.
- * Returns how many lines were fixed.
+ * বাকি, নগদ বিক্রি and মাল কেনা said with a price each ("দুইটা আচার ১০ টাকা করে") that were saved
+ * as count × price (৳২০, Dec 17–20): the amount said (৳১০) is written back as a correction row
+ * (the original is never changed). Only lines whose amount is still exactly count × price (a
+ * hand-fixed amount is left alone), and only this phone's own clips, so two phones never fix the
+ * same line. Returns how many lines of each kind were fixed.
  */
-export async function fixMultipliedBaki(db: Db, w: Writer): Promise<number> {
-  const rows = await db.getAllAsync<{ id: string; amount_poisha: number; transcript: string }>(
-    `SELECT l.id, l.amount_poisha, v.transcript FROM v_ledger l JOIN voice_logs v ON v.id = l.voice_log_id
-     WHERE l.kind = 'baki' AND l.party_type = 'customer' AND l.basket_id IS NULL AND l.sale_id IS NULL AND v.device_id = ?`,
+export async function fixMultipliedAmounts(db: Db, w: Writer): Promise<{ baki: number; sale: number; purchase: number }> {
+  type R = { id: string; amount_poisha: number; transcript: string };
+  const own = 'JOIN voice_logs v ON v.id = t.voice_log_id';
+  const baki = await db.getAllAsync<R>(
+    `SELECT t.id, t.amount_poisha, v.transcript FROM v_ledger t ${own}
+     WHERE t.kind = 'baki' AND t.party_type = 'customer' AND t.basket_id IS NULL AND t.sale_id IS NULL AND v.device_id = ?`,
     w.deviceId,
   );
-  const found = rows.flatMap((r) => {
-    const a = bakiEachAmounts(r.transcript);
-    return a && r.amount_poisha === Math.round(a.multiplied * 100) ? [{ id: r.id, amount: Math.round(a.said * 100) }] : [];
-  });
-  if (!found.length) return 0;
-  await db.withTransactionAsync(async () => {
-    for (const r of found) await correct(db, w, 'ledger', r.id, { amount_poisha: r.amount });
-  });
-  return found.length;
+  // নগদ বিক্রি said as goods + one total: the hidden goods product, one line
+  const sale = await db.getAllAsync<R>(
+    `SELECT t.id, t.amount_poisha, v.transcript FROM v_sales t ${own}
+     WHERE t.product_id = ? AND t.credit = 0 AND v.device_id = ?`,
+    GOODS_PRODUCT_ID,
+    w.deviceId,
+  );
+  const purchase = await db.getAllAsync<R>(
+    `SELECT t.id, t.total_poisha AS amount_poisha, v.transcript FROM v_purchases t ${own}
+     WHERE t.product_id = ? AND v.device_id = ?`,
+    GOODS_PRODUCT_ID,
+    w.deviceId,
+  );
+  const fixes = (rows: R[], kind: 'baki' | 'cash_sale' | 'purchase') =>
+    rows.flatMap((r) => {
+      const a = eachAmounts(r.transcript);
+      return a && a.kind === kind && r.amount_poisha === Math.round(a.multiplied * 100) ? [{ id: r.id, amount: Math.round(a.said * 100) }] : [];
+    });
+  const fb = fixes(baki, 'baki');
+  const fs = fixes(sale, 'cash_sale');
+  const fp = fixes(purchase, 'purchase');
+  if (fb.length + fs.length + fp.length) {
+    await db.withTransactionAsync(async () => {
+      for (const r of fb) await correct(db, w, 'ledger', r.id, { amount_poisha: r.amount });
+      for (const r of fs) await correct(db, w, 'sales', r.id, { amount_poisha: r.amount, sell_price_poisha: r.amount });
+      for (const r of fp) await correct(db, w, 'purchases', r.id, { total_poisha: r.amount });
+    });
+  }
+  return { baki: fb.length, sale: fs.length, purchase: fp.length };
 }
 
 // ── বাকি goods → products (v21, Gemini) ──────────────────────────

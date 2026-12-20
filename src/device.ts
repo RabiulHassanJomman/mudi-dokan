@@ -66,8 +66,11 @@ const KEY_BAKI_GOODS = 'baki_goods_reparsed';
 export const isBakiGoodsDone = () => Storage.getItemSync(KEY_BAKI_GOODS) === '1';
 export const markBakiGoodsDone = () => Storage.setItemSync(KEY_BAKI_GOODS, '1');
 
-/** বাকি saved as count × price (Dec 17–20) get the amount said back (once per phone). */
-const KEY_BAKI_EACH = 'baki_each_amount_fixed';
+/**
+ * বাকি, নগদ বিক্রি and মাল কেনা saved as count × price (Dec 17–20) get the amount said back
+ * (once per phone). A new key: the first build (Dec 20) fixed only বাকি; running again is safe.
+ */
+const KEY_BAKI_EACH = 'each_amounts_fixed';
 export const isBakiEachDone = () => Storage.getItemSync(KEY_BAKI_EACH) === '1';
 export const markBakiEachDone = () => Storage.setItemSync(KEY_BAKI_EACH, '1');
 

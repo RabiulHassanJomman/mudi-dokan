@@ -1,23 +1,24 @@
 /**
- * বাকি said with a price each ("দুইটা আচার ১০ টাকা করে") were saved Dec 17–20 as count × price.
- * fixMultipliedBaki writes the amount said back, as a correction row.
+ * বাকি, নগদ বিক্রি and মাল কেনা said with a price each ("দুইটা আচার ১০ টাকা করে") were saved
+ * Dec 17–20 as count × price. fixMultipliedAmounts writes the amount said back, as a correction row.
  */
 import { entryFromFixed, setEntryNote } from '../../domain/entry';
 import { entryFromStored } from '../../domain/fix';
 import { parseFixed } from '../../parser/fixed';
 import { FakeCloud } from '../../sync/__tests__/fakeRemote';
-import { createVoiceLog, customerByName, customerHistory, ensureDevice, entryForFix, fixMultipliedBaki, saveEntry, saveEntryFix } from '../repo';
+import { createVoiceLog, customerByName, customerHistory, ensureDevice, entryForFix, fixMultipliedAmounts, saveEntry, saveEntryFix } from '../repo';
 import { migratedDb, testWriter } from './nodeDb';
 import { DAY0, phoneOf, syncPhone } from './shopHelpers';
 
 type Db = Awaited<ReturnType<typeof migratedDb>>;
 type W = ReturnType<typeof testWriter>;
 const ctx = { knownCustomers: ['সাজু', 'মাইদুল'] };
+const none = { baki: 0, sale: 0, purchase: 0 };
 
 /** A spoken বাকি as saved: `taka` = what the old count × price rule made of it. */
-async function baki(db: Db, w: W, said: string, taka?: number) {
+async function baki(db: Db, w: W, said: string, taka?: number, tab: 'baki' | 'sale' | 'purchase' = 'baki') {
   const d = entryFromFixed(parseFixed(said, ctx), { products: new Map(), knownCustomers: ctx.knownCustomers })!;
-  const log = await createVoiceLog(db, w, { transcript: said, source: 'voice', contextTab: 'baki' });
+  const log = await createVoiceLog(db, w, { transcript: said, source: 'voice', contextTab: tab });
   return saveEntry(db, w, taka === undefined ? d : { ...d, amountPoisha: taka * 100 }, log, []);
 }
 
@@ -30,7 +31,27 @@ async function shop() {
 
 const balance = async (db: Db, name: string) => (await customerByName(db, name))!.balance_poisha;
 
-describe('fixMultipliedBaki', () => {
+describe('fixMultipliedAmounts', () => {
+  it('নগদ বিক্রি and মাল কেনা saved as count × price get the amount said; cash follows', async () => {
+    const { db, w } = await shop();
+    const sale = await baki(db, w, 'নগদ বিক্রি দুইটা আচার ১০ টাকা করে', 20, 'sale');
+    await baki(db, w, '৫ কেজি চাল ৬০ টাকা করে কেনা হয়েছে', 300, 'purchase');
+    await baki(db, w, 'নগদ বিক্রি দুইটা আচার ১০ টাকা', undefined, 'sale');
+    await baki(db, w, '৫০০ টাকার ৫ কেজি চাল কেনা হয়েছে', undefined, 'purchase');
+    const sales = async () => (await db.getFirstAsync<{ n: number }>('SELECT SUM(amount_poisha) AS n FROM v_sales'))!.n;
+    const bought = async () => (await db.getFirstAsync<{ n: number }>('SELECT SUM(total_poisha) AS n FROM v_purchases'))!.n;
+    expect([await sales(), await bought()]).toEqual([3000, 80000]);
+
+    expect(await fixMultipliedAmounts(db, w)).toEqual({ ...none, sale: 1, purchase: 1 });
+    expect([await sales(), await bought()]).toEqual([2000, 56000]);
+    expect(await db.getFirstAsync('SELECT amount_poisha, sell_price_poisha, note FROM v_sales WHERE corrects_id = ?', sale)).toEqual({
+      amount_poisha: 1000, sell_price_poisha: 1000, note: 'দুইটা আচার',
+    });
+    // the original is kept; nothing more to fix
+    expect(await db.getFirstAsync('SELECT amount_poisha FROM sales WHERE id = ?', sale)).toEqual({ amount_poisha: 2000 });
+    expect(await fixMultipliedAmounts(db, w)).toEqual(none);
+  });
+
   it('a বাকি saved as count × price gets the amount said; the original row stays as it was', async () => {
     const { db, w } = await shop();
     const id = await baki(db, w, 'মাইদুল দুইটা আচার ১০ টাকা করে বাকি', 20);
@@ -39,7 +60,7 @@ describe('fixMultipliedBaki', () => {
     expect(await balance(db, 'মাইদুল')).toBe(2000);
     expect(await balance(db, 'সাজু')).toBe(21000);
 
-    expect(await fixMultipliedBaki(db, w)).toBe(2);
+    expect(await fixMultipliedAmounts(db, w)).toEqual({ ...none, baki: 2 });
     expect(await balance(db, 'মাইদুল')).toBe(1000);
     expect(await balance(db, 'সাজু')).toBe(15500);
     // never edited: the old row is still there, a new row corrects it; goods and clip stay
@@ -53,8 +74,8 @@ describe('fixMultipliedBaki', () => {
     const { db, w } = await shop();
     await baki(db, w, 'মাইদুল ১০ টাকার দুইটা আচার বাকি', 20);
     await baki(db, w, 'সাজু বাকি দুইটা আচার ১০ টাকা করে');
-    expect(await fixMultipliedBaki(db, w)).toBe(1);
-    expect(await fixMultipliedBaki(db, w)).toBe(0);
+    expect(await fixMultipliedAmounts(db, w)).toEqual({ ...none, baki: 1 });
+    expect(await fixMultipliedAmounts(db, w)).toEqual(none);
     expect(await balance(db, 'সাজু')).toBe(1000);
   });
 
@@ -67,7 +88,7 @@ describe('fixMultipliedBaki', () => {
     const sb = (await entryForFix(db, 'ledger', b))!;
     await saveEntryFix(db, w, sb, setEntryNote(entryFromStored(sb), '২ কেজি লাল আটা'));
 
-    expect(await fixMultipliedBaki(db, w)).toBe(1);
+    expect(await fixMultipliedAmounts(db, w)).toEqual({ ...none, baki: 1 });
     expect(await balance(db, 'মাইদুল')).toBe(2500);
     expect(await balance(db, 'সাজু')).toBe(5500);
   });
@@ -79,11 +100,11 @@ describe('fixMultipliedBaki', () => {
     await baki(a.db, a.w, 'মাইদুল দুইটা আচার ১০ টাকা করে বাকি', 20);
     await syncPhone(a);
     await syncPhone(b);
-    expect(await fixMultipliedBaki(b.db, b.w)).toBe(0);
-    expect(await fixMultipliedBaki(a.db, a.w)).toBe(1);
+    expect(await fixMultipliedAmounts(b.db, b.w)).toEqual(none);
+    expect(await fixMultipliedAmounts(a.db, a.w)).toEqual({ ...none, baki: 1 });
     await syncPhone(a);
     await syncPhone(b);
     expect(await balance(b.db, 'মাইদুল')).toBe(1000);
-    expect(await fixMultipliedBaki(b.db, b.w)).toBe(0);
+    expect(await fixMultipliedAmounts(b.db, b.w)).toEqual(none);
   });
 });

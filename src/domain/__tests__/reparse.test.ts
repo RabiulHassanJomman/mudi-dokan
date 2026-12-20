@@ -1,4 +1,4 @@
-import { bakiEachAmounts, bakiGoodsFromSaid } from '../reparse';
+import { bakiGoodsFromSaid, eachAmounts } from '../reparse';
 
 describe('bakiGoodsFromSaid: an old বাকি sentence read again for its goods', () => {
   it('returns the goods as one text, quantities kept', () => {
@@ -14,18 +14,21 @@ describe('bakiGoodsFromSaid: an old বাকি sentence read again for its goo
   });
 });
 
-describe('bakiEachAmounts: a বাকি once saved as count × price', () => {
-  it('the amount said and what count × price made of it', () => {
-    expect(bakiEachAmounts('মাইদুল দুইটা আচার ১০ টাকা করে বাকি')).toEqual({ said: 10, multiplied: 20 });
-    expect(bakiEachAmounts('মাইদুল ১০ টাকার দুইটা আচার বাকি')).toEqual({ said: 10, multiplied: 20 });
-    expect(bakiEachAmounts('সাজু বাকি ২ কেজি আটা ৫৫ টাকা করে')).toEqual({ said: 55, multiplied: 110 });
+describe('eachAmounts: an entry once saved as count × price', () => {
+  it('the kind, the amount said and what count × price made of it', () => {
+    expect(eachAmounts('মাইদুল দুইটা আচার ১০ টাকা করে বাকি')).toEqual({ kind: 'baki', said: 10, multiplied: 20 });
+    expect(eachAmounts('মাইদুল ১০ টাকার দুইটা আচার বাকি')).toEqual({ kind: 'baki', said: 10, multiplied: 20 });
+    expect(eachAmounts('সাজু বাকি ২ কেজি আটা ৫৫ টাকা করে')).toEqual({ kind: 'baki', said: 55, multiplied: 110 });
+    expect(eachAmounts('নগদ বিক্রি দুইটা আচার ১০ টাকা করে')).toEqual({ kind: 'cash_sale', said: 10, multiplied: 20 });
+    expect(eachAmounts('৫ কেজি চাল ৬০ টাকা করে কেনা হয়েছে')).toEqual({ kind: 'purchase', said: 60, multiplied: 300 });
   });
   it('null when nothing was multiplied', () => {
-    expect(bakiEachAmounts('মাইদুল দুইটা আচার ১০ টাকা বাকি')).toBeNull();
-    expect(bakiEachAmounts('মাইদুল বাকি আচার ১০ টাকা করে')).toBeNull();
-    expect(bakiEachAmounts('মাইদুল বাকি একটা আচার ১০ টাকা করে')).toBeNull();
-    expect(bakiEachAmounts('সাজু বাকি ২ কেজি আটা, ৩ টা আচার ১০ টাকা করে')).toBeNull();
-    expect(bakiEachAmounts('নগদ বিক্রি দুইটা আচার ১০ টাকা করে')).toBeNull();
-    expect(bakiEachAmounts('')).toBeNull();
+    expect(eachAmounts('মাইদুল দুইটা আচার ১০ টাকা বাকি')).toBeNull();
+    expect(eachAmounts('মাইদুল বাকি আচার ১০ টাকা করে')).toBeNull();
+    expect(eachAmounts('মাইদুল বাকি একটা আচার ১০ টাকা করে')).toBeNull();
+    expect(eachAmounts('সাজু বাকি ২ কেজি আটা, ৩ টা আচার ১০ টাকা করে')).toBeNull();
+    expect(eachAmounts('৫০০ টাকার ৫ কেজি চাল কেনা হয়েছে')).toBeNull();
+    expect(eachAmounts('সাজু জমা ১০০ টাকা')).toBeNull();
+    expect(eachAmounts('')).toBeNull();
   });
 });

@@ -10,13 +10,17 @@ export function bakiGoodsFromSaid(transcript: string): string | null {
   return c.kind === 'baki' && c.goods ? c.goods : null;
 }
 
+/** The kinds whose amount the old count × price rule changed. */
+export type EachKind = 'baki' | 'cash_sale' | 'purchase';
+
 /**
- * A বাকি said with a price each ("দুইটা আচার ১০ টাকা করে") was saved, from Dec 17 to Dec 20, as
- * count × price (৳২০). The amount said is the one to keep (Dec 20): returns both, or null when
- * the sentence had no such price (nothing to fix).
+ * A বাকি, নগদ বিক্রি or মাল কেনা said with a price each ("দুইটা আচার ১০ টাকা করে") was saved,
+ * Dec 17–20, as count × price (৳২০). The amount said is the one to keep (Dec 20): returns the
+ * kind and both amounts, or null when the sentence had no such price (nothing to fix).
  */
-export function bakiEachAmounts(transcript: string): { said: number; multiplied: number } | null {
+export function eachAmounts(transcript: string): { kind: EachKind; said: number; multiplied: number } | null {
   const c = parseFixed(transcript);
-  if (c.kind !== 'baki' || c.amount === undefined || c.eachCount === undefined || c.eachCount === 1) return null;
-  return { said: c.amount, multiplied: Math.round(c.amount * c.eachCount * 100) / 100 };
+  if (c.kind !== 'baki' && c.kind !== 'cash_sale' && c.kind !== 'purchase') return null;
+  if (c.amount === undefined || c.eachCount === undefined || c.eachCount === 1) return null;
+  return { kind: c.kind, said: c.amount, multiplied: Math.round(c.amount * c.eachCount * 100) / 100 };
 }
