@@ -66,6 +66,11 @@ const KEY_BAKI_GOODS = 'baki_goods_reparsed';
 export const isBakiGoodsDone = () => Storage.getItemSync(KEY_BAKI_GOODS) === '1';
 export const markBakiGoodsDone = () => Storage.setItemSync(KEY_BAKI_GOODS, '1');
 
+/** বাকি saved as count × price (Dec 17–20) get the amount said back (once per phone). */
+const KEY_BAKI_EACH = 'baki_each_amount_fixed';
+export const isBakiEachDone = () => Storage.getItemSync(KEY_BAKI_EACH) === '1';
+export const markBakiEachDone = () => Storage.setItemSync(KEY_BAKI_EACH, '1');
+
 /**
  * বাকি goods → products by Gemini (v21): only বাকি saved from the first start of that build on
  * (older ones are not sent). Set once per phone.

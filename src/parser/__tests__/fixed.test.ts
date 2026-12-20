@@ -276,33 +276,38 @@ describe('খরচ (Dec 14: said into the home 🎤 like a sale)', () => {
   });
 });
 
-describe('price each (Dec 17: "১০ টাকা করে", "১০ টাকার দুইটা" = ১০ each)', () => {
+describe('price each: the amount said is kept (Dec 20; replaces Dec 17 count × price)', () => {
   const ctx: FixedContext = { knownCustomers: ['মাইদুল', 'সাজু'], knownProducts: ['আচার', 'আটা'] };
   it('"<count> <goods> ১০ টাকা" is the total', () => {
     ok('মাইদুল দুইটা আচার ১০ টাকা বাকি', { kind: 'baki', customer: 'মাইদুল', goods: 'দুইটা আচার', amount: 10 }, ctx);
     ok('মাইদুল বাকি দুইটা আচার ১০ টাকা', { kind: 'baki', customer: 'মাইদুল', goods: 'দুইটা আচার', amount: 10 }, ctx);
   });
-  it('"১০ টাকা করে" is the price of one: count × price', () => {
-    ok('মাইদুল দুইটা আচার ১০ টাকা করে বাকি', { kind: 'baki', customer: 'মাইদুল', goods: 'দুইটা আচার', amount: 20 }, ctx);
-    ok('মাইদুল ১০ টাকা করে দুইটা আচার বাকি', { kind: 'baki', customer: 'মাইদুল', goods: 'দুইটা আচার', amount: 20 }, ctx);
-    ok('মাইদুল বাকি নিয়েছে ৩ টা আচার ১০ টাকা করে', { kind: 'baki', customer: 'মাইদুল', goods: '৩ টা আচার', amount: 30 }, ctx);
-    ok('সাজু বাকি ২ কেজি আটা ৫৫ টাকা করে', { kind: 'baki', customer: 'সাজু', goods: '২ কেজি আটা', amount: 110 }, ctx);
-    ok('নগদ বিক্রি দুইটা আচার ১০ টাকা করে', { kind: 'cash_sale', goods: 'দুইটা আচার', amount: 20 }, ctx);
+  it('"১০ টাকা করে" keeps ১০: never count × price', () => {
+    ok('মাইদুল দুইটা আচার ১০ টাকা করে বাকি', { kind: 'baki', customer: 'মাইদুল', goods: 'দুইটা আচার', amount: 10 }, ctx);
+    ok('মাইদুল ১০ টাকা করে দুইটা আচার বাকি', { kind: 'baki', customer: 'মাইদুল', goods: 'দুইটা আচার', amount: 10 }, ctx);
+    ok('মাইদুল বাকি নিয়েছে ৩ টা আচার ১০ টাকা করে', { kind: 'baki', customer: 'মাইদুল', goods: '৩ টা আচার', amount: 10 }, ctx);
+    ok('সাজু বাকি ২ কেজি আটা ৫৫ টাকা করে', { kind: 'baki', customer: 'সাজু', goods: '২ কেজি আটা', amount: 55 }, ctx);
+    ok('নগদ বিক্রি দুইটা আচার ১০ টাকা করে', { kind: 'cash_sale', goods: 'দুইটা আচার', amount: 10 }, ctx);
+    ok('দুইটা আচার ১০ টাকা করে কেনা', { kind: 'purchase', goods: 'দুইটা আচার', amount: 10 }, ctx);
   });
-  it('"১০ টাকার দুইটা আচার" is ১০ each', () => {
-    ok('মাইদুল ১০ টাকার দুইটা আচার বাকি', { kind: 'baki', customer: 'মাইদুল', goods: 'দুইটা আচার', amount: 20 }, ctx);
-    ok('মাইদুল বাকি ১০ টাকার ২ টা আচার', { kind: 'baki', customer: 'মাইদুল', goods: '২ টা আচার', amount: 20 }, ctx);
+  it('"১০ টাকার দুইটা আচার" keeps ১০', () => {
+    ok('মাইদুল ১০ টাকার দুইটা আচার বাকি', { kind: 'baki', customer: 'মাইদুল', goods: 'দুইটা আচার', amount: 10 }, ctx);
+    ok('মাইদুল বাকি ১০ টাকার ২ টা আচার', { kind: 'baki', customer: 'মাইদুল', goods: '২ টা আচার', amount: 10 }, ctx);
+  });
+  it('the one count said with a price each is noted (eachCount), the amount is not changed', () => {
+    expect(parseFixed('মাইদুল দুইটা আচার ১০ টাকা করে বাকি', ctx)).toMatchObject({ amount: 10, eachCount: 2 });
+    expect(parseFixed('সাজু বাকি ২ কেজি আটা ৫৫ টাকা করে', ctx)).toMatchObject({ amount: 55, eachCount: 2 });
+    expect(parseFixed('মাইদুল দুইটা আচার ১০ টাকা বাকি', ctx).eachCount).toBeUndefined();
+    expect(parseFixed('মাইদুল বাকি আচার ১০ টাকা করে', ctx).eachCount).toBeUndefined();
+    expect(parseFixed('সাজু বাকি ২ কেজি আটা, ৩ টা আচার ১০ টাকা করে', ctx).eachCount).toBeUndefined();
   });
   it('"১০০ টাকার আলু" and "১০০০ টাকার ২ কেজি" stay totals', () => {
     ok('১০০০ টাকার আলু কেনা হয়েছে', { kind: 'purchase', goods: 'আলু', amount: 1000 });
     ok('৫০০ টাকার ৫ কেজি চাল কেনা হয়েছে', { kind: 'purchase', goods: '৫ কেজি চাল', amount: 500 });
   });
-  it('a price each with no count is the price of one', () => {
+  it('a price each with no count, or two counts, keeps the amount said', () => {
     ok('মাইদুল বাকি আচার ১০ টাকা করে', { kind: 'baki', customer: 'মাইদুল', goods: 'আচার', amount: 10 }, ctx);
-  });
-  it('a price each with two counts asks for the total', () => {
-    bad('সাজু বাকি ২ কেজি আটা, ৩ টা আচার ১০ টাকা করে', { kind: 'baki', customer: 'সাজু', problems: ['no_amount'] }, ctx);
-    expect(parseFixed('সাজু বাকি ২ কেজি আটা, ৩ টা আচার ১০ টাকা করে', ctx).amount).toBeUndefined();
+    ok('সাজু বাকি ২ কেজি আটা, ৩ টা আচার ১০ টাকা করে', { kind: 'baki', customer: 'সাজু', goods: '২ কেজি আটা, ৩ টা আচার', amount: 10 }, ctx);
   });
 });
 

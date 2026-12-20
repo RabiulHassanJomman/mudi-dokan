@@ -25,7 +25,7 @@ import type { DayFixTarget } from '../domain/dayFix';
 import { enqueueClip } from '../drive/queue';
 import type { ParsedCommand, Unit } from '../parser/types';
 import { goodsNames } from '../parser/goodsNames';
-import { bakiGoodsFromSaid } from '../domain/reparse';
+import { bakiEachAmounts, bakiGoodsFromSaid } from '../domain/reparse';
 
 type Bind = string | number | null;
 
@@ -1635,6 +1635,30 @@ export async function addMissingBakiGoods(db: Db, w: Writer): Promise<number> {
     for (const r of found) await correct(db, w, 'ledger', r.id, { note: r.goods });
   });
   await learnGoods(db, found.flatMap((r) => goodsNames(r.goods!)));
+  return found.length;
+}
+
+/**
+ * বাকি said with a price each ("দুইটা আচার ১০ টাকা করে") that were saved as count × price (৳২০,
+ * Dec 17–20): the amount said (৳১০) is written back as a correction row (the original is never
+ * changed). Only lines whose amount is still exactly count × price (a hand-fixed amount is left
+ * alone), and only this phone's own clips, so two phones never fix the same line.
+ * Returns how many lines were fixed.
+ */
+export async function fixMultipliedBaki(db: Db, w: Writer): Promise<number> {
+  const rows = await db.getAllAsync<{ id: string; amount_poisha: number; transcript: string }>(
+    `SELECT l.id, l.amount_poisha, v.transcript FROM v_ledger l JOIN voice_logs v ON v.id = l.voice_log_id
+     WHERE l.kind = 'baki' AND l.party_type = 'customer' AND l.basket_id IS NULL AND l.sale_id IS NULL AND v.device_id = ?`,
+    w.deviceId,
+  );
+  const found = rows.flatMap((r) => {
+    const a = bakiEachAmounts(r.transcript);
+    return a && r.amount_poisha === Math.round(a.multiplied * 100) ? [{ id: r.id, amount: Math.round(a.said * 100) }] : [];
+  });
+  if (!found.length) return 0;
+  await db.withTransactionAsync(async () => {
+    for (const r of found) await correct(db, w, 'ledger', r.id, { amount_poisha: r.amount });
+  });
   return found.length;
 }
 

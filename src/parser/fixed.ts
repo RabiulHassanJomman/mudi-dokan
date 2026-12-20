@@ -40,8 +40,13 @@ export interface FixedCommand {
    * চাল"); '' when none was said.
    */
   goods: string;
-  /** Total taka. */
+  /** Total taka: always the amount said, never worked out from prices (Dec 20). */
   amount?: number;
+  /**
+   * A price each was said ("১০ টাকা করে", "১০ টাকার দুইটা") with one count: that count. Only
+   * informs; the amount stays the number said. Used to find old বাকি saved as count × price.
+   */
+  eachCount?: number;
   /** Empty = complete, ready for the confirm card. */
   problems: FixedProblem[];
   raw: string;
@@ -373,9 +378,10 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
       each = [false];
     }
   }
-  let amount = amounts.length === 1 && amounts[0]! > 0 ? amounts[0] : undefined;
-  // a price each: × the one count said ("দুইটা আচার ১০ টাকা করে" = ২০); two counts → ask the total
-  if (amount !== undefined && each[0] && kind !== 'joma' && kind !== 'expense') {
+  const amount = amounts.length === 1 && amounts[0]! > 0 ? amounts[0] : undefined;
+  // a price each ("দুইটা আচার ১০ টাকা করে"): the amount stays ১০ as said (Dec 20); the count is only noted
+  let eachCount: number | undefined;
+  if (amount !== undefined && each[0]) {
     const tokens = rest.map((w) => w.text);
     const counts: number[] = [];
     for (let i = 0; i < tokens.length; ) {
@@ -383,8 +389,7 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
       if (n) counts.push(n.value);
       i += n?.consumed ?? 1;
     }
-    if (counts.length === 1) amount = Math.round(amount * counts[0]! * 100) / 100;
-    else if (counts.length > 1) amount = undefined;
+    if (counts.length === 1) eachCount = counts[0];
   }
   const at = rest.findIndex((w) => kindOf(w.text) !== undefined);
   const without = (ws: readonly Word[]) => ws.filter((w) => kindOf(w.text) === undefined);
@@ -429,5 +434,13 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
   if (amounts.length > 1) problems.push('two_amounts');
   else if (amount === undefined) problems.push('no_amount');
 
-  return { kind, ...(customer ? { customer } : {}), goods, ...(amount !== undefined ? { amount } : {}), problems, ...base };
+  return {
+    kind,
+    ...(customer ? { customer } : {}),
+    goods,
+    ...(amount !== undefined ? { amount } : {}),
+    ...(eachCount !== undefined ? { eachCount } : {}),
+    problems,
+    ...base,
+  };
 }
