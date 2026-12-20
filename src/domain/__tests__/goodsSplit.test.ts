@@ -62,12 +62,12 @@ describe('splitStage (the ring on a বাকি’s icon)', () => {
     expect(splitStage(e({ at: 500 }), o())).toBeNull();
     expect(splitStage(e({ at: 500, split_state: 'ok' }), o())).toBe('approved');
   });
-  it('নগদ বিক্রি, মাল কেনা, খরচ (no যাচাই): sending, then done or failed; no ring before or without a list', () => {
+  it('নগদ বিক্রি, মাল কেনা, খরচ (no যাচাই): sending, then done; no ring before, without a list, or with an empty one (no goods named)', () => {
     for (const kind of ['sale', 'purchase', 'expense']) {
       expect(splitStage(e({ kind, note: null }), o())).toBeNull();
       expect(splitStage(e({ kind, note: null }), o(['l1']))).toBe('sending');
       expect(splitStage(e({ kind, split_state: 'review' }), o())).toBe('done');
-      expect(splitStage(e({ kind, split_state: 'empty' }), o())).toBe('failed');
+      expect(splitStage(e({ kind, split_state: 'empty' }), o())).toBeNull();
     }
     expect(splitStage(e({ kind: 'owner_withdrawal' }), o(['l1']))).toBeNull();
   });

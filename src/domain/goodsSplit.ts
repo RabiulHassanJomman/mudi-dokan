@@ -85,7 +85,10 @@ export const STAGE_WORDS: Record<SplitStage, string> = {
   done: 'জেমিনি আলাদা করেছে',
 };
 
-/** Spoken entries Gemini splits without a যাচাই (Dec 18): ring = sending, done or failed only. */
+/**
+ * Spoken entries Gemini splits without a যাচাই (Dec 18): ring = sending or done only. An empty
+ * list just means no goods were named (e.g. "নগদ বিক্রি ১৭৫"), not an error: no ring (Dec 20).
+ */
 const NO_REVIEW_KINDS = new Set(['sale', 'purchase', 'expense']);
 
 /**
@@ -97,7 +100,7 @@ export function splitStage(
   o: { since: number | null; sending: ReadonlySet<string> },
 ): SplitStage | null {
   if (NO_REVIEW_KINDS.has(e.kind)) {
-    if (e.split_state === 'empty') return 'failed';
+    if (e.split_state === 'empty') return null;
     if (e.split_state) return 'done';
     return o.sending.has(e.id) ? 'sending' : null;
   }
