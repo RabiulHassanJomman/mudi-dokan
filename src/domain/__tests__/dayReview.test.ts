@@ -37,7 +37,8 @@ describe('what needs a check', () => {
     expect(toCheck({ id: 'c1', name: 'সাজু', phone: null, entries: [row({}), row({ id: 'x', review: 'ok' })] })).toBe(1);
   });
   it('rowItems: Gemini’s list unless "লেখাই থাক"', () => {
-    expect(rowItems(row({ items_json: JSON.stringify(ITEMS) }))).toEqual(ITEMS);
+    // an old list's prices are dropped (Dec 21: only the total is said)
+    expect(rowItems(row({ items_json: JSON.stringify(ITEMS) }))).toEqual(ITEMS.map((i) => ({ ...i, total: null })));
     expect(rowItems(row({ items_json: JSON.stringify(ITEMS), review: 'no' }))).toBeNull();
     expect(rowItems(row({}))).toBeNull();
   });
@@ -61,8 +62,8 @@ describe('dayText', () => {
         'রহিম স্টোর থেকে বলছি। আজকের হিসাব:',
         '',
         'বাকি · সকাল ১০:৩৫ · ১৮০ টাকা',
-        '• ময়দা · ১ কেজি · ৳ ৯০',
-        '• কোক · ১ পিস · ৳ ৯০',
+        '• ময়দা · ১ কেজি',
+        '• কোক · ১ পিস',
         '',
         'জমা · দুপুর ১:০০ · ১০০ টাকা',
         '',
@@ -85,27 +86,23 @@ describe('dayText', () => {
   });
 });
 
-describe('✏️ a product', () => {
-  it('round trip through the boxes', () => {
+describe('✏️ a product (Dec 21: name, quantity, unit; no price per product)', () => {
+  it('round trip through the boxes; an old price is dropped', () => {
     const v = itemToInput({ product: 'চাল', quantity: 2.5, unit: 'kg', unitPrice: 60, total: 150 });
-    expect(v).toEqual({ product: 'চাল', quantity: '২.৫', unit: 'kg', total: '১৫০' });
-    expect(inputToItem(v, { product: 'চাল', quantity: 2.5, unit: 'kg', unitPrice: 60, total: 150 })).toEqual({
-      product: 'চাল', quantity: 2.5, unit: 'kg', unitPrice: 60, total: 150,
-    });
+    expect(v).toEqual({ product: 'চাল', quantity: '২.৫', unit: 'kg' });
+    expect(inputToItem(v)).toEqual({ product: 'চাল', quantity: 2.5, unit: 'kg', unitPrice: null, total: null });
   });
-  it('a changed price drops the old price each; empty boxes = not said', () => {
-    const before = { product: 'চাল', quantity: 2, unit: 'kg' as const, unitPrice: 60, total: 120 };
-    expect(inputToItem({ product: ' পোলাওর  চাল ', quantity: '2', unit: 'kg', total: '১৩০' }, before)).toEqual({
-      product: 'পোলাওর চাল', quantity: 2, unit: 'kg', unitPrice: null, total: 130,
+  it('spaces tidied; empty quantity = not said, and then no unit', () => {
+    expect(inputToItem({ product: ' পোলাওর  চাল ', quantity: '2', unit: 'kg' })).toEqual({
+      product: 'পোলাওর চাল', quantity: 2, unit: 'kg', unitPrice: null, total: null,
     });
-    expect(inputToItem({ product: 'নুডুলস', quantity: '', unit: 'piece', total: '' })).toEqual({
+    expect(inputToItem({ product: 'নুডুলস', quantity: '', unit: 'piece' })).toEqual({
       product: 'নুডুলস', quantity: null, unit: null, unitPrice: null, total: null,
     });
   });
   it('says what is wrong', () => {
-    expect(inputToItem({ product: ' ', quantity: '', unit: null, total: '' })).toBe('name');
-    expect(inputToItem({ product: 'চাল', quantity: 'দুই', unit: 'kg', total: '' })).toBe('quantity');
-    expect(inputToItem({ product: 'চাল', quantity: '0', unit: 'kg', total: '' })).toBe('quantity');
-    expect(inputToItem({ product: 'চাল', quantity: '', unit: null, total: 'x' })).toBe('total');
+    expect(inputToItem({ product: ' ', quantity: '', unit: null })).toBe('name');
+    expect(inputToItem({ product: 'চাল', quantity: 'দুই', unit: 'kg' })).toBe('quantity');
+    expect(inputToItem({ product: 'চাল', quantity: '0', unit: 'kg' })).toBe('quantity');
   });
 });

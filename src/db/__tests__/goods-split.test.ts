@@ -180,7 +180,7 @@ describe('home শেষ entry and খাতা show Gemini’s products', () =>
     expect(recentLine((await recentEntries(db, 3))[0]!).detail).toBe('এক কেজি ময়দা, একটা কুক');
     await saveGoodsSplit(db, w, { ledgerId: id, goods: 'এক কেজি ময়দা, একটা কুক', items: ITEMS, model: 'm' });
     const line = recentLine((await recentEntries(db, 3))[0]!);
-    expect(line.detail).toBe('ময়দা · ১ কেজি · ৳ ৯০\nকোক · ১ পিস · ৳ ৯০');
+    expect(line.detail).toBe('ময়দা · ১ কেজি\nকোক · ১ পিস');
     expect(line.words).toBe(`সাজু বাকি ১৮০ টাকা: ${splitWords(ITEMS)}।`);
     const other = await saveBaki(db, w, 'সাজু দুইটা আচার বাকি ৫০ টাকা');
     await saveGoodsSplit(db, w, { ledgerId: other, goods: 'দুইটা আচার', items: [], model: null });
@@ -192,7 +192,7 @@ describe('home শেষ entry and খাতা show Gemini’s products', () =>
     await saveGoodsSplit(db, w, { ledgerId: id, goods: 'g', items: ITEMS, model: 'm' });
     const items = buildHistory(await historyRows(db, 0, w.now() + 1000));
     const baki = items.find((i) => i.kind === 'baki')!;
-    expect(recentLine(baki).detail).toBe('ময়দা · ১ কেজি · ৳ ৯০\nকোক · ১ পিস · ৳ ৯০');
+    expect(recentLine(baki).detail).toBe('ময়দা · ১ কেজি\nকোক · ১ পিস');
   });
 });
 

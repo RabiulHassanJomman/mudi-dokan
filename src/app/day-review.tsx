@@ -26,7 +26,7 @@ import {
   type DayLedgerRow,
   type ItemInput,
 } from '../domain/dayReview';
-import { splitLine, splitWarning, splitWords } from '../domain/goodsSplit';
+import { splitLine, splitWords } from '../domain/goodsSplit';
 import { waNumber } from '../domain/reminder';
 import { clock12, dayLabel, formatNumber, formatTaka, toBnDigits } from '../lib/bn';
 import { nav } from '../lib/nav';
@@ -37,11 +37,10 @@ import { dataChanged, syncAfterSave, useDataVersion } from '../sync/app';
 import { colors, fonts, fontSize, radius, size, spacing } from '../theme/tokens';
 
 const WA_GREEN = '#1F8F4E';
-const BLANK: ItemInput = { product: '', quantity: '', unit: null, total: '' };
-const PROBLEM: Record<'name' | 'quantity' | 'total', string> = {
+const BLANK: ItemInput = { product: '', quantity: '', unit: null };
+const PROBLEM: Record<'name' | 'quantity', string> = {
   name: 'জিনিসের নাম লিখুন।',
   quantity: 'পরিমাণ সংখ্যায় লিখুন।',
-  total: 'দাম সংখ্যায় লিখুন।',
 };
 
 /**
@@ -127,11 +126,10 @@ export default function DayReviewScreen() {
 
   const saveEdit = (r: DayLedgerRow) => {
     if (!edit) return;
-    const before = rowItems(r) ?? [];
     const out = [];
     for (const [i, v] of edit.rows.entries()) {
-      if (!v.product.trim() && !v.quantity.trim() && !v.total.trim()) continue;
-      const item = inputToItem(v, before[i]);
+      if (!v.product.trim() && !v.quantity.trim()) continue;
+      const item = inputToItem(v);
       if (typeof item === 'string') return void speak(`${toBnDigits(i + 1)} নম্বর জিনিস: ${PROBLEM[item]}`);
       out.push(item);
     }
@@ -319,14 +317,13 @@ interface CardProps {
 
 /** One বাকি / জমা: time, amount, and for a বাকি with goods its products and the check buttons. */
 const EDIT_HELP =
-  'প্রতিটা জিনিসের নাম, পরিমাণ আর মোট দাম লিখুন, তারপর একক বেছে নিন। ভুল জিনিস পাশের লাল ক্রস চেপে বাদ দিন। শেষে রাখুন চাপুন।';
+  'প্রতিটা জিনিসের নাম আর পরিমাণ লিখুন, তারপর একক বেছে নিন। ভুল জিনিস পাশের লাল ক্রস চেপে বাদ দিন। শেষে রাখুন চাপুন।';
 
 function EntryCard({ r, clip, edit, busy, onEdit, onRows, onCancel, onSaveEdit, onOk, onKeep }: CardProps) {
   const isBaki = r.kind === 'baki';
   const items = rowItems(r);
   const goods = isBaki && !r.products && !!r.note?.trim();
   const pending = needsCheck(r);
-  const warn = items ? splitWarning(items, r.amount_poisha) : null;
   const head = `${isBaki ? 'বাকি' : 'জমা'} · ${clock12(r.at)}`;
   const words =
     `${head}, ${formatNumber(r.amount_poisha / 100)} টাকা। ` +
@@ -378,11 +375,6 @@ function EntryCard({ r, clip, edit, busy, onEdit, onRows, onCancel, onSaveEdit, 
           {pending && !items && (
             <Txt wrap size={fontSize.captionLg} weight="semibold" color={colors.muted}>
               জেমিনি এখনো জিনিস আলাদা করেনি। ঠিক করুন চেপে নিজে লিখতে পারেন।
-            </Txt>
-          )}
-          {warn && r.review !== 'no' && (
-            <Txt wrap size={fontSize.captionLg} weight="bold" color={colors.bakiInk}>
-              {`খেয়াল করুন: ${warn}`}
             </Txt>
           )}
           <View style={styles.buttons}>
@@ -462,20 +454,6 @@ function EntryCard({ r, clip, edit, busy, onEdit, onRows, onCancel, onSaveEdit, 
                       onChangeText={(t) => set({ quantity: t })}
                       accessibilityLabel="পরিমাণ"
                       placeholder="যেমন: ২"
-                      placeholderTextColor={colors.muted}
-                      keyboardType="decimal-pad"
-                      style={styles.input}
-                    />
-                  </View>
-                  <View style={styles.field}>
-                    <Txt size={fontSize.captionLg} weight="semibold" color={colors.ink2}>
-                      মোট দাম (৳)
-                    </Txt>
-                    <TextInput
-                      value={v.total}
-                      onChangeText={(t) => set({ total: t })}
-                      accessibilityLabel="মোট দাম, টাকা"
-                      placeholder="যেমন: ১২০"
                       placeholderTextColor={colors.muted}
                       keyboardType="decimal-pad"
                       style={styles.input}

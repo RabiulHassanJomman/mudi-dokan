@@ -1,4 +1,4 @@
-import { splitItems, splitLine, splitStage, splitWarning, splitWords, STAGE_WORDS } from '../goodsSplit';
+import { splitItems, splitLine, splitStage, splitWords, STAGE_WORDS } from '../goodsSplit';
 
 const ITEMS = [
   { product: 'ময়দা', quantity: 1, unit: 'kg', unitPrice: null, total: 90 },
@@ -9,8 +9,8 @@ const ITEMS = [
 ];
 
 describe('splitItems', () => {
-  it('reads the stored list', () => {
-    expect(splitItems(JSON.stringify(ITEMS))).toEqual(ITEMS);
+  it('reads the stored list; a price per product is never kept (Dec 21: only the total is said)', () => {
+    expect(splitItems(JSON.stringify(ITEMS))).toEqual(ITEMS.map((i) => ({ ...i, unitPrice: null, total: null })));
   });
   it('nothing to show: null, empty, not JSON, not a list, no product names', () => {
     expect(splitItems(null)).toBeNull();
@@ -27,17 +27,11 @@ describe('splitItems', () => {
 });
 
 describe('one line per product', () => {
-  it('product · quantity · price, leaving out what was not said', () => {
-    expect(ITEMS.map((i) => splitLine(i as never))).toEqual([
-      'ময়দা · ১ কেজি · ৳ ৯০',
-      'আচার · ২ পিস · ৳ ২০',
-      'লবণ · ½ কেজি',
-      'নুডুলস',
-      'ডিম · ৬ · ৳ ১২ করে',
-    ]);
+  it('product · quantity, leaving out what was not said; never a price', () => {
+    expect(ITEMS.map((i) => splitLine(i as never))).toEqual(['ময়দা · ১ কেজি', 'আচার · ২ পিস', 'লবণ · ½ কেজি', 'নুডুলস', 'ডিম · ৬']);
   });
-  it('read aloud', () => {
-    expect(splitWords(ITEMS as never)).toBe('ময়দা ১ কেজি ৯০ টাকা, আচার ২ পিস ২০ টাকা, লবণ আধা কেজি, নুডুলস, ডিম ৬ ১২ টাকা করে');
+  it('read aloud, never a price', () => {
+    expect(splitWords(ITEMS as never)).toBe('ময়দা ১ কেজি, আচার ২ পিস, লবণ আধা কেজি, নুডুলস, ডিম ৬');
   });
 });
 
@@ -76,17 +70,3 @@ describe('splitStage (the ring on a বাকি’s icon)', () => {
   });
 });
 
-describe('splitWarning (যাচাই card)', () => {
-  const item = (product: string, total: number | null) => ({ product, quantity: null, unit: null, unitPrice: null, total });
-  it('no warning when no product has a price (Dec 20: only the total is said)', () => {
-    expect(splitWarning([item('ময়দা', null), item('কোক', null)], 18000)).toBeNull();
-    expect(splitWarning([], 18000)).toBeNull();
-  });
-  it('prices typed for some products: the others are missing theirs', () => {
-    expect(splitWarning([item('ময়দা', 90), item('কোক', null)], 18000)).toBe('১টা জিনিসের দাম নেই');
-  });
-  it('every product priced: they must add up to the total', () => {
-    expect(splitWarning([item('ময়দা', 90), item('কোক', 90)], 18000)).toBeNull();
-    expect(splitWarning([item('ময়দা', 90), item('কোক', 80)], 18000)).toBe('দামের যোগফল ৳ ১৭০, বাকি ৳ ১৮০');
-  });
-});

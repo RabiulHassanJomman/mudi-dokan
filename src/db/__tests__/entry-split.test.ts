@@ -82,7 +82,7 @@ describe('the list on home and খাতা, never in বাকির যাচ�
     await say(db, w, '১০০ টাকার চাল ডাল কেনা', { audio: true });
     await say(db, w, 'চা নাস্তা খরচ ১০০ টাকা', { audio: true });
     for (const r of await entriesToSplit(db, w.deviceId, 0)) await saveGoodsSplit(db, w, { ledgerId: r.id, goods: r.goods, items: ITEMS, model: 'm' });
-    const lines = 'চাল · ১ কেজি · ৳ ৭০\nডাল · ৳ ৩০';
+    const lines = 'চাল · ১ কেজি\nডাল';
     const recent = await recentEntries(db, 3);
     expect(recent.map((e) => [e.kind, e.split_state])).toEqual([
       ['expense', 'review'],
@@ -90,7 +90,7 @@ describe('the list on home and খাতা, never in বাকির যাচ�
       ['sale', 'review'],
     ]);
     for (const e of recent) expect(recentLine(e).detail).toBe(lines);
-    expect(recentLine(recent.find((e) => e.kind === 'sale')!).words).toContain('চাল ১ কেজি ৭০ টাকা');
+    expect(recentLine(recent.find((e) => e.kind === 'sale')!).words).toContain('চাল ১ কেজি, ডাল');
     const hist = buildHistory(await historyRows(db, 0, w.now() + 1000));
     for (const k of ['sale', 'purchase', 'expense'] as const) expect(recentLine(hist.find((i) => i.kind === k)!).detail).toBe(lines);
     expect(await splitsToReview(db)).toEqual([]);

@@ -89,8 +89,6 @@ export interface ItemInput {
   product: string;
   quantity: string;
   unit: Unit | null;
-  /** Taka for this line. */
-  total: string;
 }
 
 export function itemToInput(i: SplitItem): ItemInput {
@@ -98,27 +96,21 @@ export function itemToInput(i: SplitItem): ItemInput {
     product: i.product,
     quantity: i.quantity === null ? '' : formatNumber(i.quantity, 2).replace(/,/g, ''),
     unit: i.unit,
-    total: i.total === null ? '' : formatNumber(i.total).replace(/,/g, ''),
   };
 }
 
 /**
- * The boxes → a product, or why not: 'name' (no name), 'quantity' / 'total' (not a number).
- * Empty quantity or price = not said. A changed price drops the old "… করে".
+ * The boxes → a product, or why not: 'name' (no name), 'quantity' (not a number). Empty
+ * quantity = not said. No price per product (Dec 21): only the entry's total is said.
  */
-export function inputToItem(v: ItemInput, before?: SplitItem): SplitItem | 'name' | 'quantity' | 'total' {
+export function inputToItem(v: ItemInput): SplitItem | 'name' | 'quantity' {
   const product = v.product.trim().replace(/\s+/g, ' ');
   if (!product) return 'name';
   const qText = v.quantity.trim();
   const quantity = qText ? parseTakaInput(qText) : null;
   if (qText && (quantity === null || quantity <= 0)) return 'quantity';
-  const tText = v.total.trim();
-  const total = tText ? parseTakaInput(tText) : null;
-  if (tText && total === null) return 'total';
-  const totalTaka = total === null ? null : total / 100;
   const quantityN = quantity === null ? null : quantity / 100;
-  const keepEach = before && before.total === totalTaka && before.quantity === quantityN ? before.unitPrice : null;
-  return { product, quantity: quantityN, unit: quantityN === null ? null : v.unit, unitPrice: keepEach, total: totalTaka };
+  return { product, quantity: quantityN, unit: quantityN === null ? null : v.unit, unitPrice: null, total: null };
 }
 
 /** For the unit chips. */
