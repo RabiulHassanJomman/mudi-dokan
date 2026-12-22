@@ -14,7 +14,8 @@ import type { MergeItem, MergeKind } from '../domain/merge';
 import type { Candidate } from '../domain/names';
 import type { PickProduct } from '../domain/pick';
 import type { RecentEntry } from '../domain/recent';
-import type { SplitState } from '../domain/goodsSplit';
+import { splitItems, type SplitState } from '../domain/goodsSplit';
+import { LIST_KINDS, sameItems } from '../domain/listEdit';
 import type { DayLedgerRow } from '../domain/dayReview';
 import type { SplitItem } from '../gemini/split';
 import type { StockRow } from '../domain/stock';
@@ -1772,7 +1773,9 @@ export async function saveGoodsSplit(
   db: Db,
   w: Writer,
   s: { ledgerId: string; goods: string; items: readonly unknown[]; model: string | null },
-): Promise<string> {
+): Promise<string | null> {
+  // a list already there (made by hand on ✏️ while Gemini was still answering) wins
+  if (await db.getFirstAsync('SELECT 1 FROM goods_splits WHERE ledger_id = ? LIMIT 1', s.ledgerId)) return null;
   const id = w.newId();
   await insert(db, 'goods_splits', {
     id,
@@ -1884,6 +1887,56 @@ export async function setGoodsList(db: Db, w: Writer, ledgerId: string, items: r
   });
   // the names as checked (maybe fixed) go to Gemini with every later clip (knownNames learned)
   if (items) await learnGoods(db, items.map((i) => i.product));
+}
+
+/** ✏️: the products an entry shows now (latest list, not rejected, not empty), or null. */
+export async function listForFix(db: Db, key: string): Promise<{ id: string; goods: string; model: string | null; items: SplitItem[] } | null> {
+  const g = await db.getFirstAsync<{ id: string; goods: string; items_json: string; model: string | null; review: string | null }>(
+    'SELECT id, goods, items_json, model, review FROM v_goods_splits WHERE ledger_id = ? ORDER BY created_at DESC, id DESC LIMIT 1',
+    key,
+  );
+  const items = g && g.review !== 'no' ? splitItems(g.items_json) : null;
+  return g && items ? { id: g.id, goods: g.goods, model: g.model, items } : null;
+}
+
+/**
+ * ✏️ হ্যাঁ on an entry with a product list (Dec 22, user asked): the entry fix as before, then
+ * the products as edited. A list is a new goods_splits row, review 'ok' (no যাচাই, never sent to
+ * Gemini again); when the entry got a new id (a correction), the list moves to it. `key` = the
+ * entry's list key (a sale: its basket). Returns whether anything changed.
+ */
+export async function saveFixWithList(
+  db: Db,
+  w: Writer,
+  s: StoredEntry,
+  d: EntryDraft,
+  list: { key: string; items: readonly SplitItem[] },
+): Promise<boolean> {
+  const before = await listForFix(db, list.key);
+  const entryChanged = await saveEntryFix(db, w, s, d);
+  let key = list.key;
+  if (entryChanged) {
+    const n = await db.getFirstAsync<{ key: string }>(
+      `SELECT ${s.table === 'sales' ? 'COALESCE(basket_id, id)' : 'id'} AS key FROM ${s.table} WHERE corrects_id = ? ORDER BY created_at DESC, id DESC LIMIT 1`,
+      s.id,
+    );
+    if (n) key = n.key;
+  }
+  if (!d.kind || !LIST_KINDS.has(d.kind)) return entryChanged;
+  if (key === list.key && before && sameItems(before.items, list.items)) return entryChanged;
+  await insert(db, 'goods_splits', {
+    id: w.newId(),
+    ledger_id: key,
+    goods: before?.goods ?? d.note?.trim() ?? '',
+    items_json: JSON.stringify(list.items.map((i) => ({ ...i, unitPrice: null, total: null }))),
+    model: before?.model ?? null,
+    review: 'ok',
+    corrects_id: key === list.key ? (before?.id ?? null) : null,
+    device_name: w.deviceName,
+    ...rowCols(w),
+  });
+  await learnGoods(db, list.items.map((i) => i.product));
+  return true;
 }
 
 const DAY_SENT = (date: string) => `day_sent:${date}`;

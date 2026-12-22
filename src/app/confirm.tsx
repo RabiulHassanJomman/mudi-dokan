@@ -85,6 +85,8 @@ import {
   recentEntries,
   saveBasketFix,
   saveEntryFix,
+  saveFixWithList,
+  listForFix,
   TABLE_OF,
   voidEntry,
 } from '../db/repo';
@@ -104,6 +106,10 @@ import { openNextQueued, queueChanged } from '../lib/understand';
 import { leaveQueue, queuedClip } from '../db/understand';
 import { saidAtWords } from '../domain/offline';
 import { kickGoodsSplit } from '../lib/splitGoods';
+import { ItemsEditor } from '../components/ItemsEditor';
+import { itemToInput, type ItemInput } from '../domain/dayReview';
+import { splitWords } from '../domain/goodsSplit';
+import { LIST_KINDS, readItemRows, rowsProblemWords } from '../domain/listEdit';
 import { syncAfterSave } from '../sync/app';
 
 type How = 'voice' | 'typed' | 'pick';
@@ -205,6 +211,10 @@ export default function ConfirmScreen() {
   const latest = useRef<BasketDraft | null>(null);
   const firstEntry = useRef<EntryDraft | null>(null);
   const latestEntry = useRef<EntryDraft | null>(null);
+  /** ✏️ on an entry Gemini split (Dec 22): its products as being edited; null = no list. */
+  const [listRows, setListRows] = useState<ItemInput[] | null>(null);
+  const latestRows = useRef<ItemInput[] | null>(null);
+  latestRows.current = listRows;
   const decided = useRef(false);
   /** For learning customer aliases: the heard customer, the shop's customers and aliases at load. */
   const heardCustomer = useRef<string | null>(null);
@@ -492,9 +502,13 @@ export default function ConfirmScreen() {
     fixRef.current.stored = stored;
     const e = entryFromStored(stored);
     firstEntry.current = e;
+    // a list key is the fix id (a sale: its basket)
+    const list = e.kind && LIST_KINDS.has(e.kind) ? await listForFix(db, id) : null;
+    setListRows(list ? list.items.map(itemToInput) : null);
     setEntry(e);
     setState({ kind: 'entry', transcript: '' });
-    void speak(`ঠিক করুন। ${entryReadback(e).replace(/ ঠিক আছে\?$/, '')} বদলে হ্যাঁ চাপুন।`);
+    const things = list ? ` জিনিস: ${splitWords(list.items)}।` : '';
+    void speak(`ঠিক করুন। ${entryReadback(e).replace(/ ঠিক আছে\?$/, '')}${things} বদলে হ্যাঁ চাপুন।`);
   }
 
   /** ✏️ হ্যাঁ: correction rows (never an edit). */
@@ -504,10 +518,17 @@ export default function ConfirmScreen() {
     const b = latest.current;
     const e = latestEntry.current;
     if ((b && !canSave(b)) || (e && !canSaveEntry(e))) return void speak(b ? readback(b) : entryReadback(e!));
+    const rows = !b && e?.kind && LIST_KINDS.has(e.kind) ? latestRows.current : null;
+    const read = rows ? readItemRows(rows) : null;
+    if (read && !('items' in read)) return void speak(rowsProblemWords(read));
     setSaving(true);
     decided.current = true;
     try {
-      const changed = b ? await saveBasketFix(db, writer(), f.id, b) : await saveEntryFix(db, writer(), f.stored!, e!);
+      const changed = b
+        ? await saveBasketFix(db, writer(), f.id, b)
+        : read && 'items' in read
+          ? await saveFixWithList(db, writer(), f.stored!, e!, { key: f.id, items: read.items })
+          : await saveEntryFix(db, writer(), f.stored!, e!);
       if (changed) {
         syncAfterSave();
         // a fixed বাকি's goods: Gemini splits them again
@@ -1111,6 +1132,7 @@ export default function ConfirmScreen() {
               onChange={editEntry}
               onRenameProduct={() => openRename(null, entry.purchase?.productName ?? null)}
               onEditGoods={() => setGoodSheet(entry.note ?? '')}
+              goodsList={listRows && entry.kind && LIST_KINDS.has(entry.kind) ? <ItemsEditor rows={listRows} onRows={setListRows} /> : undefined}
             />
             {fixing && <VoidButton onPress={() => setAskVoid(true)} />}
           </ScrollView>

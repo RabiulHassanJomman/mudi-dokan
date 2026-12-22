@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import {
@@ -28,6 +28,8 @@ interface Props {
   onRenameProduct?: () => void;
   /** বাকি / নগদ goods: open the sheet with the whole goods text (type or 🎤 say it). */
   onEditGoods?: () => void;
+  /** ✏️ on an entry Gemini split (Dec 22): its products, edited one by one, instead of the goods box. */
+  goodsList?: ReactNode;
 }
 
 type PadFor = 'amount' | 'buy' | 'sell' | null;
@@ -45,7 +47,7 @@ const KIND_LOOK: Record<string, { icon: IconName; ink: string; tint: string }> =
 };
 
 /** The confirm card body for বাকি / জমা / খরচ / মালিক নিল / মাল কেনা / নগদ goods sale / goods কেনা. Numbers are typed on the big pad. */
-export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods }: Props) {
+export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods, goodsList }: Props) {
   const [pad, setPad] = useState<PadFor>(null);
   const ledger = entry.kind === null || entry.kind === 'baki' || entry.kind === 'joma';
   const look = KIND_LOOK[entry.kind ?? 'baki']!;
@@ -73,9 +75,8 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods
             <KindToggle label="জমা" icon="cash" on={entry.kind === 'joma'} ink={colors.saleDark} border={colors.sale} tint={colors.saleTint} onPress={() => onChange(withKind(entry, 'joma'))} />
           </View>
           {bad('no_kind') && <Hint text="বাকি না জমা? উপরে বেছে নিন।" />}
-          {entry.kind === 'baki' && (
-            <Goods label="কী কী নিল?" text={entry.note} onEdit={onEditGoods} />
-          )}
+          {entry.kind === 'baki' &&
+            (goodsList ? <GoodsList label="কী কী নিল?">{goodsList}</GoodsList> : <Goods label="কী কী নিল?" text={entry.note} onEdit={onEditGoods} />)}
           <CustomerPicker
             label={entry.kind === 'joma' ? 'কার জমা?' : 'কার বাকি?'}
             name={entry.customerName}
@@ -88,7 +89,7 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods
 
       {entry.kind === 'goods_sale' && (
         <>
-          <Goods label="কী কী বিক্রি?" text={entry.note} onEdit={onEditGoods} />
+          {goodsList ? <GoodsList label="কী কী বিক্রি?">{goodsList}</GoodsList> : <Goods label="কী কী বিক্রি?" text={entry.note} onEdit={onEditGoods} />}
           <CustomerPicker
             label="ক্রেতা (খালি রাখা যায়)"
             name={entry.customerName}
@@ -101,13 +102,16 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods
 
       {entry.kind === 'goods_purchase' && (
         <>
-          <Goods label="কী কী কেনা?" text={entry.note} onEdit={onEditGoods} />
+          {goodsList ? <GoodsList label="কী কী কেনা?">{goodsList}</GoodsList> : <Goods label="কী কী কেনা?" text={entry.note} onEdit={onEditGoods} />}
           {bad('no_product') && <Hint text="কী কী মাল কেনা হলো? উপরে লিখুন বা বলুন।" />}
         </>
       )}
 
       {entry.kind === 'expense' && (
-        <Field label="কিসের খরচ?" value={entry.item} warn={bad('no_item')} placeholder="যেমন: বিদ্যুৎ বিল" onChange={(t) => onChange(setEntryItem(entry, t))} />
+        <>
+          <Field label="কিসের খরচ?" value={entry.item} warn={bad('no_item')} placeholder="যেমন: বিদ্যুৎ বিল" onChange={(t) => onChange(setEntryItem(entry, t))} />
+          {goodsList && <GoodsList label="কী কী?">{goodsList}</GoodsList>}
+        </>
       )}
       {entry.kind === 'owner_withdrawal' && (
         <Field label="কে নিল?" value={entry.person} warn={false} placeholder="যেমন: মালিক" onChange={(t) => onChange(setEntryPerson(entry, t))} />
@@ -231,7 +235,18 @@ function Field(props: { label: string; value: string | null; warn: boolean; plac
   );
 }
 
-/** One row per product (a whole name, "সয়াবিন তেল"): ✏️ to rename, ✕ to remove, ➕ to add one. */
+/** Gemini's products on ✏️: one block each (name, পরিমাণ, একক), no price each. */
+function GoodsList(props: { label: string; children: ReactNode }) {
+  return (
+    <View style={styles.fieldRow}>
+      <Txt size={fontSize.label} weight="bold">
+        {props.label}
+      </Txt>
+      {props.children}
+    </View>
+  );
+}
+
 /** All the goods in one box, as said ("২ কেজি আটা, ৫ কেজি চাল"); tap to type or 🎤 say them again. */
 function Goods(props: { label: string; text: string | null; onEdit?: () => void }) {
   return (
