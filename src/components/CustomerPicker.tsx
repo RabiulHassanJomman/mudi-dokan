@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { customerStatus } from '../domain/customers';
-import { similarCustomers } from '../domain/keyboard';
+import { customerStatus, suggestCustomers } from '../domain/customers';
 import { speak, stopSpeaking } from '../lib/speak';
 import { useVoiceOnce } from '../lib/useVoiceOnce';
 import { colors, fonts, fontSize, radius, spacing } from '../theme/tokens';
@@ -28,7 +27,7 @@ export function CustomerPicker({ label, name, ok, known, onChange }: Props) {
   const [text, setText] = useState(name ?? '');
   useEffect(() => setText(name ?? ''), [name]);
   const status = customerStatus(text, known);
-  const suggestions = status === 'unknown' ? similarCustomers(text, known) : [];
+  const suggestions = status === 'unknown' ? suggestCustomers(text, known, 3) : [];
   const choose = (n: string) => {
     setText(n);
     onChange(n, true);
