@@ -565,11 +565,13 @@ export async function customerCandidates(db: Db): Promise<Candidate[]> {
 
 // ── customer aliases ───────────────────────────────────────────
 
-/** Heard spelling → customer name ("কোরিম" → করিম). */
+/** Heard spelling → customer name ("কোরিম" → করিম). Not a spelling that is itself a customer's name: that customer is meant. */
 export async function customerAliasMap(db: Db): Promise<Record<string, string>> {
   const rows = await db.getAllAsync<{ alias: string; name: string }>(
     `SELECT a.alias, c.name FROM customer_aliases a JOIN customers c ON c.id = a.customer_id
-     WHERE c.archived = 0 AND c.party_type = 'customer' ORDER BY a.created_at`,
+     WHERE c.archived = 0 AND c.party_type = 'customer'
+       AND NOT EXISTS (SELECT 1 FROM customers n WHERE n.name = a.alias AND n.archived = 0 AND n.party_type = 'customer')
+     ORDER BY a.created_at`,
   );
   return Object.fromEntries(rows.map((r) => [r.alias, r.name]));
 }

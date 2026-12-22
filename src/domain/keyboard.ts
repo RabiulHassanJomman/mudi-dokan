@@ -5,7 +5,7 @@
 import { parseFixed, type FixedCommand, type FixedContext, type FixedKind } from '../parser/fixed';
 import { BAKI, BAKI_OF, HISTORY, HONORIFIC_SET, HOW_MUCH, MONEY, OWED, SHOW } from '../parser/keywords';
 import { fixSpelling } from '../parser/spelling';
-import { distance } from './customers';
+import { distance, suggestCustomers } from './customers';
 import { nameKey, phoneticKey } from './names';
 
 export type VoiceTab = 'sale' | 'purchase' | 'ledger' | 'expense';
@@ -78,22 +78,55 @@ const CASE_ENDINGS = ['কে', 'ের', 'র'].map((e) => e.normalize('NFC'));
 /** A close spelling: edits ≤ this share of the longer name. */
 const CLOSE = 0.34;
 
-/**
- * The heard customer name → the shop's customer it most likely is (the list was imported):
- * a learned alias, the same name, the same name without a case ending, the same sound
- * (শাজু = সাজু), or the one clearly closest spelling. Kept as heard when no one, or two
- * equally, fit: the card then asks (closest names or নতুন ক্রেতা).
- */
-export function matchCustomer(heard: string | undefined, known: readonly string[], aliases: Readonly<Record<string, string>>): string | undefined {
-  if (!heard?.trim() || !known.length) return heard;
+/** The heard name, then without a case ending. */
+const stemsOf = (heard: string): string[] => {
   const h = nameKey(heard);
-  const stems = [h, ...CASE_ENDINGS.filter((e) => h.length > e.length + 1 && h.endsWith(e)).map((e) => h.slice(0, -e.length))];
+  return [h, ...CASE_ENDINGS.filter((e) => h.length > e.length + 1 && h.endsWith(e)).map((e) => h.slice(0, -e.length))];
+};
+
+// letters Bangla says the same way: only the spelling differs (শাজু = সাজু, রহীম = রহিম)
+const SAME_LETTER: Readonly<Record<string, string>> = { শ: 'স', ষ: 'স', ণ: 'ন', য: 'জ', ৎ: 'ত', ঙ: 'ং', 'ী': 'ি', 'ূ': 'ু', '্': '', 'ঁ': '' };
+const spellingKey = (name: string) => [...name].map((c) => SAME_LETTER[c] ?? c).join('');
+
+/**
+ * The customer a heard name surely is: the same name, a spelling the shopkeeper taught
+ * (alias), either without a case ending, or the same name in letters that sound alike. Null
+ * otherwise, also for a similar name (মিনা / রিনা): money is never put on a guess (Dec 22),
+ * the card asks.
+ */
+export function sureCustomer(heard: string | undefined, known: readonly string[], aliases: Readonly<Record<string, string>>): string | null {
+  if (!heard?.trim() || !known.length) return null;
+  const stems = stemsOf(heard);
   const byKey = new Map(known.map((k) => [nameKey(k), k]));
   const byAlias = new Map(Object.entries(aliases).map(([a, k]) => [nameKey(a), k]));
   for (const st of stems) {
-    const hit = byAlias.get(st) ?? byKey.get(st);
+    const hit = byKey.get(st) ?? byAlias.get(st);
     if (hit) return hit;
   }
+  for (const st of stems) {
+    const same = known.filter((k) => spellingKey(nameKey(k)) === spellingKey(st));
+    if (same.length) return same.length === 1 ? same[0]! : null;
+  }
+  return null;
+}
+
+/** Chips on the card's "কে?": the most likely customer first, then other close names. */
+export function similarCustomers(heard: string, known: readonly string[], n = 3): string[] {
+  const best = matchCustomer(heard, known, {});
+  return [...new Set([...(best && known.includes(best) ? [best] : []), ...suggestCustomers(heard, known, n)])].slice(0, n);
+}
+
+/**
+ * The heard customer name → the shop's customer it most likely is: a sure one (sureCustomer),
+ * the same sound, or the one clearly closest spelling. Kept as heard when no one, or two
+ * equally, fit. A guess: only for opening a হিসাব or where the name is asked back, never for
+ * an entry.
+ */
+export function matchCustomer(heard: string | undefined, known: readonly string[], aliases: Readonly<Record<string, string>>): string | undefined {
+  if (!heard?.trim() || !known.length) return heard;
+  const sure = sureCustomer(heard, known, aliases);
+  if (sure) return sure;
+  const stems = stemsOf(heard);
   const one = (found: string[]) => (new Set(found).size === 1 ? found[0] : undefined);
   for (const st of stems) {
     const sound = phoneticKey(st);
@@ -116,7 +149,7 @@ export function matchCustomer(heard: string | undefined, known: readonly string[
   return best && !tie ? best.k : heard;
 }
 
-/** The typed text → the command, its customer matched to the list (matchCustomer). */
+/** The typed text → the command, its customer matched to the list only when sure (sureCustomer). */
 export function readKeyboardText(
   text: string,
   ctx: FixedContext,
@@ -125,7 +158,7 @@ export function readKeyboardText(
   const parsed = parseFixed(text, ctx);
   // ctx.knownCustomers may carry alias spellings too (they help the parser find the name)
   const customers = (ctx.knownCustomers ?? []).filter((k) => !Object.hasOwn(customerAliases, k));
-  const matched = matchCustomer(parsed.customer, customers, customerAliases);
+  const matched = sureCustomer(parsed.customer, customers, customerAliases);
   return matched ? { ...parsed, customer: matched } : parsed;
 }
 
