@@ -114,11 +114,15 @@ export default function CashScreen() {
   };
 
   const rows = day ? cashRows(day.openingPoisha, day.source, day.flows) : [];
-  const gap = day?.close ? gapOf(day.close.counted_cash_poisha, day.expectedPoisha) : null;
+  // the count against the cash at that moment: sales after দিন শেষ are not a gap
+  const gap = day?.close && day.closing ? gapOf(day.close.counted_cash_poisha, day.closing.expectedPoisha) : null;
+  /** Something was sold, spent … after the count: the next day opens with this, not the counted cash. */
+  const nextOpening = day?.close && day.closing && day.closing.nextOpeningPoisha !== day.close.counted_cash_poisha ? day.closing.nextOpeningPoisha : null;
   const readScreen = () => {
     if (!day) return null;
     let s = cashWords(day.openingPoisha, day.source, day.flows);
     if (day.close) s += ` দিন শেষ করা হয়েছে, গুনে পেলাম ${formatTaka(day.close.counted_cash_poisha).replace('৳ ', '')} টাকা।`;
+    if (nextOpening !== null) s += ` এর পরে আরও হিসাব হয়েছে, পরের দিন শুরু হবে ${formatTaka(nextOpening).replace('৳ ', '')} টাকা দিয়ে।`;
     if (day.closedOnTwoPhones) s += ' দুইটা ফোন থেকে দিন শেষ করা হয়েছে।';
     return `${s} দোকান বন্ধের আগে বাকির যাচাই ও মেসেজ চাপুন। খরচ বলতে বা নোট গুনে মিলাতে নিচের বোতাম চাপুন।`;
   };
@@ -252,7 +256,8 @@ export default function CashScreen() {
           <View style={[styles.closed, gap.kind !== 'ok' && styles.closedGap]}>
             <Icon name="check" size={24} color={gap.kind === 'ok' ? colors.saleDark : colors.bakiInk} strokeWidth={2.6} />
             <Txt wrap size={fontSize.body} weight="bold" color={gap.kind === 'ok' ? colors.saleDark : colors.bakiInk} style={styles.flex}>
-              {`দিন শেষ: গুনে পেলাম ${formatTaka(day.close.counted_cash_poisha)} · ${gap.text}`}
+              {`দিন শেষ: গুনে পেলাম ${formatTaka(day.close.counted_cash_poisha)} · ${gap.text}` +
+                (nextOpening !== null ? `\nএর পরে আরও হিসাব হয়েছে। পরের দিন শুরু: ${formatTaka(nextOpening)}` : '')}
             </Txt>
           </View>
         )}

@@ -4,7 +4,8 @@
  *
  * হাতে থাকার কথা = opening + নগদ বিক্রি + বাকি জমা − খরচ − নগদ কেনা − মালিক নিল
  * (docs/Plan.md feature 9). Opening = the latest anchor: Setup's opening cash, or a
- * day's counted cash (দিন শেষ করুন) for the next day; days not closed carry on.
+ * day's counted cash (দিন শেষ করুন) and what happened after the count, for the next day;
+ * days not closed carry on.
  */
 import { formatTaka, toBnDigits } from '../lib/bn';
 
@@ -62,6 +63,8 @@ export interface CashAnchor {
   date: string;
   kind: 'opening' | 'close';
   amountPoisha: number;
+  /** close: when the cash was counted (what happened later that day is added by the repo). */
+  closedAt?: number;
 }
 
 /**
@@ -73,18 +76,18 @@ export interface CashAnchor {
 export function openingAnchor(
   anchors: readonly CashAnchor[],
   date: string,
-): { from: string; amountPoisha: number; source: 'setup' | 'close' | 'carry' } | null {
-  let best: { from: string; amountPoisha: number; kind: CashAnchor['kind'] } | null = null;
+): { from: string; amountPoisha: number; source: 'setup' | 'close' | 'carry'; closedAt?: number } | null {
+  let best: { from: string; amountPoisha: number; kind: CashAnchor['kind']; closedAt?: number } | null = null;
   for (const a of anchors) {
     const from = a.kind === 'close' ? addDays(a.date, 1) : a.date;
     if (from > date) continue;
     // later wins; on the same day an explicit opening wins over the previous close.
     // Same day and kind (two phones): the first listed (cashAnchors: latest first) stays.
-    if (!best || from > best.from || (from === best.from && a.kind === 'opening' && best.kind !== 'opening')) best = { from, amountPoisha: a.amountPoisha, kind: a.kind };
+    if (!best || from > best.from || (from === best.from && a.kind === 'opening' && best.kind !== 'opening')) best = { from, amountPoisha: a.amountPoisha, kind: a.kind, closedAt: a.closedAt };
   }
   if (!best) return null;
   const source = best.from !== date ? 'carry' : best.kind === 'opening' ? 'setup' : 'close';
-  return { from: best.from, amountPoisha: best.amountPoisha, source };
+  return { from: best.from, amountPoisha: best.amountPoisha, source, ...(best.closedAt !== undefined ? { closedAt: best.closedAt } : {}) };
 }
 
 export type OpeningSource = 'setup' | 'close' | 'carry' | 'none';

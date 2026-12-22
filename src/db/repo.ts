@@ -4,7 +4,7 @@
  * tested on node:sqlite.
  */
 import { basketSummary, storedLine, type BasketDraft, type ProductInfo } from '../domain/basket';
-import { ZERO_FLOWS, dayStart, netCash, openingAnchor, settleDay, type CashAnchor, type CashFlows, type NoteCounts, type OpeningSource, type ProfitInput } from '../domain/cash';
+import { ZERO_FLOWS, addDays, dayStart, netCash, openingAnchor, settleDay, type CashAnchor, type CashFlows, type NoteCounts, type OpeningSource, type ProfitInput } from '../domain/cash';
 import type { StoredEntry, StoredSaleLine } from '../domain/fix';
 import type { EntryTable, RawEntry } from '../domain/history';
 import { customerPlan, productPlan, type DeleteCheck, type DeletePlan } from '../domain/delete';
@@ -809,20 +809,38 @@ export async function cashFlows(db: Db, start: number, end: number): Promise<Cas
   return r ?? { ...ZERO_FLOWS };
 }
 
-/** Setup's opening cash and every counted close (effective rows). */
+/** Setup's opening cash and every counted close (effective rows; what came after a count: cashAfterClose). */
 export async function cashAnchors(db: Db): Promise<CashAnchor[]> {
   const rows = await db.getAllAsync<{ business_date: string; kind: 'opening' | 'close'; opening_cash_poisha: number; counted_cash_poisha: number | null; created_at: number }>(
     // latest first: of two phones' closes (or openings) for the same day, the later one counts
     'SELECT business_date, kind, opening_cash_poisha, counted_cash_poisha, created_at FROM v_day_close ORDER BY created_at DESC, id DESC',
   );
-  const out: CashAnchor[] = [];
-  for (const r of rows) {
-    let amountPoisha = r.kind === 'close' ? (r.counted_cash_poisha ?? r.opening_cash_poisha) : r.opening_cash_poisha;
-    // সঞ্চয় first put in after this count was still in the counted cash: the next day opens without it
-    if (r.kind === 'close') amountPoisha -= await savingsAfter(db, r.business_date, r.created_at);
-    out.push({ date: r.business_date, kind: r.kind, amountPoisha });
-  }
-  return out;
+  return rows.map((r) =>
+    r.kind === 'close'
+      ? { date: r.business_date, kind: r.kind, amountPoisha: r.counted_cash_poisha ?? r.opening_cash_poisha, closedAt: r.created_at }
+      : { date: r.business_date, kind: r.kind, amountPoisha: r.opening_cash_poisha },
+  );
+}
+
+/** Cash in minus out on `date` after the moment `t` (by when it happened; সঞ্চয় first put in after it). */
+async function netAfter(db: Db, date: string, t: number): Promise<number> {
+  const flows = await cashFlows(db, t + 1, dayStart(nextDate(date)));
+  return netCash({ ...flows, savings: 0 }) - (await savingsAfter(db, date, t));
+}
+
+/**
+ * The cash left at the end of a closed day = the next day's opening (Dec 22): the counted cash
+ * and what happened after the count that day. An entry from before the count, even when fixed or
+ * written later, was already in the drawer. হাতে ক্যাশ set by hand after the count is the cash
+ * from that moment on.
+ */
+async function cashAfterClose(db: Db, date: string, countedPoisha: number, closedAt: number): Promise<number> {
+  const set = await db.getFirstAsync<{ to_poisha: number; at: number }>(
+    "SELECT to_poisha, at FROM v_adjustments WHERE target = 'cash' AND at > ? AND at < ? ORDER BY at DESC, id DESC LIMIT 1",
+    closedAt,
+    dayStart(nextDate(date)),
+  );
+  return (set?.to_poisha ?? countedPoisha) + (await netAfter(db, date, set?.at ?? closedAt));
 }
 
 // ── সঞ্চয় ───────────────────────────────────────────────────────
@@ -890,6 +908,8 @@ export interface DayClose {
   counted_cash_poisha: number;
   expected_cash_poisha: number;
   note_counts_json: string | null;
+  /** When it was counted. */
+  created_at: number;
 }
 
 export interface CashDay {
@@ -900,6 +920,11 @@ export interface CashDay {
   expectedPoisha: number;
   /** দিন শেষ করুন was done for this day (the latest count). */
   close: DayClose | null;
+  /**
+   * A closed day: the cash expected at the count (to compare with it; later entries left out) and
+   * the next day's opening (the count + what came after it).
+   */
+  closing: { expectedPoisha: number; nextOpeningPoisha: number } | null;
   /** Two phones closed this day without seeing each other's count (sync): both kept, the latest shown. */
   closedOnTwoPhones: boolean;
 }
@@ -913,12 +938,13 @@ export async function cashDay(db: Db, date: string): Promise<CashDay> {
   let openingPoisha = 0;
   let source: OpeningSource = 'none';
   if (anchor) {
-    openingPoisha = anchor.amountPoisha + netCash(await cashFlows(db, dayStart(anchor.from), dayStart(date)));
+    const base = anchor.closedAt === undefined ? anchor.amountPoisha : await cashAfterClose(db, prevDate(anchor.from), anchor.amountPoisha, anchor.closedAt);
+    openingPoisha = base + netCash(await cashFlows(db, dayStart(anchor.from), dayStart(date)));
     source = anchor.source;
   }
   const flows = await cashFlows(db, dayStart(date), dayStart(nextDate(date)));
   const close = await db.getFirstAsync<DayClose>(
-    `SELECT id, counted_cash_poisha, expected_cash_poisha, note_counts_json FROM v_day_close
+    `SELECT id, counted_cash_poisha, expected_cash_poisha, note_counts_json, created_at FROM v_day_close
      WHERE kind = 'close' AND business_date = ? ORDER BY created_at DESC, id DESC LIMIT 1`,
     date,
   );
@@ -926,15 +952,16 @@ export async function cashDay(db: Db, date: string): Promise<CashDay> {
     "SELECT COUNT(DISTINCT device_id) AS n FROM v_day_close WHERE kind = 'close' AND business_date = ?",
     date,
   );
-  return { date, openingPoisha, source, flows, expectedPoisha: openingPoisha + netCash(flows), close, closedOnTwoPhones: (phones?.n ?? 0) > 1 };
+  const expectedPoisha = openingPoisha + netCash(flows);
+  const closing = close && {
+    expectedPoisha: expectedPoisha - (await netAfter(db, date, close.created_at)),
+    nextOpeningPoisha: await cashAfterClose(db, date, close.counted_cash_poisha, close.created_at),
+  };
+  return { date, openingPoisha, source, flows, expectedPoisha, close, closing, closedOnTwoPhones: (phones?.n ?? 0) > 1 };
 }
 
-const nextDate = (date: string) => {
-  const t = new Date(dayStart(date));
-  t.setDate(t.getDate() + 1);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`;
-};
+const nextDate = (date: string) => addDays(date, 1);
+const prevDate = (date: string) => addDays(date, -1);
 
 /**
  * দিন শেষ করুন: a day_close 'close' entry with the counted cash (the next day's opening).
