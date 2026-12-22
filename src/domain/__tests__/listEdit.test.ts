@@ -1,4 +1,5 @@
 import type { SplitItem } from '../../gemini/split';
+import { UNIT_CHOICES, unitChoicesFor } from '../dayReview';
 import { readItemRows, rowsProblemWords, sameItems } from '../listEdit';
 
 const item = (product: string, quantity: number | null, unit: SplitItem['unit']): SplitItem => ({ product, quantity, unit, unitPrice: null, total: null });
@@ -33,5 +34,15 @@ describe('sameItems', () => {
     expect(sameItems(a, [item('ডিম', 16, 'piece'), item('চাল', 2, 'kg')])).toBe(false);
     expect(sameItems(a, [item('চাল', 2, 'kg'), item('ডিম', 15, 'piece')])).toBe(false);
     expect(sameItems(a, [item('ডিম', 15, 'piece')])).toBe(false);
+  });
+});
+
+describe('unitChoicesFor', () => {
+  it('the selected unit first, the others in their usual order', () => {
+    const units = unitChoicesFor('packet').map((u) => u.unit);
+    expect(units).toEqual(['packet', ...UNIT_CHOICES.map((u) => u.unit).filter((u) => u !== 'packet')]);
+  });
+  it('none selected = the usual order', () => {
+    expect(unitChoicesFor(null)).toEqual(UNIT_CHOICES);
   });
 });

@@ -117,3 +117,7 @@ export function inputToItem(v: ItemInput): SplitItem | 'name' | 'quantity' {
 export const UNIT_CHOICES: readonly { unit: Unit; label: string }[] = (
   ['kg', 'g', 'litre', 'ml', 'piece', 'packet', 'dozen', 'hali', 'bosta'] as const
 ).map((unit) => ({ unit, label: UNIT_BN[unit] }));
+
+/** The unit chips with the selected one first, so it is seen without scrolling (Dec 22). */
+export const unitChoicesFor = (selected: Unit | null) =>
+  [...UNIT_CHOICES].sort((a, b) => Number(b.unit === selected) - Number(a.unit === selected));

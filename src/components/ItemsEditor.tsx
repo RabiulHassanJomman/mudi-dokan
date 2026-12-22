@@ -1,6 +1,7 @@
+import { useEffect, useRef, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
-import { UNIT_CHOICES, type ItemInput } from '../domain/dayReview';
+import { unitChoicesFor, type ItemInput } from '../domain/dayReview';
 import { toBnDigits } from '../lib/bn';
 import { colors, fonts, fontSize, radius, size, spacing } from '../theme/tokens';
 import { Icon } from './Icon';
@@ -64,20 +65,7 @@ export function ItemsEditor({ rows, onRows }: { rows: ItemInput[]; onRows: (rows
             <Txt size={fontSize.captionLg} weight="semibold" color={colors.ink2}>
               একক (একটা বেছে নিন)
             </Txt>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.units} keyboardShouldPersistTaps="handled">
-              {UNIT_CHOICES.map((u) => (
-                <Pressable
-                  key={u.unit}
-                  accessibilityRole="button"
-                  onPress={() => set({ unit: v.unit === u.unit ? null : u.unit })}
-                  style={[styles.unit, v.unit === u.unit && styles.unitOn]}
-                >
-                  <Txt size={fontSize.body} weight="bold" color={v.unit === u.unit ? colors.onColor : colors.ink}>
-                    {u.label}
-                  </Txt>
-                </Pressable>
-              ))}
-            </ScrollView>
+            <UnitChips unit={v.unit} onUnit={(unit) => set({ unit })} />
           </View>
         );
       })}
@@ -88,6 +76,31 @@ export function ItemsEditor({ rows, onRows }: { rows: ItemInput[]; onRows: (rows
         </Txt>
       </Pressable>
     </>
+  );
+}
+
+/** Unit chips, the selected one first; picking another scrolls back so it stays in view. */
+function UnitChips({ unit, onUnit }: { unit: ItemInput['unit']; onUnit: (unit: ItemInput['unit']) => void }) {
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    scroll.current?.scrollTo({ x: 0, animated: false });
+  }, [unit]);
+  return (
+    <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.units} keyboardShouldPersistTaps="handled">
+      {unitChoicesFor(unit).map((u) => (
+        <Pressable
+          key={u.unit}
+          accessibilityRole="button"
+          accessibilityState={{ selected: unit === u.unit }}
+          onPress={() => onUnit(unit === u.unit ? null : u.unit)}
+          style={[styles.unit, unit === u.unit && styles.unitOn]}
+        >
+          <Txt size={fontSize.body} weight="bold" color={unit === u.unit ? colors.onColor : colors.ink}>
+            {u.label}
+          </Txt>
+        </Pressable>
+      ))}
+    </ScrollView>
   );
 }
 
