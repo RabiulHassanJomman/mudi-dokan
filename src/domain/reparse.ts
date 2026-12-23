@@ -3,6 +3,8 @@
  * sentence again with today's parser for the goods. Pure TS.
  */
 import { parseFixed } from '../parser/fixed';
+import { goodsPrices } from '../parser/goodsNames';
+import { entryFromFixed, savedGoods } from './entry';
 
 /** The goods the বাকি sentence had ("২ কেজি আটা, ৫ কেজি চাল"); null when none, or not a বাকি. */
 export function bakiGoodsFromSaid(transcript: string): string | null {
@@ -23,4 +25,17 @@ export function eachAmounts(transcript: string): { kind: EachKind; said: number;
   if (c.kind !== 'baki' && c.kind !== 'cash_sale' && c.kind !== 'purchase') return null;
   if (c.amount === undefined || c.eachCount === undefined || c.eachCount === 1) return null;
   return { kind: c.kind, said: c.amount, multiplied: Math.round(c.amount * c.eachCount * 100) / 100 };
+}
+
+/**
+ * A বাকি saved before prices were kept (Dec 23): its goods with the prices that were said, read
+ * again from the sentence, only when the sentence's total is the amount saved. `sameGoods`: the
+ * clip still says these goods (never fixed, or fixed in something else than the goods).
+ */
+export function goodsWithSaidPrices(r: { goods: string; said: string | null; amount_poisha: number; fixed: number }): { goods: string; sameGoods: boolean } {
+  const c = r.said ? parseFixed(r.said) : null;
+  const sameGoods = !r.fixed || (!!c && c.goods === r.goods.normalize('NFC'));
+  if (!c || !sameGoods || goodsPrices(r.goods).length) return { goods: r.goods, sameGoods };
+  const d = c.kind === 'baki' ? entryFromFixed(c, { products: new Map(), knownCustomers: [] }) : null;
+  return { goods: (d?.lines && d.amountPoisha === r.amount_poisha && savedGoods(d, d.note)) || r.goods, sameGoods };
 }

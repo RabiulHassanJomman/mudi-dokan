@@ -1816,6 +1816,51 @@ export async function saveGoodsSplit(
   return id;
 }
 
+/**
+ * বাকি with goods made in [from, to), by any phone, to send to Gemini once more (Dec 23, user
+ * asked): the latest list is older than `before`, or there is none. Not a list the shopkeeper
+ * changed by hand or refused ("লেখাই থাক" / ❌). audio_path is a ▶️ ref (maybe 'drive:<id>').
+ */
+export const bakiToResplit = (db: Db, from: number, to: number, before: number) =>
+  db.getAllAsync<BakiToSplit>(
+    `SELECT l.id, TRIM(l.note) AS goods, l.amount_poisha, v.transcript AS said, ${CLIP_SQL} AS audio_path,
+       CASE WHEN l.corrects_id IS NULL THEN 0 ELSE 1 END AS fixed
+     FROM v_ledger l LEFT JOIN voice_logs v ON v.id = l.voice_log_id
+     WHERE l.kind = 'baki' AND l.basket_id IS NULL AND l.sale_id IS NULL AND l.note IS NOT NULL AND TRIM(l.note) <> ''
+       AND l.at >= ? AND l.at < ?
+       AND NOT EXISTS (SELECT 1 FROM goods_splits g WHERE g.ledger_id = l.id AND g.created_at >= ?)
+       AND NOT EXISTS (SELECT 1 FROM v_goods_splits g LEFT JOIN goods_splits o ON o.id = g.root_id
+         WHERE g.ledger_id = l.id AND (g.review = 'no' OR g.items_json <> o.items_json OR (g.model IS NULL AND g.items_json <> '[]')))
+     ORDER BY l.at, l.id`,
+    from,
+    to,
+    before,
+  );
+
+/** The new answer of a re-run: a row correcting the latest list (kept), to be checked again. False when a newer list came meanwhile. */
+export async function resaveGoodsSplit(
+  db: Db,
+  w: Writer,
+  s: { ledgerId: string; goods: string; items: readonly unknown[]; model: string | null; before: number },
+): Promise<boolean> {
+  const g = await db.getFirstAsync<{ id: string; created_at: number }>(
+    'SELECT id, created_at FROM v_goods_splits WHERE ledger_id = ? ORDER BY created_at DESC, id DESC LIMIT 1',
+    s.ledgerId,
+  );
+  if (g && g.created_at >= s.before) return false;
+  await insert(db, 'goods_splits', {
+    id: w.newId(),
+    ledger_id: s.ledgerId,
+    goods: s.goods,
+    items_json: JSON.stringify(s.items),
+    model: s.model,
+    corrects_id: g?.id ?? null,
+    device_name: w.deviceName,
+    ...rowCols(w),
+  });
+  return true;
+}
+
 /** A Gemini list waiting for an admin (যাচাই), with the বাকি it describes. */
 export interface SplitToReview {
   id: string;
