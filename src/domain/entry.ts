@@ -64,6 +64,10 @@ export interface EntryDraft {
   person: string | null;
   note: string | null;
   purchase: PurchaseLine | null;
+  /** A price was said per product (Dec 23): shown and read on the card, not saved. */
+  lines?: { goods: string; pricePoisha: number | null }[];
+  /** No total was said: amountPoisha is the prices added up. */
+  summed?: boolean;
   problems: EntryProblem[];
 }
 
@@ -179,6 +183,8 @@ export function entryFromFixed(c: FixedCommand, ctx: Pick<EntryContext, 'product
     person: null,
     note: c.goods || null,
     purchase: null,
+    ...(c.lines ? { lines: c.lines.map((l) => ({ goods: l.goods, pricePoisha: l.price === null ? null : poisha(l.price) })) } : {}),
+    ...(c.summed ? { summed: true } : {}),
   };
   if (c.kind === 'cash_sale') return finalize({ ...base, kind: 'goods_sale' });
   if (c.kind === 'purchase') return finalize({ ...base, kind: 'goods_purchase' });
@@ -216,13 +222,13 @@ export const setEntryAmount = (d: EntryDraft, amountPoisha: number | null): Entr
     const buy = amountPoisha !== null && q ? Math.round(amountPoisha / q) : d.purchase.buyPricePoisha;
     return finalize({ ...d, amountPoisha, purchase: { ...d.purchase, buyPricePoisha: buy } });
   }
-  return finalize({ ...d, amountPoisha });
+  return finalize({ ...d, amountPoisha, ...(d.summed ? { summed: false } : {}) });
 };
 
-export const setEntryItem = (d: EntryDraft, item: string): EntryDraft => finalize({ ...d, item: item.trim() || null });
+export const setEntryItem = (d: EntryDraft, item: string): EntryDraft => finalize({ ...d, item: item.trim() || null, lines: undefined, summed: undefined });
 /** The goods said with one total (নগদ বিক্রি, বাকি): one text, as said ("২ কেজি আটা, ৫ কেজি চাল"); spaces tidied. */
 export const setEntryNote = (d: EntryDraft, note: string): EntryDraft =>
-  finalize({ ...d, note: goodsTidy(note) || null });
+  finalize({ ...d, note: goodsTidy(note) || null, lines: undefined, summed: undefined });
 const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
 /** Commas and spaces tidied; digits in Bangla (Google writes "2 কেজি"). */
 const goodsTidy = (t: string) =>
@@ -309,6 +315,24 @@ export const KIND_BN: Record<EntryKind, string> = {
   goods_purchase: 'মাল কেনা',
 };
 
+/** The prices added up, when every product has one and they don't give the amount; else null. */
+export function priceMismatch(d: EntryDraft): number | null {
+  if (!d.lines?.length || d.kind === 'joma' || d.amountPoisha === null || d.lines.some((l) => l.pricePoisha === null)) return null;
+  const sum = d.lines.reduce((a, l) => a + l.pricePoisha!, 0);
+  return sum === d.amountPoisha ? null : sum;
+}
+
+/** The goods as read aloud: with each price when they were said ("চাল ৬০ টাকা, ডাল ৪০ টাকা"). */
+const goodsWords = (d: EntryDraft, text: string | null) =>
+  d.lines && d.kind !== 'joma' ? d.lines.map((l) => [l.goods, taka(l.pricePoisha)].filter(Boolean).join(' ')).join(', ') : text;
+
+/** " দাম যোগ করে মোট ১০০ টাকা।" or " দাম যোগ করলে ১১০ টাকা।"; '' when there is nothing to say. */
+function sumWords(d: EntryDraft): string {
+  const other = priceMismatch(d);
+  if (other !== null) return ` দাম যোগ করলে ${taka(other)}।`;
+  return d.summed && d.kind !== 'joma' ? ` দাম যোগ করে মোট ${taka(d.amountPoisha)}।` : '';
+}
+
 export function entryReadback(d: EntryDraft): string {
   const has = (p: EntryProblem) => d.problems.includes(p);
   const end = d.problems.length ? '' : ' ঠিক আছে?';
@@ -316,7 +340,7 @@ export function entryReadback(d: EntryDraft): string {
   if (isLedger(d.kind)) {
     const who = d.customerName ? `${d.customerName}, ` : '';
     const parts = [d.amountPoisha !== null ? taka(d.amountPoisha) : '', d.kind ? KIND_BN[d.kind] : ''].filter(Boolean).join(' ');
-    let s = `${who}${parts}`.replace(/, $/, '') + (d.note ? `: ${d.note}` : '') + '।';
+    let s = `${who}${parts}`.replace(/, $/, '') + (d.note ? `: ${goodsWords(d, d.note)}` : '') + '।' + sumWords(d);
     if (has('no_kind')) s += ' বাকি না জমা?';
     else if (has('no_customer')) s += ` কার ${KIND_BN[d.kind!]}?`;
     else if (has('customer_unknown')) s += ` ${d.customerName} নামে কাউকে চিনি না। নিচে বেছে নিন।`;
@@ -324,7 +348,7 @@ export function entryReadback(d: EntryDraft): string {
     return s + end;
   }
   if (d.kind === 'expense') {
-    let s = `খরচ${d.item ? `: ${d.item}` : ''}${d.amountPoisha !== null ? `, ${taka(d.amountPoisha)}` : ''}।`;
+    let s = `খরচ${d.item ? `: ${goodsWords(d, d.item)}` : ''}${d.amountPoisha !== null ? `, ${taka(d.amountPoisha)}` : ''}।${sumWords(d)}`;
     if (has('no_item')) s += ' কিসের খরচ?';
     else if (has('no_amount')) s += ' কত টাকা?';
     return s + end;
@@ -336,13 +360,13 @@ export function entryReadback(d: EntryDraft): string {
   }
   if (d.kind === 'goods_sale') {
     const who = d.customerName ? `${d.customerName}, ` : '';
-    let s = `${who}নগদ বিক্রি${d.note ? `: ${d.note}` : ''}${d.amountPoisha !== null ? `, ${taka(d.amountPoisha)}` : ''}।`;
+    let s = `${who}নগদ বিক্রি${d.note ? `: ${goodsWords(d, d.note)}` : ''}${d.amountPoisha !== null ? `, ${taka(d.amountPoisha)}` : ''}।${sumWords(d)}`;
     if (has('customer_unknown')) s += ` ${d.customerName} নামে কাউকে চিনি না। নিচে বেছে নিন।`;
     else if (has('no_amount')) s += ' কত টাকা?';
     return s + end;
   }
   if (d.kind === 'goods_purchase') {
-    let s = `কেনা${d.note ? `: ${d.note}` : ''}${d.amountPoisha !== null ? `, ${taka(d.amountPoisha)}` : ''}।`;
+    let s = `কেনা${d.note ? `: ${goodsWords(d, d.note)}` : ''}${d.amountPoisha !== null ? `, ${taka(d.amountPoisha)}` : ''}।${sumWords(d)}`;
     if (has('no_product')) s += ' কী কী মাল?';
     else if (has('no_amount')) s += ' কত টাকা?';
     return s + end;

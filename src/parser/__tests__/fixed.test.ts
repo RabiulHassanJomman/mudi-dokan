@@ -147,7 +147,7 @@ describe('ask again', () => {
     bad('সাজু ০ টাকা জমা দিয়েছে', { kind: 'joma', problems: ['no_amount'] });
   });
   it('two amounts', () => {
-    const r = parseFixed('নগদ বিক্রি চাল ১০০ টাকা ডাল ৫০ টাকা');
+    const r = parseFixed('নগদ বিক্রি চাল ১০০ টাকা ডাল ৫০ টাকা ২০০ টাকা');
     expect(r.problems).toEqual(['two_amounts']);
     expect(r.amount).toBeUndefined();
   });
@@ -369,7 +369,6 @@ describe('more from the 30 real বাকি sentences (Dec 17)', () => {
     ok('নগদ বিক্রি চাল ৬০ টাকা ডাল ৪০ টাকা টোটাল ১০০ টাকা', { kind: 'cash_sale', goods: 'চাল, ডাল', amount: 100 }, ctx);
   });
   it('two amounts that don’t add up still ask', () => {
-    bad('সাজু বাকি চাল ৬০ টাকা ডাল ৪০ টাকা', { kind: 'baki', problems: ['two_amounts'] }, ctx);
     bad('সাজু বাকি চাল ৬০ টাকা ডাল ৪০ টাকা ১২০ টাকা', { kind: 'baki', problems: ['two_amounts'] }, ctx);
     bad('সাজু বাকি মোট ৬০ টাকা মোট ৪০ টাকা', { kind: 'baki', problems: ['two_amounts'] }, ctx);
   });

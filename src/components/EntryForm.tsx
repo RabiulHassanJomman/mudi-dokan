@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import {
   KIND_BN,
+  priceMismatch,
   setBuyPrice,
   setEntryAmount,
   setEntryItem,
@@ -54,6 +55,7 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods
   const bad = (p: EntryDraft['problems'][number]) => entry.problems.includes(p);
   const l = entry.purchase;
   const unitBn = l ? UNIT_BN[l.unit] : '';
+  const otherSum = priceMismatch(entry);
 
   return (
     <View style={styles.card}>
@@ -76,7 +78,7 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods
           </View>
           {bad('no_kind') && <Hint text="বাকি না জমা? উপরে বেছে নিন।" />}
           {entry.kind === 'baki' &&
-            (goodsList ? <GoodsList label="কী কী নিল?">{goodsList}</GoodsList> : <Goods label="কী কী নিল?" text={entry.note} onEdit={onEditGoods} />)}
+            (goodsList ? <GoodsList label="কী কী নিল?">{goodsList}</GoodsList> : <Goods label="কী কী নিল?" text={entry.note} lines={entry.lines} onEdit={onEditGoods} />)}
           <CustomerPicker
             label={entry.kind === 'joma' ? 'কার জমা?' : 'কার বাকি?'}
             name={entry.customerName}
@@ -89,7 +91,7 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods
 
       {entry.kind === 'goods_sale' && (
         <>
-          {goodsList ? <GoodsList label="কী কী বিক্রি?">{goodsList}</GoodsList> : <Goods label="কী কী বিক্রি?" text={entry.note} onEdit={onEditGoods} />}
+          {goodsList ? <GoodsList label="কী কী বিক্রি?">{goodsList}</GoodsList> : <Goods label="কী কী বিক্রি?" text={entry.note} lines={entry.lines} onEdit={onEditGoods} />}
           <CustomerPicker
             label="ক্রেতা (খালি রাখা যায়)"
             name={entry.customerName}
@@ -102,7 +104,7 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods
 
       {entry.kind === 'goods_purchase' && (
         <>
-          {goodsList ? <GoodsList label="কী কী কেনা?">{goodsList}</GoodsList> : <Goods label="কী কী কেনা?" text={entry.note} onEdit={onEditGoods} />}
+          {goodsList ? <GoodsList label="কী কী কেনা?">{goodsList}</GoodsList> : <Goods label="কী কী কেনা?" text={entry.note} lines={entry.lines} onEdit={onEditGoods} />}
           {bad('no_product') && <Hint text="কী কী মাল কেনা হলো? উপরে লিখুন বা বলুন।" />}
         </>
       )}
@@ -110,6 +112,7 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods
       {entry.kind === 'expense' && (
         <>
           <Field label="কিসের খরচ?" value={entry.item} warn={bad('no_item')} placeholder="যেমন: বিদ্যুৎ বিল" onChange={(t) => onChange(setEntryItem(entry, t))} />
+          {entry.lines && !goodsList && <PriceLines lines={entry.lines} />}
           {goodsList && <GoodsList label="কী কী?">{goodsList}</GoodsList>}
         </>
       )}
@@ -178,6 +181,13 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods
         </Txt>
         <Icon name="keypad" size={26} color={colors.ink2} />
       </Pressable>
+
+      {otherSum !== null && <Hint text={`দাম যোগ করলে ${formatTaka(otherSum)}। টাকা ঠিক আছে তো?`} />}
+      {entry.summed && entry.kind !== 'joma' && otherSum === null && (
+        <Txt wrap size={fontSize.captionLg} weight="bold" color={colors.ink2}>
+          মোট বলা হয়নি, দাম যোগ করে বসানো
+        </Txt>
+      )}
 
       <NumberPadSheet
         visible={pad !== null}
@@ -248,7 +258,7 @@ function GoodsList(props: { label: string; children: ReactNode }) {
 }
 
 /** All the goods in one box, as said ("২ কেজি আটা, ৫ কেজি চাল"); tap to type or 🎤 say them again. */
-function Goods(props: { label: string; text: string | null; onEdit?: () => void }) {
+function Goods(props: { label: string; text: string | null; lines?: EntryDraft['lines']; onEdit?: () => void }) {
   return (
     <View style={styles.fieldRow}>
       <Txt size={fontSize.label} weight="bold">
@@ -261,11 +271,33 @@ function Goods(props: { label: string; text: string | null; onEdit?: () => void 
         onPress={props.onEdit}
         style={styles.goodsBox}
       >
-        <Txt size={fontSize.label} weight="bold" color={props.text ? colors.ink : colors.muted} style={styles.flex}>
-          {props.text ?? 'মাল লেখা নেই (খালি রাখা যায়)'}
-        </Txt>
+        {props.lines ? (
+          <PriceLines lines={props.lines} />
+        ) : (
+          <Txt size={fontSize.label} weight="bold" color={props.text ? colors.ink : colors.muted} style={styles.flex}>
+            {props.text ?? 'মাল লেখা নেই (খালি রাখা যায়)'}
+          </Txt>
+        )}
         {props.onEdit && <Icon name="edit" size={22} color={colors.ink2} strokeWidth={1.8} />}
       </Pressable>
+    </View>
+  );
+}
+
+/** A price was said per product: one row each, "একটা দুধ   ৳ ৯৫". */
+function PriceLines({ lines }: { lines: NonNullable<EntryDraft['lines']> }) {
+  return (
+    <View style={styles.lines}>
+      {lines.map((l, i) => (
+        <View key={i} style={styles.line}>
+          <Txt wrap size={fontSize.label} weight="bold" style={styles.flex}>
+            {l.goods}
+          </Txt>
+          <Txt size={fontSize.label} weight="bold" color={l.pricePoisha === null ? colors.muted : colors.ink}>
+            {l.pricePoisha === null ? '—' : formatTaka(l.pricePoisha)}
+          </Txt>
+        </View>
+      ))}
     </View>
   );
 }
@@ -343,6 +375,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
+  lines: { flex: 1, gap: spacing.xs },
+  line: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   purchase: { gap: spacing.sm },
   qtyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   qtyBox: { flex: 1, height: size.stepper, borderRadius: radius.icon, backgroundColor: colors.bg, justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
