@@ -8,7 +8,7 @@ import { ZERO_FLOWS, addDays, dayStart, netCash, openingAnchor, settleDay, type 
 import type { StoredEntry, StoredSaleLine } from '../domain/fix';
 import type { EntryTable, RawEntry } from '../domain/history';
 import { customerPlan, productPlan, type DeleteCheck, type DeletePlan } from '../domain/delete';
-import { entrySummary, GOODS_PRODUCT_ID, GOODS_PRODUCT_NAME, type EntryDraft, type PurchaseLine } from '../domain/entry';
+import { entrySummary, GOODS_PRODUCT_ID, GOODS_PRODUCT_NAME, type EntryDraft, type PurchaseLine, savedGoods } from '../domain/entry';
 import type { CustomerLine } from '../domain/customerImport';
 import type { MergeItem, MergeKind } from '../domain/merge';
 import type { Candidate } from '../domain/names';
@@ -470,9 +470,9 @@ export async function saveEntry(db: Db, w: Writer, d: EntryDraft, voiceLogId: st
   await db.withTransactionAsync(async () => {
     if (kind === 'baki' || kind === 'joma') {
       const partyId = await findOrCreateCustomer(db, w, d.customerName!);
-      await insert(db, 'ledger', { party_id: partyId, party_type: 'customer', kind, amount_poisha: amount, note: d.note, ...entry() });
+      await insert(db, 'ledger', { party_id: partyId, party_type: 'customer', kind, amount_poisha: amount, note: savedGoods(d, d.note), ...entry() });
     } else if (kind === 'expense') {
-      await insert(db, 'expenses', { item: d.item!, amount_poisha: amount, person: d.person, note: d.note, ...entry() });
+      await insert(db, 'expenses', { item: savedGoods(d, d.item)!, amount_poisha: amount, person: d.person, note: d.note, ...entry() });
     } else if (kind === 'owner_withdrawal') {
       await insert(db, 'owner_withdrawals', { person: d.person, amount_poisha: amount, note: d.note, ...entry() });
     } else if (kind === 'goods_sale') {
@@ -488,7 +488,7 @@ export async function saveEntry(db: Db, w: Writer, d: EntryDraft, voiceLogId: st
         cost_known: 0,
         credit: 0,
         customer_id: d.customerName ? await findOrCreateCustomer(db, w, d.customerName) : null,
-        note: d.note,
+        note: savedGoods(d, d.note),
         ...entry(),
       });
     } else if (kind === 'goods_purchase') {
@@ -501,7 +501,7 @@ export async function saveEntry(db: Db, w: Writer, d: EntryDraft, voiceLogId: st
         sell_price_poisha: null,
         total_poisha: amount,
         paid_cash: 1,
-        note: d.note,
+        note: savedGoods(d, d.note),
         ...entry(),
       });
     } else {

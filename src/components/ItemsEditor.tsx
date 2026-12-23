@@ -11,7 +11,7 @@ export const BLANK_ITEM: ItemInput = { product: '', quantity: '', unit: null };
 
 /**
  * A product list, one block per product: name, পরিমাণ, একক chips, ✕ to remove; ➕ adds one.
- * No price per product (only the entry's total is said). Used by বাকির যাচাই and the ✏️ card.
+ * দাম is for the whole line and may be empty (Dec 23). Used by বাকির যাচাই and the ✏️ card.
  */
 export function ItemsEditor({ rows, onRows }: { rows: ItemInput[]; onRows: (rows: ItemInput[]) => void }) {
   return (
@@ -56,6 +56,20 @@ export function ItemsEditor({ rows, onRows }: { rows: ItemInput[]; onRows: (rows
                   onChangeText={(t) => set({ quantity: t })}
                   accessibilityLabel="পরিমাণ"
                   placeholder="যেমন: ২"
+                  placeholderTextColor={colors.muted}
+                  keyboardType="decimal-pad"
+                  style={styles.input}
+                />
+              </View>
+              <View style={styles.field}>
+                <Txt size={fontSize.captionLg} weight="semibold" color={colors.ink2}>
+                  দাম ৳ (না বললে খালি)
+                </Txt>
+                <TextInput
+                  value={v.price ?? ''}
+                  onChangeText={(t) => set({ price: t })}
+                  accessibilityLabel="দাম"
+                  placeholder="যেমন: ৫০"
                   placeholderTextColor={colors.muted}
                   keyboardType="decimal-pad"
                   style={styles.input}

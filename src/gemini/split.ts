@@ -5,6 +5,7 @@
  * fixed বাকি whose clip says the old goods), and keeps the product list. Display only: stock is not
  * touched. Pure TS.
  */
+import { goodsPrices } from '../parser/goodsNames';
 import type { Unit } from '../parser/types';
 import { generateBody, type CallResult, type ClientDeps } from './client';
 
@@ -14,13 +15,11 @@ export interface SplitItem {
   product: string;
   quantity: number | null;
   unit: Unit | null;
-  /**
-   * Taka per unit. Gemini never gives it (Dec 20: the shopkeeper says only the total); only an
-   * admin may type one in বাকির যাচাই.
-   */
+  /** Not used since Dec 21 (null). Lists Gemini made before may hold wrong ones: never shown. */
   unitPrice: number | null;
-  /** Taka for this line: as for unitPrice, never from Gemini. */
   total: number | null;
+  /** Taka said for this product as a whole (Dec 23); absent when none was. */
+  price?: number;
 }
 
 export interface SplitInput {
@@ -58,7 +57,8 @@ const NOT_ITEMS: Record<SplitKind, string> = {
 
 const LINES = `- quantity: the number said for that product (একটা/একটি = 1, দুইটা = 2, হাফ/আধা = 0.5, দেড় = 1.5); null if no number was said.
 - unit: kg, g, litre, ml, piece (টা/টি/পিস or a count), packet (প্যাকেট), dozen (ডজন), hali (হালি), bosta (বস্তা); null if no unit or count was said.
-The shopkeeper says only the total of the whole entry, never a price per product: there are no prices in the items. A number before টাকা / টাকা করে / টাকার is money, never a quantity, and never an item.`;
+- price: the taka said for that one product, exactly as said ("চাল ৬০ টাকা" or "৬০ টাকার চাল" = 60; "১০ টাকা করে" = 10, never multiplied); null if none was said for it.
+Often only the total of the whole entry is said ("চাল, ডাল ১০০ টাকা"; one product with one amount): that is the total, so every price is null. Never work a price out from the total, never split the total among items, never guess one. A number before টাকা / টাকা করে / টাকার is money, never a quantity, and never an item.`;
 
 const things = (k: SplitKind) =>
   k === 'expense' ? ' The items of a খরচ are things or services paid for (চা, নাস্তা, বিদ্যুৎ বিল, ভাড়া), not only products.' : '';
@@ -68,7 +68,7 @@ You get "goods": the goods text the shopkeeper confirmed, and maybe "said": the 
 Return one item per product, in the order said:
 - product: the product name in Bangla script, as said, without quantity or price words. If it is clearly one of "known products", write it exactly that way. Fix obvious speech-to-text slips only when sure ("কুক" → "কোক"); else keep it as said.
 ${LINES}
-The shopkeeper said only the total of the whole ${KIND_LABEL[k]}; it is given only for context: never split it among items and never change it.
+The total of the whole ${KIND_LABEL[k]} is given only for context.
 Only products from "goods" (or, when "goods" is empty, from "said"): never add one that is not there. ${NOT_ITEMS[k]}`;
 
 const audioSystem = (k: SplitKind) => `You split a Bangladeshi grocery shop's ${KIND_WORDS[k]} into products.
@@ -76,7 +76,7 @@ You get audio: the shopkeeper saying one ${KIND_LABEL[k]} in Bangla (the goods a
 Return one item per product, in the order said:
 - product: the product name in Bangla script, without quantity or price words. If it is clearly one of "known products", write it exactly that way.
 ${LINES}
-The shopkeeper said only the total of the whole ${KIND_LABEL[k]}; it is given only for context: never split it among items and never change it.
+The total of the whole ${KIND_LABEL[k]} is given only for context.
 Only products said in the audio: never add one that is not there; if no goods are said, return no items. ${NOT_ITEMS[k]}`;
 
 const schema = {
@@ -90,8 +90,9 @@ const schema = {
           product: { type: 'string' },
           quantity: { type: ['number', 'null'] },
           unit: { type: ['string', 'null'], enum: [...SPLIT_UNITS, null] },
+          price: { type: ['number', 'null'] },
         },
-        required: ['product', 'quantity', 'unit'],
+        required: ['product', 'quantity', 'unit', 'price'],
       },
     },
   },
@@ -130,6 +131,25 @@ export function splitRequest(model: string, input: SplitInput) {
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
 
+const sameTaka = (a: number, b: number) => Math.abs(a - b) < 0.005;
+
+/**
+ * Which of Gemini's prices to keep (Dec 23). All of them when every one of several products has a
+ * price and they make the entry's total; else only the ones the shopkeeper confirmed on the card
+ * (they are in the goods text). Anything else is a guess and is dropped.
+ */
+export function checkedPrices(items: readonly SplitItem[], goods: string, totalTaka: number): SplitItem[] {
+  const sum = items.reduce((a, i) => a + (i.price ?? 0), 0);
+  if (items.length > 1 && items.every((i) => i.price !== undefined) && sameTaka(sum, totalTaka)) return [...items];
+  const confirmed = goodsPrices(goods);
+  return items.map(({ price, ...i }) => {
+    const at = price === undefined ? -1 : confirmed.findIndex((c) => sameTaka(c, price));
+    if (at < 0) return i;
+    confirmed.splice(at, 1);
+    return { ...i, price };
+  });
+}
+
 /** Gemini's answer → items, or null if it is not the shape asked for. Bad lines are dropped. */
 export function readSplit(json: unknown): SplitItem[] | null {
   const raw = Array.isArray(json) ? json[0] : json;
@@ -140,8 +160,8 @@ export function readSplit(json: unknown): SplitItem[] | null {
     if (!product) return [];
     const unit = SPLIT_UNITS.find((u) => u === i!.unit) ?? null;
     const quantity = num(i!.quantity);
-    // no price per product (Dec 20): only the entry's total is said, so none is kept from Gemini
-    return [{ product, quantity: quantity === 0 ? null : quantity, unit, unitPrice: null, total: null }];
+    const price = num(i!.price);
+    return [{ product, quantity: quantity === 0 ? null : quantity, unit, unitPrice: null, total: null, ...(price ? { price } : {}) }];
   });
 }
 
@@ -165,5 +185,5 @@ export async function splitGoods(deps: ClientDeps & { model: string }, input: Sp
   if (!r.ok) return { ok: false, retry: r.kind !== 'bad_json', error: r.error };
   const items = readSplit(r.json);
   if (!items) return { ok: false, retry: false, error: `not items: ${r.text.slice(0, 200)}` };
-  return { ok: true, items, model: deps.model };
+  return { ok: true, items: checkedPrices(items, input.goods, input.totalTaka), model: deps.model };
 }

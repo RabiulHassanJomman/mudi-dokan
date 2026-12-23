@@ -64,7 +64,7 @@ export interface EntryDraft {
   person: string | null;
   note: string | null;
   purchase: PurchaseLine | null;
-  /** A price was said per product (Dec 23): shown and read on the card, not saved. */
+  /** A price was said per product (Dec 23): shown and read on the card, saved in the goods text (savedGoods). */
   lines?: { goods: string; pricePoisha: number | null }[];
   /** No total was said: amountPoisha is the prices added up. */
   summed?: boolean;
@@ -325,6 +325,12 @@ export function priceMismatch(d: EntryDraft): number | null {
 /** The goods as read aloud: with each price when they were said ("চাল ৬০ টাকা, ডাল ৪০ টাকা"). */
 const goodsWords = (d: EntryDraft, text: string | null) =>
   d.lines && d.kind !== 'joma' ? d.lines.map((l) => [l.goods, taka(l.pricePoisha)].filter(Boolean).join(' ')).join(', ') : text;
+
+/**
+ * The goods text to save: with the confirmed prices ("চাল ৬০ টাকা, ডাল ৪০ টাকা"), so they show on
+ * every phone until Gemini's list replaces the text. `text` = the draft's note (or a খরচ's item).
+ */
+export const savedGoods = (d: EntryDraft, text: string | null): string | null => goodsWords(d, text);
 
 /** " দাম যোগ করে মোট ১০০ টাকা।" or " দাম যোগ করলে ১১০ টাকা।"; '' when there is nothing to say. */
 function sumWords(d: EntryDraft): string {

@@ -89,6 +89,8 @@ export interface ItemInput {
   product: string;
   quantity: string;
   unit: Unit | null;
+  /** Taka for this product; empty / absent = none said. */
+  price?: string;
 }
 
 export function itemToInput(i: SplitItem): ItemInput {
@@ -96,21 +98,25 @@ export function itemToInput(i: SplitItem): ItemInput {
     product: i.product,
     quantity: i.quantity === null ? '' : formatNumber(i.quantity, 2).replace(/,/g, ''),
     unit: i.unit,
+    ...(i.price ? { price: formatNumber(i.price, 2).replace(/,/g, '') } : {}),
   };
 }
 
 /**
- * The boxes → a product, or why not: 'name' (no name), 'quantity' (not a number). Empty
- * quantity = not said. No price per product (Dec 21): only the entry's total is said.
+ * The boxes → a product, or why not: 'name' (no name), 'quantity' / 'price' (not a number).
+ * Empty quantity or price = not said.
  */
-export function inputToItem(v: ItemInput): SplitItem | 'name' | 'quantity' {
+export function inputToItem(v: ItemInput): SplitItem | 'name' | 'quantity' | 'price' {
   const product = v.product.trim().replace(/\s+/g, ' ');
   if (!product) return 'name';
   const qText = v.quantity.trim();
   const quantity = qText ? parseTakaInput(qText) : null;
   if (qText && (quantity === null || quantity <= 0)) return 'quantity';
   const quantityN = quantity === null ? null : quantity / 100;
-  return { product, quantity: quantityN, unit: quantityN === null ? null : v.unit, unitPrice: null, total: null };
+  const pText = v.price?.trim() ?? '';
+  const price = pText ? parseTakaInput(pText) : null;
+  if (pText && (price === null || price <= 0)) return 'price';
+  return { product, quantity: quantityN, unit: quantityN === null ? null : v.unit, unitPrice: null, total: null, ...(price ? { price: price / 100 } : {}) };
 }
 
 /** For the unit chips. */

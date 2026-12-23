@@ -38,9 +38,10 @@ import { colors, fontSize, radius, size, spacing } from '../theme/tokens';
 
 const WA_GREEN = '#1F8F4E';
 
-const PROBLEM: Record<'name' | 'quantity', string> = {
+const PROBLEM: Record<'name' | 'quantity' | 'price', string> = {
   name: 'জিনিসের নাম লিখুন।',
   quantity: 'পরিমাণ সংখ্যায় লিখুন।',
+  price: 'দাম সংখ্যায় লিখুন।',
 };
 
 /**
@@ -128,7 +129,7 @@ export default function DayReviewScreen() {
     if (!edit) return;
     const out = [];
     for (const [i, v] of edit.rows.entries()) {
-      if (!v.product.trim() && !v.quantity.trim()) continue;
+      if (!v.product.trim() && !v.quantity.trim() && !v.price?.trim()) continue;
       const item = inputToItem(v);
       if (typeof item === 'string') return void speak(`${toBnDigits(i + 1)} নম্বর জিনিস: ${PROBLEM[item]}`);
       out.push(item);

@@ -21,10 +21,11 @@ export function splitItems(json: string | null): SplitItem[] | null {
           product: i.product.trim(),
           quantity: typeof i.quantity === 'number' && i.quantity > 0 ? i.quantity : null,
           unit: SPLIT_UNITS.find((u) => u === i.unit) ?? null,
-          // no price per product (Dec 21): only the entry's total is said; lists Gemini made
-          // before (with prices) show without them
+          // unitPrice / total in lists Gemini made before Dec 21 are not to be trusted: dropped.
+          // Prices since Dec 23 are in `price`
           unitPrice: null,
           total: null,
+          ...(typeof i.price === 'number' && i.price > 0 ? { price: i.price } : {}),
         }]
       : [],
   );
@@ -34,17 +35,17 @@ export function splitItems(json: string | null): SplitItem[] | null {
 const qtyText = (i: SplitItem) =>
   i.quantity === null ? null : i.unit ? formatQty(i.quantity, i.unit) : toBnDigits(i.quantity);
 
-/** "ময়দা · ১ কেজি", "নুডুলস": no price per product (only the total is said). */
+/** "ময়দা · ১ কেজি · ৳ ৯০", "নুডুলস": the price only when one was said for the product. */
 export function splitLine(i: SplitItem): string {
-  return [i.product, qtyText(i)].filter(Boolean).join(' · ');
+  return [i.product, qtyText(i), i.price ? formatTaka(i.price * 100) : null].filter(Boolean).join(' · ');
 }
 
-/** For TTS: "ময়দা ১ কেজি, কোক ১ পিস". */
+/** For TTS: "ময়দা ১ কেজি ৯০ টাকা, কোক ১ পিস". */
 export function splitWords(items: readonly SplitItem[]): string {
   return items
     .map((i) => {
       const q = i.quantity === null ? null : i.unit ? spokenQty(i.quantity, i.unit) : toBnDigits(i.quantity);
-      return [i.product, q].filter(Boolean).join(' ');
+      return [i.product, q, i.price ? `${toBnDigits(i.price)} টাকা` : null].filter(Boolean).join(' ');
     })
     .join(', ');
 }

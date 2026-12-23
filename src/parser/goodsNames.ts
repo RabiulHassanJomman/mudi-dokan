@@ -7,8 +7,22 @@ import { tokenize } from './normalize';
 import { parseNumber } from './numbers';
 import { parseUnit } from './units';
 
+/** "একটা দুধ ৯৫ টাকা": a price kept with the product (Dec 23). */
+const PRICE_AT_END = /\s([0-9০-৯]+(?:\.[0-9০-৯]+)?) টাকা$/u;
+
+/** The prices in a saved goods text, in taka ("চাল ৬০ টাকা, ডাল ৪০ টাকা" → 60, 40). */
+export const goodsPrices = (goods: string): number[] =>
+  goods
+    .normalize('NFC')
+    .split(/[,،]/)
+    .flatMap((part) => {
+      const m = PRICE_AT_END.exec(part.trim());
+      const n = m ? Number(m[1]!.replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x09e6))) : NaN;
+      return n > 0 ? [n] : [];
+    });
+
 function nameOf(part: string): string {
-  const t = tokenize(part);
+  const t = tokenize(part.normalize('NFC').trim().replace(PRICE_AT_END, ''));
   let start = 0;
   let end = t.length;
   const lead = parseNumber(t, 0);

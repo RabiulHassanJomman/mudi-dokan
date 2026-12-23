@@ -35,7 +35,7 @@ describe('which বাকি go to Gemini', () => {
     const { db, w } = await phone();
     const id = await saveBaki(db, w);
     expect(await bakiToSplit(db, w.deviceId, 0)).toEqual([
-      { id, goods: 'এক কেজি ময়দা, একটা কুক', amount_poisha: 18000, said: SAID, audio_path: null, fixed: 0 },
+      { id, goods: 'এক কেজি ময়দা ৯০ টাকা, একটা কুক ৯০ টাকা', amount_poisha: 18000, said: SAID, audio_path: null, fixed: 0 },
     ]);
   });
   it('not: no goods, a জমা, older than the start, another phone’s, or already split', async () => {
@@ -79,7 +79,7 @@ describe('the customer’s হিসাব', () => {
     const { db, w } = await phone();
     const id = await saveBaki(db, w);
     const c = (await customerByName(db, 'সাজু'))!;
-    expect((await customerHistory(db, c.id))[0]).toMatchObject({ note: 'এক কেজি ময়দা, একটা কুক', items_json: null });
+    expect((await customerHistory(db, c.id))[0]).toMatchObject({ note: 'এক কেজি ময়দা ৯০ টাকা, একটা কুক ৯০ টাকা', items_json: null });
     const before = await wipeCounts(db);
     const sid = (await saveGoodsSplit(db, w, { ledgerId: id, goods: 'এক কেজি ময়দা, একটা কুক', items: ITEMS, model: 'gemini-3.5-flash-lite' }))!;
     // not checked yet: Gemini's list already shows
@@ -157,7 +157,7 @@ describe('admin review (যাচাই)', () => {
     const sid = (await saveGoodsSplit(db, w, { ledgerId: id, goods: 'এক কেজি ময়দা, একটা কুক', items: ITEMS, model: 'm' }))!;
     expect(await reviewGoodsSplit(db, w, sid, 'no')).toBe(true);
     const c = (await customerByName(db, 'সাজু'))!;
-    expect((await customerHistory(db, c.id))[0]).toMatchObject({ note: 'এক কেজি ময়দা, একটা কুক', items_json: null });
+    expect((await customerHistory(db, c.id))[0]).toMatchObject({ note: 'এক কেজি ময়দা ৯০ টাকা, একটা কুক ৯০ টাকা', items_json: null });
     expect(await bakiToSplit(db, w.deviceId, 0)).toEqual([]);
   });
   it('a review is a new row (corrects_id), by this phone; a second review of the same list does nothing', async () => {
@@ -177,7 +177,7 @@ describe('home শেষ entry and খাতা show Gemini’s products', () =>
   it('home: the offline text until Gemini answers, then one product per line (no ✅ needed); an empty answer keeps the text', async () => {
     const { db, w } = await phone();
     const id = await saveBaki(db, w);
-    expect(recentLine((await recentEntries(db, 3))[0]!).detail).toBe('এক কেজি ময়দা, একটা কুক');
+    expect(recentLine((await recentEntries(db, 3))[0]!).detail).toBe('এক কেজি ময়দা ৯০ টাকা, একটা কুক ৯০ টাকা');
     await saveGoodsSplit(db, w, { ledgerId: id, goods: 'এক কেজি ময়দা, একটা কুক', items: ITEMS, model: 'm' });
     const line = recentLine((await recentEntries(db, 3))[0]!);
     expect(line.detail).toBe('ময়দা · ১ কেজি\nকোক · ১ পিস');
@@ -231,7 +231,7 @@ describe('দিনের বাকি যাচাই', () => {
     await setCustomerPhone(db, w, c.id, '01711223344');
     const rows = await dayLedger(db, 0, w.now() + 10_000);
     expect(rows).toEqual([
-      expect.objectContaining({ id, party_id: c.id, name: 'সাজু', phone: '01711223344', kind: 'baki', amount_poisha: 18000, note: 'এক কেজি ময়দা, একটা কুক', products: null, split_id: sid, review: null }),
+      expect.objectContaining({ id, party_id: c.id, name: 'সাজু', phone: '01711223344', kind: 'baki', amount_poisha: 18000, note: 'এক কেজি ময়দা ৯০ টাকা, একটা কুক ৯০ টাকা', products: null, split_id: sid, review: null }),
       expect.objectContaining({ id: joma, kind: 'joma', amount_poisha: 5000, split_id: null, items_json: null, review: null }),
     ]);
     expect(JSON.parse(rows[0]!.items_json!)).toEqual(ITEMS);
@@ -287,7 +287,7 @@ describe('দিনের বাকি যাচাই', () => {
     await setGoodsList(db, w, id, ITEMS);
     await setGoodsList(db, w, id, null);
     const c = (await customerByName(db, 'সাজু'))!;
-    expect((await customerHistory(db, c.id))[0]).toMatchObject({ note: 'এক কেজি ময়দা, একটা কুক', items_json: null, split_state: 'no' });
+    expect((await customerHistory(db, c.id))[0]).toMatchObject({ note: 'এক কেজি ময়দা ৯০ টাকা, একটা কুক ৯০ টাকা', items_json: null, split_state: 'no' });
     expect((await recentEntries(db, 1))[0]).toMatchObject({ items_json: null });
   });
 
@@ -297,7 +297,7 @@ describe('দিনের বাকি যাচাই', () => {
     await setGoodsList(db, w, id, [ITEMS[0]!]);
     expect(await bakiToSplit(db, w.deviceId, 0)).toEqual([]);
     expect(await db.getFirstAsync('SELECT corrects_id, model, review, goods FROM goods_splits')).toEqual({
-      corrects_id: null, model: null, review: 'ok', goods: 'এক কেজি ময়দা, একটা কুক',
+      corrects_id: null, model: null, review: 'ok', goods: 'এক কেজি ময়দা ৯০ টাকা, একটা কুক ৯০ টাকা',
     });
   });
 

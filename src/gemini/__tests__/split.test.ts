@@ -1,5 +1,5 @@
 import { BACKOFF_503_MS } from '../client';
-import { AUDIO_TIMEOUT_MS, clipMime, readSplit, retryAfterMs, splitGoods, splitRequest, type SplitInput } from '../split';
+import { AUDIO_TIMEOUT_MS, checkedPrices, clipMime, readSplit, retryAfterMs, splitGoods, splitRequest, type SplitInput } from '../split';
 import { fakeTime, mockFetch } from './mock';
 
 const input: SplitInput = {
@@ -25,14 +25,14 @@ describe('splitRequest', () => {
     expect(text).toContain('total: 180 টাকা');
     expect(text).toContain('known products: ময়দা, কোক');
     expect(r.generationConfig).toMatchObject({ temperature: 0, responseMimeType: 'application/json', thinkingConfig: { thinkingLevel: 'minimal' } });
-    expect(r.systemInstruction.parts[0]!.text).toMatch(/only the total/);
+    expect(r.systemInstruction.parts[0]!.text).toMatch(/Never work a price out from the total/);
   });
-  it('asks for products and quantities only: no price per product (Dec 20: only the total is said)', () => {
+  it('asks for products, quantities and the price said for each (Dec 23), never multiplied', () => {
     for (const audio of [null, AUDIO]) {
       const r = splitRequest('m', { ...input, audio });
       const props = (r.generationConfig.responseJsonSchema as { properties: { items: { items: { properties: object; required: string[] } } } }).properties.items.items;
-      expect(Object.keys(props.properties)).toEqual(['product', 'quantity', 'unit']);
-      expect(props.required).toEqual(['product', 'quantity', 'unit']);
+      expect(Object.keys(props.properties)).toEqual(['product', 'quantity', 'unit', 'price']);
+      expect(props.required).toEqual(['product', 'quantity', 'unit', 'price']);
       const sys = r.systemInstruction.parts[0]!.text;
       expect(sys).not.toMatch(/unitPrice|per-item prices/);
       expect(sys).toMatch(/টাকা করে/);
@@ -71,7 +71,7 @@ describe('splitRequest', () => {
 });
 
 describe('readSplit', () => {
-  it('keeps the items; unknown units and bad numbers become null; a price per product is never kept', () => {
+  it('keeps the items; unknown units and bad numbers become null; unitPrice / total are never kept', () => {
     expect(readSplit({ items: ITEMS })).toEqual(ITEMS);
     expect(readSplit({ items: [{ product: 'ময়দা', quantity: 1, unit: 'kg', unitPrice: 90, total: 90 }] })).toEqual([ITEMS[0]]);
     expect(readSplit({ items: [{ product: ' আচার ', quantity: 2, unit: 'jar', unitPrice: -1, total: 'x' }] })).toEqual([
@@ -144,3 +144,20 @@ describe('the clip (Dec 18 fix)', () => {
   });
 });
 
+describe('prices (Dec 23): only what was said', () => {
+  const read = (items: object[]) => readSplit({ items })!;
+  const two = read([{ product: 'ময়দা', quantity: 1, unit: 'kg', price: 90 }, { product: 'কোক', quantity: 1, unit: 'piece', price: 90 }]);
+  const prices = (l: { price?: number }[]) => l.map((i) => i.price);
+  it('reads price; 0, null or text = none', () => {
+    expect(prices(two)).toEqual([90, 90]);
+    expect(prices(read([{ product: 'ক', price: 0 }, { product: 'খ', price: null }, { product: 'গ', price: '৫' }]))).toEqual([undefined, undefined, undefined]);
+  });
+  it('every product priced and the sum is the total: kept', () => expect(prices(checkedPrices(two, 'ময়দা, কোক', 180))).toEqual([90, 90]));
+  it('else only the prices confirmed on the card, each once', () => {
+    expect(prices(checkedPrices(two, 'ময়দা, কোক', 200))).toEqual([undefined, undefined]);
+    expect(prices(checkedPrices(two, 'ময়দা ৯০ টাকা, কোক ১০০ টাকা', 200))).toEqual([90, undefined]);
+    expect(prices(checkedPrices(two, 'ময়দা ৯০ টাকা, কোক ৯০ টাকা', 170))).toEqual([90, 90]);
+  });
+  it('one product given the whole total ("১৬ টা ডিম ২০০ টাকা"): dropped', () =>
+    expect(prices(checkedPrices(read([{ product: 'ডিম', quantity: 16, unit: 'piece', price: 200 }]), '১৬ টা ডিম', 200))).toEqual([undefined]));
+});
