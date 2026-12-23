@@ -152,12 +152,20 @@ describe('prices (Dec 23): only what was said', () => {
     expect(prices(two)).toEqual([90, 90]);
     expect(prices(read([{ product: 'ক', price: 0 }, { product: 'খ', price: null }, { product: 'গ', price: '৫' }]))).toEqual([undefined, undefined, undefined]);
   });
-  it('every product priced and the sum is the total: kept', () => expect(prices(checkedPrices(two, 'ময়দা, কোক', 180))).toEqual([90, 90]));
-  it('else only the prices confirmed on the card, each once', () => {
-    expect(prices(checkedPrices(two, 'ময়দা, কোক', 200))).toEqual([undefined, undefined]);
-    expect(prices(checkedPrices(two, 'ময়দা ৯০ টাকা, কোক ১০০ টাকা', 200))).toEqual([90, undefined]);
-    expect(prices(checkedPrices(two, 'ময়দা ৯০ টাকা, কোক ৯০ টাকা', 170))).toEqual([90, 90]);
+  const list = (...p: (number | null)[]) => read(p.map((price, k) => ({ product: `জিনিস ${k}`, price })));
+  it('prices that only add up to the total are not kept: Gemini may have split it', () =>
+    expect(prices(checkedPrices(list(60, 40), 'চাল, ডাল'))).toEqual([undefined, undefined]));
+  it('exactly the confirmed prices: Gemini’s pairing', () => {
+    expect(prices(checkedPrices(two, 'ময়দা ৯০ টাকা, কোক ৯০ টাকা'))).toEqual([90, 90]);
+    expect(prices(checkedPrices(list(30, 40), 'লবণ ৪০ টাকা, মরিচ ৩০ টাকা'))).toEqual([30, 40]);
   });
+  it('misheard, left out or added by Gemini: the card’s price, as said', () => {
+    expect(prices(checkedPrices(list(50, 59, 60), 'টুথপেস্ট ৫০ টাকা, দুধ ৯৫ টাকা, চিনি ৬০ টাকা'))).toEqual([50, 95, 60]);
+    expect(prices(checkedPrices(list(null, null), 'চাল ৬০ টাকা, ডাল ৪০ টাকা'))).toEqual([60, 40]);
+    expect(prices(checkedPrices(list(60, 40), 'চাল ৬০ টাকা, ডাল'))).toEqual([60, undefined]);
+  });
+  it('another number of products than on the card: only confirmed prices, each once', () =>
+    expect(prices(checkedPrices(list(60, 60, 25), 'চাল ৬০ টাকা, ডাল ৪০ টাকা'))).toEqual([60, undefined, undefined]));
   it('one product given the whole total ("১৬ টা ডিম ২০০ টাকা"): dropped', () =>
-    expect(prices(checkedPrices(read([{ product: 'ডিম', quantity: 16, unit: 'piece', price: 200 }]), '১৬ টা ডিম', 200))).toEqual([undefined]));
+    expect(prices(checkedPrices(list(200), '১৬ টা ডিম'))).toEqual([undefined]));
 });

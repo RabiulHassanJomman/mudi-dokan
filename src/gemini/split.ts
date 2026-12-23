@@ -5,7 +5,7 @@
  * fixed বাকি whose clip says the old goods), and keeps the product list. Display only: stock is not
  * touched. Pure TS.
  */
-import { goodsPrices } from '../parser/goodsNames';
+import { goodsLinePrices, goodsPrices } from '../parser/goodsNames';
 import type { Unit } from '../parser/types';
 import { generateBody, type CallResult, type ClientDeps } from './client';
 
@@ -134,20 +134,26 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 const sameTaka = (a: number, b: number) => Math.abs(a - b) < 0.005;
 
 /**
- * Which of Gemini's prices to keep (Dec 23). All of them when every one of several products has a
- * price and they make the entry's total; else only the ones the shopkeeper confirmed on the card
- * (they are in the goods text). Anything else is a guess and is dropped.
+ * The prices of Gemini's list are the ones the shopkeeper said and confirmed on the card (they are
+ * in the goods text), never any other (Dec 23, user's rule: nothing assumed, shown as said). Prices
+ * that merely add up to the total are not proof: Gemini could have split it.
+ *  - Gemini heard exactly the confirmed prices: its own pairing is kept.
+ *  - else, as many products as on the card: the card's prices, in the order said.
+ *  - else only the prices of Gemini that were confirmed, each once.
  */
-export function checkedPrices(items: readonly SplitItem[], goods: string, totalTaka: number): SplitItem[] {
-  const sum = items.reduce((a, i) => a + (i.price ?? 0), 0);
-  if (items.length > 1 && items.every((i) => i.price !== undefined) && sameTaka(sum, totalTaka)) return [...items];
-  const confirmed = goodsPrices(goods);
-  return items.map(({ price, ...i }) => {
-    const at = price === undefined ? -1 : confirmed.findIndex((c) => sameTaka(c, price));
-    if (at < 0) return i;
-    confirmed.splice(at, 1);
-    return { ...i, price };
+export function checkedPrices(items: readonly SplitItem[], goods: string): SplitItem[] {
+  const lines = goodsLinePrices(goods);
+  const left = goodsPrices(goods);
+  const put = (i: SplitItem, p: number | null | undefined): SplitItem => {
+    const { price: _, ...rest } = i;
+    return p ? { ...rest, price: p } : rest;
+  };
+  const matched = items.map((i) => {
+    const at = i.price === undefined ? -1 : left.findIndex((c) => sameTaka(c, i.price!));
+    return put(i, at < 0 ? null : left.splice(at, 1)[0]);
   });
+  const exact = !left.length && matched.every((m, k) => m.price !== undefined || items[k]!.price === undefined);
+  return !exact && lines.length === items.length ? items.map((i, k) => put(i, lines[k])) : matched;
 }
 
 /** Gemini's answer → items, or null if it is not the shape asked for. Bad lines are dropped. */
@@ -185,5 +191,5 @@ export async function splitGoods(deps: ClientDeps & { model: string }, input: Sp
   if (!r.ok) return { ok: false, retry: r.kind !== 'bad_json', error: r.error };
   const items = readSplit(r.json);
   if (!items) return { ok: false, retry: false, error: `not items: ${r.text.slice(0, 200)}` };
-  return { ok: true, items: checkedPrices(items, input.goods, input.totalTaka), model: deps.model };
+  return { ok: true, items: checkedPrices(items, input.goods), model: deps.model };
 }

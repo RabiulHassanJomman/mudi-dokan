@@ -65,3 +65,12 @@ it('✏️ keeps, changes and clears a price', () => {
   expect(inputToItem({ ...v, price: 'দশ' })).toBe('price');
   expect(sameItems([i], [{ ...i, price: 130 }])).toBe(false);
 });
+
+it('a price said before for the same product is never used', async () => {
+  const { db, w } = await said('সাজু বাকি চাল ৬০ টাকা, ডাল ৪০ টাকা');
+  const text = 'সাজু বাকি চাল, ডাল ১৫০ টাকা';
+  const d = entryFromFixed(parseFixed(text, { knownCustomers: ['সাজু'], knownProducts: ['চাল', 'ডাল'] }), { products: new Map(), knownCustomers: ['সাজু'] })!;
+  await saveEntry(db, w, d, await createVoiceLog(db, w, { transcript: text, source: 'voice', contextTab: 'sale' }), []);
+  const goods = (await bakiToSplit(db, w.deviceId, 0)).map((r) => r.goods);
+  expect(goods.sort()).toEqual(['চাল ৬০ টাকা, ডাল ৪০ টাকা', 'চাল, ডাল'].map(nfc).sort());
+});

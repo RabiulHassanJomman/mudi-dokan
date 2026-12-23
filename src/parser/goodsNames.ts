@@ -10,16 +10,20 @@ import { parseUnit } from './units';
 /** "একটা দুধ ৯৫ টাকা": a price kept with the product (Dec 23). */
 const PRICE_AT_END = /\s([0-9০-৯]+(?:\.[0-9০-৯]+)?) টাকা$/u;
 
-/** The prices in a saved goods text, in taka ("চাল ৬০ টাকা, ডাল ৪০ টাকা" → 60, 40). */
-export const goodsPrices = (goods: string): number[] =>
+/** The price of each product in a saved goods text, in taka ("চাল ৬০ টাকা, ডাল" → 60, null). */
+export const goodsLinePrices = (goods: string): (number | null)[] =>
   goods
     .normalize('NFC')
     .split(/[,،]/)
-    .flatMap((part) => {
+    .filter((part) => part.trim())
+    .map((part) => {
       const m = PRICE_AT_END.exec(part.trim());
       const n = m ? Number(m[1]!.replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x09e6))) : NaN;
-      return n > 0 ? [n] : [];
+      return n > 0 ? n : null;
     });
+
+/** Only the prices there are ("চাল ৬০ টাকা, ডাল" → 60). */
+export const goodsPrices = (goods: string): number[] => goodsLinePrices(goods).filter((p) => p !== null);
 
 function nameOf(part: string): string {
   const t = tokenize(part.normalize('NFC').trim().replace(PRICE_AT_END, ''));
