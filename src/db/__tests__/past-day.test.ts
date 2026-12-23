@@ -13,7 +13,7 @@ it('a sale, a বাকি and a খরচ said now for an earlier day land on t
   const now = at('2025-12-14', 10);
   const t = pastEntryAt(D_OLD, now)!;
   expect(t).toBe(at(D_OLD, 12));
-  await enter(db, w, 'বিদ্যুৎ বিল ৩০০ টাকা খরচ', 'expense', undefined, t);
+  await enter(db, w, 'চা নাস্তা ৩০০ টাকা খরচ', 'expense', undefined, t);
   await enter(db, w, 'করিম ৫০ টাকা জমা', 'ledger', asNewCustomer, t);
 
   const day = buildHistory(await historyRows(db, dayStart(D_OLD), dayStart('2025-10-04')));

@@ -99,11 +99,11 @@ describe('cash day', () => {
     await sell(db, w, 'চাল ২ কেজি ১২০ টাকা'); // +120
     await sell(db, w, 'করিম চাল ১ কেজি বাকিতে নিল ৬০ টাকা', { newCustomer: true }); // credit: no cash
     await enter(db, w, 'করিম ৫০ টাকা জমা', 'ledger'); // +50
-    await enter(db, w, 'বিদ্যুৎ বিল ৩০০ টাকা খরচ', 'expense'); // −300
+    await enter(db, w, 'চা নাস্তা ৩০০ টাকা খরচ', 'expense'); // −300
     await enter(db, w, 'মালিক ২০০ টাকা নিল', 'sale'); // −200
     const d = await cashDay(db, D1);
     expect(d).toMatchObject({ openingPoisha: 500000, source: 'setup', close: null });
-    expect(d.flows).toEqual({ sales: 18000, cashSales: 12000, bakiGiven: 6000, joma: 5000, expenses: 30000, cashPurchases: 250000, withdrawals: 20000, cashAdjust: 0, savings: 0 });
+    expect(d.flows).toEqual({ sales: 18000, cashSales: 12000, bakiGiven: 6000, joma: 5000, expenses: 30000, savingsPaid: 0, cashPurchases: 250000, withdrawals: 20000, cashAdjust: 0, savings: 0 });
     expect(d.expectedPoisha).toBe(500000 + 12000 + 5000 - 30000 - 250000 - 20000);
   });
 
@@ -241,7 +241,7 @@ describe('✏️ fix other entries', () => {
     const { db, w } = await shop();
     w.set(at(D1, 10));
     const l = await enter(db, w, 'রহিম ৫০০ টাকা জমা', 'ledger', asNew);
-    const e = await enter(db, w, 'বিদ্যুৎ বিল ৩০০ টাকা খরচ', 'expense');
+    const e = await enter(db, w, 'চা নাস্তা ৩০০ টাকা খরচ', 'expense');
     const before = (await cashDay(db, D1)).expectedPoisha;
 
     const sl = (await entryForFix(db, 'ledger', l))!;

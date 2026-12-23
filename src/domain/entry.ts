@@ -8,6 +8,7 @@ import type { FixedCommand } from '../parser/fixed';
 import type { ParseContext, ParsedCommand, Unit } from '../parser/types';
 import type { ProductInfo } from './basket';
 import { customerStatus } from './customers';
+import { isSavingsCost } from './savingsCost';
 import { convertQuantity, quantityStep } from './units';
 
 export type LedgerKind = 'baki' | 'joma';
@@ -68,6 +69,8 @@ export interface EntryDraft {
   lines?: { goods: string; pricePoisha: number | null }[];
   /** No total was said: amountPoisha is the prices added up. */
   summed?: boolean;
+  /** খরচ paid from সঞ্চয়, not হাতে ক্যাশ (domain/savingsCost); a saved one keeps what it was. */
+  fromSavings?: boolean;
   problems: EntryProblem[];
 }
 
@@ -113,6 +116,8 @@ function problemsOf(d: Omit<EntryDraft, 'problems'>): EntryProblem[] {
   return p;
 }
 
+const paidFrom = (item: string | null) => (isSavingsCost(item) ? { fromSavings: true } : {});
+
 const finalize = (d: Omit<EntryDraft, 'problems'> | EntryDraft): EntryDraft => ({ ...d, problems: problemsOf(d) });
 
 function purchaseFrom(p: ParsedCommand, product: ProductInfo | null): { line: PurchaseLine; amountPoisha: number | null } {
@@ -154,7 +159,7 @@ export function entryFromParse(p: ParsedCommand, ctx: EntryContext): EntryDraft 
   if (p.intent === 'baki' || p.intent === 'joma') kind = p.intent;
   else if (p.intent === 'unknown' && (ctx.tab === 'ledger' || p.missing.includes('intent'))) kind = null;
   else if (p.intent === 'expense' || (p.intent === 'unknown' && ctx.tab === 'expense' && !p.raw.trim())) {
-    return finalize({ ...base, kind: 'expense', item: p.item ?? null, person: p.person ?? null, note: p.note ?? null });
+    return finalize({ ...base, kind: 'expense', item: p.item ?? null, person: p.person ?? null, note: p.note ?? null, ...paidFrom(p.item ?? null) });
   } else if (p.intent === 'owner_withdrawal') {
     return finalize({ ...base, kind: 'owner_withdrawal', person: p.person ?? null, note: p.note ?? null });
   } else if (p.intent === 'purchase') {
@@ -189,7 +194,7 @@ export function entryFromFixed(c: FixedCommand, ctx: Pick<EntryContext, 'product
   if (c.kind === 'cash_sale') return finalize({ ...base, kind: 'goods_sale' });
   if (c.kind === 'purchase') return finalize({ ...base, kind: 'goods_purchase' });
   // খরচ: what it was for is the item (the same card as ক্যাশ › খরচ)
-  if (c.kind === 'expense') return finalize({ ...base, kind: 'expense', customerName: null, customerOk: false, item: c.goods || null, note: null });
+  if (c.kind === 'expense') return finalize({ ...base, kind: 'expense', customerName: null, customerOk: false, item: c.goods || null, note: null, ...paidFrom(c.goods) });
   return finalize({ ...base, kind: c.kind });
 }
 
@@ -225,7 +230,12 @@ export const setEntryAmount = (d: EntryDraft, amountPoisha: number | null): Entr
   return finalize({ ...d, amountPoisha, ...(d.summed ? { summed: false } : {}) });
 };
 
-export const setEntryItem = (d: EntryDraft, item: string): EntryDraft => finalize({ ...d, item: item.trim() || null, lines: undefined, summed: undefined });
+export const setEntryItem = (d: EntryDraft, item: string): EntryDraft => {
+  const now = isSavingsCost(item);
+  // the same sort of খরচ as before: an old one paid in cash stays cash
+  const fromSavings = (now === isSavingsCost(d.item) ? d.fromSavings : now) || undefined;
+  return finalize({ ...d, item: item.trim() || null, lines: undefined, summed: undefined, fromSavings });
+};
 /** The goods said with one total (নগদ বিক্রি, বাকি): one text, as said ("২ কেজি আটা, ৫ কেজি চাল"); spaces tidied. */
 export const setEntryNote = (d: EntryDraft, note: string): EntryDraft =>
   finalize({ ...d, note: goodsTidy(note) || null, lines: undefined, summed: undefined });
@@ -357,6 +367,7 @@ export function entryReadback(d: EntryDraft): string {
     let s = `খরচ${d.item ? `: ${goodsWords(d, d.item)}` : ''}${d.amountPoisha !== null ? `, ${taka(d.amountPoisha)}` : ''}।${sumWords(d)}`;
     if (has('no_item')) s += ' কিসের খরচ?';
     else if (has('no_amount')) s += ' কত টাকা?';
+    else if (d.fromSavings) s += ' সঞ্চয় থেকে যাবে।';
     return s + end;
   }
   if (d.kind === 'owner_withdrawal') {

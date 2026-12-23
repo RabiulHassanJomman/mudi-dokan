@@ -217,11 +217,11 @@ it('নগদ বিক্রি without goods: a cash sale of the amount, shown
 });
 
 describe('খরচ said into the home 🎤 (Dec 14)', () => {
-  it('saved as a খরচ: lowers cash, shows in খাতা খরচ, no stock', async () => {
+  it('saved as a খরচ: lowers cash (দোকান ভাড়া: সঞ্চয়), shows in খাতা খরচ, no stock', async () => {
     const p = await phoneOf('A', null);
     await say(p, 'চা নাস্তা খরচ ৫০ টাকা');
     await say(p, 'দোকান ভাড়া দিলাম ৩০০০ টাকা');
-    expect(await flows(p.db)).toMatchObject({ expenses: 305000, cashPurchases: 0, sales: 0 });
+    expect(await flows(p.db)).toMatchObject({ expenses: 5000, savingsPaid: 300000, cashPurchases: 0, sales: 0 });
     expect(await p.db.getAllAsync('SELECT item, amount_poisha FROM expenses ORDER BY rowid')).toEqual([
       { item: 'চা নাস্তা', amount_poisha: 5000 },
       { item: 'দোকান ভাড়া', amount_poisha: 300000 },

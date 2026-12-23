@@ -112,6 +112,11 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods
       {entry.kind === 'expense' && (
         <>
           <Field label="কিসের খরচ?" value={entry.item} warn={bad('no_item')} placeholder="যেমন: বিদ্যুৎ বিল" onChange={(t) => onChange(setEntryItem(entry, t))} />
+          {entry.fromSavings && (
+            <Txt wrap size={fontSize.body} weight="bold" color={colors.stock}>
+              সঞ্চয় থেকে যাবে, হাতে ক্যাশ কমবে না
+            </Txt>
+          )}
           {entry.lines && !goodsList && <PriceLines lines={entry.lines} />}
           {goodsList && <GoodsList label="কী কী?">{goodsList}</GoodsList>}
         </>

@@ -20,6 +20,7 @@ import type { DayLedgerRow } from '../domain/dayReview';
 import type { SplitItem } from '../gemini/split';
 import type { StockRow } from '../domain/stock';
 import type { Role, SetupDraft } from '../domain/setup';
+import { FROM_SAVINGS } from '../domain/savingsCost';
 import { ENTRY_TABLES, LATER_ENTRY_TABLES, noDeleteTrigger } from './migrations';
 import { ADJUST_LABEL, type AdjustTarget } from '../domain/adjust';
 import type { DayFixTarget } from '../domain/dayFix';
@@ -472,7 +473,7 @@ export async function saveEntry(db: Db, w: Writer, d: EntryDraft, voiceLogId: st
       const partyId = await findOrCreateCustomer(db, w, d.customerName!);
       await insert(db, 'ledger', { party_id: partyId, party_type: 'customer', kind, amount_poisha: amount, note: savedGoods(d, d.note), ...entry() });
     } else if (kind === 'expense') {
-      await insert(db, 'expenses', { item: savedGoods(d, d.item)!, amount_poisha: amount, person: d.person, note: d.note, ...entry() });
+      await insert(db, 'expenses', { item: savedGoods(d, d.item)!, amount_poisha: amount, person: d.person, note: d.note, paid_from: d.fromSavings ? 'savings' : null, ...entry() });
     } else if (kind === 'owner_withdrawal') {
       await insert(db, 'owner_withdrawals', { person: d.person, amount_poisha: amount, note: d.note, ...entry() });
     } else if (kind === 'goods_sale') {
@@ -741,7 +742,7 @@ export const recentEntries = (db: Db, limit = 3) =>
        LEFT JOIN voice_logs v ON v.id = l.voice_log_id
        WHERE l.basket_id IS NULL AND l.sale_id IS NULL
      UNION ALL
-       SELECT 'expense', e.id, e.item, 0, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, e.at, NULL, (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = e.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1), (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END FROM v_goods_splits g WHERE g.ledger_id = e.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1)
+       SELECT 'expense', e.id, e.item, 0, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, e.at, CASE WHEN e.paid_from = 'savings' THEN '${FROM_SAVINGS}' END, (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = e.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1), (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END FROM v_goods_splits g WHERE g.ledger_id = e.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1)
        FROM v_expenses e LEFT JOIN voice_logs v ON v.id = e.voice_log_id
      UNION ALL
        SELECT 'owner_withdrawal', o.id, COALESCE(o.person, 'মালিক'), 0, NULL, NULL, o.amount_poisha, 0, NULL, ${CLIP_SQL}, o.at, NULL, NULL, NULL
@@ -799,12 +800,13 @@ export async function cashFlows(db: Db, start: number, end: number): Promise<Cas
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_sales WHERE credit = 0 AND at >= ? AND at < ?) AS cashSales,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_ledger WHERE kind = 'baki' AND party_type = 'customer' AND at >= ? AND at < ?) AS bakiGiven,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_ledger WHERE kind = 'joma' AND party_type = 'customer' AND at >= ? AND at < ?) AS joma,
-       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_expenses WHERE at >= ? AND at < ?) AS expenses,
+       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_expenses WHERE paid_from IS NULL AND at >= ? AND at < ?) AS expenses,
+       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_expenses WHERE paid_from = 'savings' AND at >= ? AND at < ?) AS savingsPaid,
        (SELECT COALESCE(SUM(total_poisha), 0) FROM v_purchases WHERE paid_cash = 1 AND at >= ? AND at < ?) AS cashPurchases,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_owner_withdrawals WHERE at >= ? AND at < ?) AS withdrawals,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_adjustments WHERE target = 'cash' AND at >= ? AND at < ?) AS cashAdjust,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_savings WHERE at >= ? AND at < ?) AS savings`,
-    ...Array.from({ length: 11 }, () => [start, end]).flat(),
+    ...Array.from({ length: 12 }, () => [start, end]).flat(),
   );
   return r ?? { ...ZERO_FLOWS };
 }
@@ -892,6 +894,17 @@ export async function setDaySavings(db: Db, w: Writer, date: string, amountPoish
     out = first.amount_poisha === amountPoisha ? first.id : await correct(db, w, 'savings', first.id, { amount_poisha: amountPoisha });
   });
   return out;
+}
+
+/** What is left in সঞ্চয় just before `end`: all put aside so far − the খরচ paid from it (minus = more was paid). */
+export async function savingsBalance(db: Db, end: number): Promise<number> {
+  const r = await db.getFirstAsync<{ n: number }>(
+    `SELECT (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_savings WHERE at < ?)
+       - (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_expenses WHERE paid_from = 'savings' AND at < ?) AS n`,
+    end,
+    end,
+  );
+  return r?.n ?? 0;
 }
 
 /** The সঞ্চয় rows of a period (মাসের হিসাব). */
@@ -1084,7 +1097,7 @@ export const historyRows = (db: Db, start: number, end: number) =>
        WHERE l.party_type = 'customer'
      UNION ALL
        SELECT 'expenses', e.id, e.corrects_id, e.voided, COALESCE(e.entry_at, e.created_at), e.created_at,
-              NULL, NULL, NULL, NULL, e.item, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, e.device_id, NULL, (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = e.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1), (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END FROM v_goods_splits g WHERE g.ledger_id = e.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1)
+              NULL, NULL, NULL, NULL, e.item, NULL, NULL, e.amount_poisha, 0, NULL, ${CLIP_SQL}, NULL, e.device_id, CASE WHEN e.paid_from = 'savings' THEN '${FROM_SAVINGS}' END, (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = e.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1), (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END FROM v_goods_splits g WHERE g.ledger_id = e.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1)
        FROM expenses e LEFT JOIN voice_logs v ON v.id = e.voice_log_id
      UNION ALL
        SELECT 'owner_withdrawals', o.id, o.corrects_id, o.voided, COALESCE(o.entry_at, o.created_at), o.created_at,
@@ -1293,6 +1306,7 @@ export async function entryForFix(db: Db, table: FixTable, id: string): Promise<
     spoken_unit: (r.spoken_unit as Unit | undefined) ?? null,
     buy_price_poisha: (r.buy_price_poisha as number | undefined) ?? null,
     sell_price_poisha: (r.sell_price_poisha as number | undefined) ?? null,
+    paid_from: (r.paid_from as string | undefined) ?? null,
   };
 }
 
@@ -1329,7 +1343,7 @@ export async function saveEntryFix(db: Db, w: Writer, s: StoredEntry, d: EntryDr
     if (s.table === 'ledger') {
       changes = { party_id: await findOrCreateCustomer(db, w, d.customerName!), kind: d.kind!, amount_poisha: d.amountPoisha, note: d.note };
     } else if (s.table === 'expenses') {
-      changes = { item: d.item!, amount_poisha: d.amountPoisha, person: d.person, note: d.note };
+      changes = { item: d.item!, amount_poisha: d.amountPoisha, person: d.person, note: d.note, paid_from: d.fromSavings ? 'savings' : null };
     } else if (s.table === 'owner_withdrawals') {
       changes = { person: d.person, amount_poisha: d.amountPoisha, note: d.note };
     } else if (s.table === 'sales') {

@@ -90,8 +90,9 @@ export function recentLine(e: RecentEntry): RecentLine {
     case 'joma':
       return { title: e.title, detail: 'জমা দিল', badge: 'জমা', words: `${e.title} জমা দিল ${money}।` };
     case 'expense':
-      if (items) return { title: e.title, detail: items.map(splitLine).join('\n'), badge: 'খরচ', words: `খরচ: ${splitWords(items)}, ${money}।` };
-      return { title: e.title, detail: 'খরচ', badge: 'খরচ', words: `খরচ: ${e.title}, ${money}।` };
+      // note = "সঞ্চয় থেকে" when it was paid from সঞ্চয় (repo)
+      if (items) return { title: e.title, detail: [...items.map(splitLine), ...(e.note ? [e.note] : [])].join('\n'), badge: 'খরচ', words: `খরচ: ${splitWords(items)}, ${money}${e.note ? `, ${e.note}` : ''}।` };
+      return { title: e.title, detail: e.note ? `খরচ · ${e.note}` : 'খরচ', badge: 'খরচ', words: `খরচ: ${e.title}, ${money}${e.note ? `, ${e.note}` : ''}।` };
     case 'owner_withdrawal':
       return { title: e.title, detail: 'মালিক নিল', badge: 'মালিক নিল', words: `${e.title} নিল ${money}।` };
     case 'purchase':

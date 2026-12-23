@@ -42,7 +42,10 @@ export interface CashFlows {
   /** New baki: credit sales + plain বাকি entries. */
   bakiGiven: number;
   joma: number;
+  /** খরচ paid in cash. */
   expenses: number;
+  /** খরচ paid from সঞ্চয় (domain/savingsCost): not in expenses, never touches the cash. */
+  savingsPaid: number;
   cashPurchases: number;
   withdrawals: number;
   /** হাতে ক্যাশ set by hand (domain/adjust): the differences, + or −. */
@@ -51,7 +54,7 @@ export interface CashFlows {
   savings: number;
 }
 
-export const ZERO_FLOWS: CashFlows = { sales: 0, cashSales: 0, bakiGiven: 0, joma: 0, expenses: 0, cashPurchases: 0, withdrawals: 0, cashAdjust: 0, savings: 0 };
+export const ZERO_FLOWS: CashFlows = { sales: 0, cashSales: 0, bakiGiven: 0, joma: 0, expenses: 0, savingsPaid: 0, cashPurchases: 0, withdrawals: 0, cashAdjust: 0, savings: 0 };
 
 /** Cash in minus cash out. */
 export const netCash = (f: CashFlows) => f.cashSales + f.joma - f.expenses - f.cashPurchases - f.withdrawals + f.cashAdjust - f.savings;
@@ -218,7 +221,8 @@ export function settleDay(sales: number, baki: number, joma: number): { sales: n
 
 /** "আজ বিক্রি … বাকি দিলাম … জমা পেলাম … খরচ … হাতে থাকার কথা … টাকা।" `day`: settleDay's totals. */
 export function daySummaryWords(f: CashFlows, expectedPoisha: number, day: { sales: number; baki: number } = { sales: f.sales, baki: f.bakiGiven }): string {
-  let s = `আজ বিক্রি ${say(day.sales)} টাকা। বাকি দিলাম ${say(day.baki)}। জমা পেলাম ${say(f.joma)}। খরচ ${say(f.expenses)}।`;
+  let s = `আজ বিক্রি ${say(day.sales)} টাকা। বাকি দিলাম ${say(day.baki)}। জমা পেলাম ${say(f.joma)}। খরচ ${say(f.expenses + f.savingsPaid)}।`;
+  if (f.savingsPaid) s += ` এর মধ্যে সঞ্চয় থেকে ${say(f.savingsPaid)}।`;
   if (f.cashPurchases) s += ` মাল কেনা ${say(f.cashPurchases)}।`;
   if (f.withdrawals) s += ` মালিক নিল ${say(f.withdrawals)}।`;
   if (f.cashAdjust) s += ` হাতে ক্যাশ ঠিক করে ${say(Math.abs(f.cashAdjust))} ${f.cashAdjust < 0 ? 'কমানো' : 'বাড়ানো'}।`;
@@ -231,6 +235,12 @@ export function daySummaryWords(f: CashFlows, expectedPoisha: number, day: { sal
 /** The হ্যাঁ / না question; `day` = "আজ" or "১০ ডিসেম্বর". 0 = take the day's সঞ্চয় away. */
 export const savingsAsk = (day: string, poisha: number): string =>
   poisha > 0 ? `${day} ${say(poisha)} টাকা সঞ্চয় রাখবো? হাতে ক্যাশ থেকে বাদ যাবে।` : `${day} এর সঞ্চয় বাদ দেবো?`;
+
+/** Under the সঞ্চয় card's title: what is left in all, and what was paid from it that day. */
+export function savingsLeft(balancePoisha: number, paidPoisha: number): string {
+  const left = balancePoisha < 0 ? `সঞ্চয়ের চেয়ে ${formatTaka(-balancePoisha)} বেশি খরচ হয়েছে` : `মোট জমানো আছে ${formatTaka(balancePoisha)}`;
+  return paidPoisha ? `${left}\nসঞ্চয় থেকে খরচ ${formatTaka(paidPoisha)}` : left;
+}
 
 /** 🔊 on the সঞ্চয় row. */
 export const savingsWords = (day: string, poisha: number): string =>

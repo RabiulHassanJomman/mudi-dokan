@@ -312,7 +312,7 @@ describe('v7–v9 (shared by main and exp/gemini-audio)', () => {
   }
 
   it('v7–v9 are shared by every branch (the latest is now 21)', () => {
-    expect(SCHEMA_VERSION).toBe(22);
+    expect(SCHEMA_VERSION).toBe(23);
   });
 
   it('v6 shop phone (main) → v9: data kept, new columns null', async () => {
@@ -417,8 +417,10 @@ describe('v10: voided + entry_at (corrections and undo)', () => {
     return old;
   }
   const TABLES = ['shop', 'devices', 'products', 'customers', 'customer_aliases', 'voice_logs', 'purchases', 'sales', 'ledger', 'expenses', 'owner_withdrawals', 'day_close'];
+  /** v23's paid_from is left out only where it is null (an old row must stay cash). */
+  const asBefore = ({ paid_from, ...r }: Record<string, unknown>) => (paid_from ? { ...r, paid_from } : r);
   const dumpAll = (db: DatabaseSyncT) =>
-    Object.fromEntries(TABLES.map((t) => [t, db.prepare(`SELECT * FROM ${t} ORDER BY id`).all() as Record<string, unknown>[]]));
+    Object.fromEntries(TABLES.map((t) => [t, (db.prepare(`SELECT * FROM ${t} ORDER BY id`).all() as Record<string, unknown>[]).map(asBefore)]));
 
   it('v9 shop phone → v10: every row and value kept, new columns default, views the same', async () => {
     const old = v9Shop();
@@ -863,4 +865,25 @@ describe('v10: voided + entry_at (corrections and undo)', () => {
     old.close();
   });
 
+  it('v22 shop phone (খরচ of every kind, one fixed) → v23: every row kept, all still cash; new ones can be from সঞ্চয়', async () => {
+    const old = v9Shop();
+    for (let v = 9; v < 22; v++) old.exec(`${MIGRATIONS[v]}\nPRAGMA user_version = ${v + 1};`);
+    insert(old, 'expenses', { ...entry('x1'), item: 'দোকান ভাড়া', amount_poisha: 500000 });
+    insert(old, 'expenses', { ...entry('x2'), item: 'গাড়ি ভাড়া', amount_poisha: 3000 });
+    insert(old, 'expenses', { ...entry('x3'), item: 'গাড়ি ভাড়া', amount_poisha: 2000, corrects_id: 'x2' });
+    const before = dumpAll(old);
+    const all = old.prepare('SELECT * FROM expenses ORDER BY id').all();
+    const live = old.prepare('SELECT * FROM v_expenses ORDER BY id').all();
+    await expect(migrate(adapter(old))).resolves.toBe(22);
+    expect(old.prepare('PRAGMA user_version').get()).toEqual({ user_version: SCHEMA_VERSION });
+    const after = dumpAll(old);
+    for (const t of TABLES) expect(after[t]).toEqual(before[t]);
+    const cash = (rows: unknown[]) => rows.map((r) => ({ ...(r as object), paid_from: null }));
+    expect(old.prepare('SELECT * FROM expenses ORDER BY id').all()).toEqual(cash(all));
+    expect(old.prepare('SELECT * FROM v_expenses ORDER BY id').all()).toEqual(cash(live));
+    insert(old, 'expenses', { ...entry('x4'), item: 'বিদ্যুৎ বিল', amount_poisha: 120000, paid_from: 'savings' });
+    expect(old.prepare("SELECT id FROM v_expenses WHERE paid_from = 'savings'").all()).toEqual([{ id: 'x4' }]);
+    expect(() => old.exec("UPDATE expenses SET paid_from = 'savings'")).toThrow(/append-only/);
+    old.close();
+  });
 });

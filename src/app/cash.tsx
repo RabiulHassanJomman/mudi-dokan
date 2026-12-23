@@ -10,10 +10,10 @@ import { NumberPadSheet } from '../components/NumberPadSheet';
 import { Icon, type IconName } from '../components/Icon';
 import { ClipIcon } from '../components/ClipIcon';
 import { Txt } from '../components/Txt';
-import { cashDay, dayLedger, daySavings, daySent, historyRows, setDaySavings, type CashDay } from '../db/repo';
+import { cashDay, dayLedger, daySavings, daySent, historyRows, savingsBalance, setDaySavings, type CashDay } from '../db/repo';
 import { allSent, dayCustomers, toCheck } from '../domain/dayReview';
 import { writer } from '../device';
-import { addDays, cashRows, type CashRowKey, cashWords, dayStart, gapOf, savingsAsk, savingsAt, savingsWords, today } from '../domain/cash';
+import { addDays, cashRows, type CashRowKey, cashWords, dayStart, gapOf, savingsAsk, savingsAt, savingsLeft, savingsWords, today } from '../domain/cash';
 import { buildHistory, historyLine, matchesFilter, type HistoryItem } from '../domain/history';
 import { dayLabel, formatTaka, toBnDigits } from '../lib/bn';
 import { speak, stopSpeaking } from '../lib/speak';
@@ -52,6 +52,8 @@ export default function CashScreen() {
   const [outs, setOuts] = useState<HistoryItem[]>([]);
   /** সঞ্চয়: the day's amount, the number pad, the হ্যাঁ / না (taka typed, as poisha). */
   const [saved, setSaved] = useState(0);
+  /** সঞ্চয় left in all at the end of the day. */
+  const [left, setLeft] = useState(0);
   const [pad, setPad] = useState(false);
   const [ask, setAsk] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -69,6 +71,7 @@ export default function CashScreen() {
         const c = await cashDay(db, d);
         const h = buildHistory(await historyRows(db, dayStart(d), dayStart(addDays(d, 1))));
         const sv = await daySavings(db, d);
+        const bal = await savingsBalance(db, dayStart(addDays(d, 1)));
         const cs = dayCustomers(await dayLedger(db, dayStart(d), dayStart(addDays(d, 1))));
         const sentIds = await daySent(db, d);
         if (!alive) return;
@@ -79,6 +82,7 @@ export default function CashScreen() {
         });
         setDay(c);
         setSaved(sv);
+        setLeft(bal);
         // cash out only: a খরচ total set by hand in খাতা is not cash
         setOuts(h.filter((i) => !i.voided && i.kind !== 'expense_fix' && matchesFilter(i, 'expense')));
       })();
@@ -208,7 +212,7 @@ export default function CashScreen() {
           accessibilityRole="button"
           accessibilityLabel={`${savingsWords(label, saved)} বদলাতে চাপুন`}
           onPress={() => {
-            void speak(savingsWords(label, saved));
+            void speak(`${savingsWords(label, saved)} ${savingsLeft(left, day?.flows.savingsPaid ?? 0).replace('\n', '। ').replace(/৳ (\S+)/g, '$1 টাকা')}।`);
             setPad(true);
           }}
           style={({ pressed }) => [styles.savings, pressed && styles.pressed]}
@@ -221,7 +225,7 @@ export default function CashScreen() {
               {`${label} সঞ্চয়`}
             </Txt>
             <Txt wrap size={fontSize.captionLg} weight="medium" color={colors.ink2}>
-              হাতে ক্যাশ থেকে সরিয়ে রাখা টাকা
+              {savingsLeft(left, day?.flows.savingsPaid ?? 0)}
             </Txt>
           </View>
           <Txt size={fontSize.button} weight="bold" color={colors.stock}>
@@ -291,7 +295,7 @@ export default function CashScreen() {
                 style={styles.outRow}
               >
                 <Txt size={fontSize.body} weight="medium" style={styles.flex}>
-                  {what}
+                  {i.kind === 'expense' && i.note ? `${what} · ${i.note}` : what}
                 </Txt>
                 <Txt size={fontSize.body} weight="bold">
                   {formatTaka(i.amount_poisha)}

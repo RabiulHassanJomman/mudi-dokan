@@ -67,7 +67,7 @@ describe('void an entry (মুছুন)', () => {
     expect((await customerBalances(a.db))[0]!.balance_poisha).toBe(0);
 
     const day = new Date(DAY0).toISOString().slice(0, 10);
-    const exp = await enter(a.db, a.w, 'বিদ্যুৎ বিল ৫০০ টাকা', 'expense');
+    const exp = await enter(a.db, a.w, 'চা নাস্তা ৫০০ টাকা', 'expense');
     const before = (await cashDay(a.db, day)).expectedPoisha;
     await voidEntry(a.db, a.w, 'expenses', exp);
     expect((await cashDay(a.db, day)).expectedPoisha).toBe(before + 50000);

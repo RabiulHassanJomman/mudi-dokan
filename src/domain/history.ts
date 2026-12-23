@@ -39,7 +39,7 @@ export interface RawEntry {
   audio_path: string | null;
   /** adjustments: the total before (amount_poisha = the difference). */
   from_poisha?: number | null;
-  /** ledger: a বাকি's goods as said ("২ কেজি আটা, ৫ কেজি চাল"). */
+  /** ledger: a বাকি's goods as said ("২ কেজি আটা, ৫ কেজি চাল"); খরচ: "সঞ্চয় থেকে" when paid from it. */
   note?: string | null;
   /** ledger: Gemini's products for a বাকি, once an admin approved them (v22). */
   items_json?: string | null;
@@ -172,7 +172,7 @@ export function buildHistory(rows: readonly RawEntry[]): HistoryItem[] {
         customer: null,
         audio_path: latest.audio_path,
         created_at: latest.at,
-        note: table === 'ledger' ? (latest.note ?? null) : null,
+        note: table === 'ledger' || table === 'expenses' ? (latest.note ?? null) : null,
         items_json: table === 'owner_withdrawals' ? null : (latest.items_json ?? null),
         split_state: table === 'owner_withdrawals' ? null : (latest.split_state ?? null),
         voided: !!latest.voided,

@@ -74,6 +74,8 @@ export interface StoredEntry {
   spoken_unit: Unit | null;
   buy_price_poisha: number | null;
   sell_price_poisha: number | null;
+  /** খরচ: 'savings' = paid from সঞ্চয় (v23). */
+  paid_from?: string | null;
 }
 
 const KIND_OF_TABLE: Record<Exclude<StoredEntry['table'], 'ledger'>, EntryKind> = {
@@ -110,6 +112,7 @@ export function entryFromStored(s: StoredEntry): EntryDraft {
             alias: null,
           }
         : null,
+    ...(s.paid_from === 'savings' ? { fromSavings: true } : {}),
     problems: [],
   };
   return d;

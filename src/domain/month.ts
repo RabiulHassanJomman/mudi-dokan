@@ -83,6 +83,8 @@ export interface MonthSummary {
   avgPoisha: number;
   /** সঞ্চয় over the month. */
   savingsPoisha: number;
+  /** খরচ paid from সঞ্চয় in the month. */
+  savingsPaidPoisha: number;
 }
 
 /** `items`: buildHistory of the month's rows; `today`: "2026-12-11". */
@@ -92,6 +94,7 @@ export function monthSummary(
   today: string,
   /** The month's সঞ্চয় rows (repo.savingsIn). */
   savings: readonly { at: number; amountPoisha: number }[] = [],
+  savingsPaidPoisha = 0,
 ): MonthSummary {
   const savedOn = new Map<string, number>();
   for (const v of savings) {
@@ -139,6 +142,7 @@ export function monthSummary(
       ? Math.round(total.salesPoisha / sofar.length / 100) * 100
       : 0, // whole taka
     savingsPoisha: [...savedOn.values()].reduce((a, b) => a + b, 0),
+    savingsPaidPoisha,
   };
 }
 
@@ -156,6 +160,7 @@ export function monthWords(s: MonthSummary, label: string): string {
       : "") +
     ` বাকি দিলাম ${say(t.bakiPoisha)}। জমা পেলাম ${say(t.jomaPoisha)}। খরচ ${say(t.outPoisha)}।` +
     (s.savingsPoisha ? ` সঞ্চয় ${say(s.savingsPoisha)}।` : '') +
+    (s.savingsPaidPoisha ? ` সঞ্চয় থেকে খরচ ${say(s.savingsPaidPoisha)}।` : '') +
     " কোনো দিনের দাগে চাপলে সেই দিনের বিক্রি শুনবেন।"
   );
 }

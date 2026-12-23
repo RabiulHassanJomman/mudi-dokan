@@ -81,7 +81,7 @@ describe('expense and owner withdrawal', () => {
   it('expense: what + how much', () => {
     const d = draft('বিদ্যুৎ বিল ৫০০ টাকা খরচ')!;
     expect(d).toMatchObject({ kind: 'expense', item: 'বিদ্যুৎ বিল', amountPoisha: 50000, problems: [] });
-    expect(entryReadback(d)).toBe('খরচ: বিদ্যুৎ বিল, ৫০০ টাকা। ঠিক আছে?');
+    expect(entryReadback(d)).toBe('খরচ: বিদ্যুৎ বিল, ৫০০ টাকা। সঞ্চয় থেকে যাবে। ঠিক আছে?');
     expect(setEntryItem(d, '  ').problems).toEqual(['no_item']);
   });
   it('owner withdrawal: who + how much (not an expense)', () => {

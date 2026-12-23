@@ -598,6 +598,14 @@ const V22 = `
 ALTER TABLE goods_splits ADD COLUMN review TEXT CHECK (review IN ('ok','no'));
 `;
 
+/**
+ * v23 (Dec 23): where a খরচ was paid from: 'savings' = সঞ্চয় (বিদ্যুৎ বিল, দোকান ভাড়া, বেতন),
+ * null = হাতে ক্যাশ. Every খরচ saved before this stays cash.
+ */
+const V23 = `
+ALTER TABLE expenses ADD COLUMN paid_from TEXT;
+`;
+
 /** Entry tables added after v11 (same columns, triggers and fork-safe view as ENTRY_TABLES). */
 export const LATER_ENTRY_TABLES = ['adjustments', 'savings', 'total_fixes', 'goods_splits'] as const;
 
@@ -605,7 +613,7 @@ export const LATER_ENTRY_TABLES = ['adjustments', 'savings', 'total_fixes', 'goo
  * Index i holds the SQL that takes the DB from user_version i to i + 1.
  * Append only; never edit or renumber a shipped one.
  */
-export const MIGRATIONS: readonly string[] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22];
+export const MIGRATIONS: readonly string[] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23];
 
 /**
  * Nov 14 fork: an early main build shipped v7 = customers.note (no Gemini columns) while
