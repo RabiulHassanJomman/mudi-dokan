@@ -1,0 +1,54 @@
+/**
+ * "নতুন কী এসেছে": the small notice each phone shows once after an app update (Dec 23, user
+ * asked). Pure TS. EVERY UPDATE: append what the shopkeeper will notice to WHATS_NEW (next id,
+ * one or two short Bangla sentences); never renumber. An update with nothing to tell shows
+ * SMALL_FIXES.
+ */
+export interface NewThing {
+  id: number;
+  icon: 'edit' | 'cash' | 'wallet' | 'check';
+  title: string;
+  text: string;
+}
+
+export const WHATS_NEW: readonly NewThing[] = [
+  { id: 1, icon: 'edit', title: 'জিনিসের তালিকা ঠিক করা', text: 'কলম চাপলে প্রতিটা জিনিসের নাম, পরিমাণ আর দাম ঠিক করা যায়।' },
+  { id: 2, icon: 'cash', title: 'প্রতিটা জিনিসের দাম', text: 'জিনিসের সাথে দাম বললে দামও লেখা থাকে। যেমন: চাল ৬০ টাকা, ডাল ৪০ টাকা।' },
+  { id: 3, icon: 'wallet', title: 'সঞ্চয় থেকে খরচ', text: 'বিদ্যুৎ বিল, দোকান ভাড়া আর কর্মচারীর বেতন এখন সঞ্চয় থেকে যাবে। হাতে ক্যাশ কমবে না।' },
+];
+
+export const SMALL_FIXES: NewThing = { id: 0, icon: 'check', title: 'অ্যাপ আপডেট হয়েছে', text: 'ছোটখাটো কিছু ঠিক করা হয়েছে। হিসাব সব আগের মতোই আছে।' };
+
+/** What this phone was last told about: the app's versionCode and the newest thing's id. */
+export interface Seen {
+  code: number;
+  id: number;
+}
+
+/** At most this many in the small notice; the newest win. */
+const MAX = 4;
+
+export const seenNow = (myCode: number, all: readonly NewThing[] = WHATS_NEW): Seen => ({ code: myCode, id: all.reduce((m, n) => Math.max(m, n.id), 0) });
+
+/** What to show now, newest first; [] = nothing (not updated since). `seen` null: updated from an app without this notice. */
+export function whatsNew(seen: Seen | null, myCode: number, all: readonly NewThing[] = WHATS_NEW): NewThing[] {
+  if (seen && myCode <= seen.code) return [];
+  const fresh = all
+    .filter((n) => n.id > (seen?.id ?? 0))
+    .sort((a, b) => b.id - a.id)
+    .slice(0, MAX);
+  return fresh.length ? fresh : [SMALL_FIXES];
+}
+
+/** The saved text → Seen; null when missing or broken. */
+export function readSeen(text: string | null): Seen | null {
+  try {
+    const v = JSON.parse(text ?? 'null') as Partial<Seen> | null;
+    return v && Number.isFinite(v.code) && Number.isFinite(v.id) ? { code: v.code!, id: v.id! } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 🔊 and read aloud when it opens. */
+export const whatsNewWords = (things: readonly NewThing[]): string => `অ্যাপে নতুন কী এসেছে। ${things.map((n) => `${n.title}। ${n.text}`).join(' ')}`;

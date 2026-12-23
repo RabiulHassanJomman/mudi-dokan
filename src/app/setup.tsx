@@ -11,7 +11,8 @@ import { Icon } from '../components/Icon';
 import { NumberPadSheet } from '../components/NumberPadSheet';
 import { Txt } from '../components/Txt';
 import { getSetup, saveDeviceSetup, saveSetup } from '../db/repo';
-import { getDevice, isTutorialSeen, markSetupDone, setDevice, writer } from '../device';
+import { installedVersionCode } from '../../modules/app-update';
+import { getDevice, getWhatsNewSeen, isSetupDone, isTutorialSeen, markSetupDone, markWhatsNewSeen, setDevice, writer } from '../device';
 import {
   DEVICE_NAME_MAX,
   ROLE_BN,
@@ -203,6 +204,8 @@ export default function SetupScreen() {
       // a shop from the cloud keeps its name and opening cash: only this phone's row
       if (joined) await saveDeviceSetup(db, writer(), name, draft.role);
       else await saveSetup(db, writer(), { ...draft, deviceName: name }, businessDate(new Date()));
+      // a new phone: nothing is "new" to it (the notice starts with its first update)
+      if (!isSetupDone() && !getWhatsNewSeen()) markWhatsNewSeen(installedVersionCode());
       markSetupDone();
       setConfirming(false);
       void speak(editing ? 'রাখা হয়েছে।' : 'দোকান চালু হয়েছে।');

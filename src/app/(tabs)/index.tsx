@@ -7,6 +7,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Icon, productIcon, type IconName } from '../../components/Icon';
 import { EntryDetailSheet } from '../../components/EntryDetailSheet';
 import { EntryRow } from '../../components/EntryRow';
+import { WhatsNewNotice } from '../../components/WhatsNewNotice';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { Txt } from '../../components/Txt';
 import { buildLabel } from '../../lib/buildInfo';
@@ -290,6 +291,7 @@ export default function SaleScreen() {
         )}
       </ScrollView>
       {del.sheet}
+      <WhatsNewNotice />
       <EntryDetailSheet entry={detail} onClose={() => setDetail(null)} />
     </SafeAreaView>
   );

@@ -8,6 +8,7 @@ import { randomUUID } from 'expo-crypto';
 import { Storage } from 'expo-sqlite/kv-store';
 
 import type { Writer } from './db/repo';
+import { readSeen, seenNow, type Seen } from './domain/whatsNew';
 
 const KEY_ID = 'device_id';
 const KEY_NAME = 'device_name';
@@ -60,6 +61,11 @@ export const clearSetupDone = () => Storage.removeItemSync(KEY_SETUP);
 const KEY_TUTORIAL = 'tutorial_seen';
 export const isTutorialSeen = () => Storage.getItemSync(KEY_TUTORIAL) === '1';
 export const markTutorialSeen = () => Storage.setItemSync(KEY_TUTORIAL, '1');
+
+/** "নতুন কী এসেছে" (domain/whatsNew): what this phone was last told; null = never. */
+const KEY_WHATS_NEW = 'whats_new_seen';
+export const getWhatsNewSeen = (): Seen | null => readSeen(Storage.getItemSync(KEY_WHATS_NEW));
+export const markWhatsNewSeen = (code: number) => Storage.setItemSync(KEY_WHATS_NEW, JSON.stringify(seenNow(code)));
 
 /** Old বাকি lines read again for their goods, and names learned from saved goods (once per phone). */
 const KEY_BAKI_GOODS = 'baki_goods_reparsed';
