@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Text, type StyleProp, type TextStyle } from 'react-native';
+import { StyleSheet, Text, type StyleProp, type TextStyle } from 'react-native';
 
 import { colors } from '../theme/tokens';
 import { Txt } from './Txt';
@@ -17,11 +17,11 @@ interface Props {
   style?: StyleProp<TextStyle>;
 }
 
-/** The number typed on the in-app NumberPad, with a blinking cursor where the next key goes. */
+/** The number typed on the in-app NumberPad, on the right like a calculator, with a blinking cursor where the next key goes. */
 export function PadText({ typed, placeholder, prefix, size, active = true, style }: Props) {
   const before = prefix ? `${prefix} ` : '';
   return (
-    <Txt size={size} weight="bold" color={typed ? colors.ink : colors.muted} style={style} accessibilityLabel={`${before}${typed || placeholder}`}>
+    <Txt size={size} weight="bold" color={typed ? colors.ink : colors.muted} style={[styles.right, style]} accessibilityLabel={`${before}${typed || placeholder}`}>
       {`${before}${typed}`}
       {/* key: every press shows the cursor at once, then it blinks again */}
       {active ? <Cursor key={typed} /> : null}
@@ -29,6 +29,8 @@ export function PadText({ typed, placeholder, prefix, size, active = true, style
     </Txt>
   );
 }
+
+const styles = StyleSheet.create({ right: { textAlign: 'right' } });
 
 const BLINK_MS = 530;
 /** Not 'transparent': Android reads colour 0 inside a text as "not set" and draws the number's own colour. */
