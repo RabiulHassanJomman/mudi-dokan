@@ -31,6 +31,8 @@ export function PadText({ typed, placeholder, prefix, size, active = true, style
 }
 
 const BLINK_MS = 530;
+/** Not 'transparent': Android reads colour 0 inside a text as "not set" and draws the number's own colour. */
+const HIDDEN = '#ffffff01';
 
 /** Always takes its space (only its colour changes), so the number never moves. */
 function Cursor() {
@@ -39,5 +41,5 @@ function Cursor() {
     const t = setInterval(() => setOn((v) => !v), BLINK_MS);
     return () => clearInterval(t);
   }, []);
-  return <Text style={{ color: on ? colors.sale : 'transparent' }}>|</Text>;
+  return <Text style={{ color: on ? colors.sale : HIDDEN }}>|</Text>;
 }
