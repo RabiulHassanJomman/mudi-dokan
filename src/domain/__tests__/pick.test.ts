@@ -1,5 +1,5 @@
 import { basketFromParse, type ProductInfo } from '../basket';
-import { filterProducts, halfAllowed, pickUnits, pickedCommand, pickText, type PickProduct } from '../pick';
+import { filterProducts, decimalAllowed, pickUnits, pickedCommand, pickText, type PickProduct } from '../pick';
 
 const chal: ProductInfo = { id: 'p1', name: 'চাল', unit: 'kg', sellPricePoisha: 6000, costPricePoisha: 5500 };
 
@@ -14,13 +14,13 @@ describe('unit chips', () => {
   it('no product yet (or a new one): কেজি / গ্রাম / টাকার', () => {
     expect(pickUnits(null)).toEqual(['kg', 'g', 'taka']);
   });
-  it('½ only for units that come in halves', () => {
-    expect(halfAllowed('kg')).toBe(true);
-    expect(halfAllowed('litre')).toBe(true);
-    expect(halfAllowed('dozen')).toBe(true);
-    expect(halfAllowed('g')).toBe(false);
-    expect(halfAllowed('piece')).toBe(false);
-    expect(halfAllowed('taka')).toBe(false);
+  it('the decimal point only for units that come in parts', () => {
+    expect(decimalAllowed('kg')).toBe(true);
+    expect(decimalAllowed('litre')).toBe(true);
+    expect(decimalAllowed('dozen')).toBe(true);
+    expect(decimalAllowed('g')).toBe(false);
+    expect(decimalAllowed('piece')).toBe(false);
+    expect(decimalAllowed('taka')).toBe(false);
   });
 });
 
@@ -54,7 +54,7 @@ describe('pick → command for the confirm card', () => {
       items: [{ product: 'চাল', quantity: { value: 2.5, unit: 'kg' } }],
     });
     expect(p.amount).toBeUndefined();
-    expect(p.raw).toBe('চাল ২½ কেজি');
+    expect(p.raw).toBe('চাল ২.৫ কেজি');
   });
 
   it('টাকার: an amount, the confirm card works out the quantity', () => {

@@ -47,15 +47,11 @@ const isHalf = (n: number) => n > 0 && Math.abs(n * 2 - Math.round(n * 2)) < 1e-
 
 /**
  * A quantity on screen, the same way everywhere (number pad, Pick, confirm card, lists):
- * 2 → "২", 2.5 → "২½", 0.5 → "½", 0.25 → "০.২৫".
+ * 2 → "২", 2.5 → "২.৫", 0.5 → "০.৫", 0.25 → "০.২৫" (decimals, never ½: Dec 25, user asked).
  */
-export function formatQtyNumber(value: number): string {
-  if (!isHalf(value)) return formatNumber(value, 3);
-  const whole = Math.floor(value);
-  return `${whole ? formatNumber(whole, 0) : ''}½`;
-}
+export const formatQtyNumber = (value: number): string => formatNumber(value, 3);
 
-/** 2, kg → "২ কেজি"; 2.5 → "২½ কেজি". */
+/** 2, kg → "২ কেজি"; 2.5 → "২.৫ কেজি". */
 export const formatQty = (value: number, unit: Unit): string => `${formatQtyNumber(value)} ${UNIT_BN[unit]}`;
 
 /** For TTS: 0.5 → "আধা কেজি", 1.5 → "দেড় কেজি", 2.5 → "আড়াই কেজি", 3.5 → "সাড়ে ৩ কেজি". */

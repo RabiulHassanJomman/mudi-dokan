@@ -1,5 +1,5 @@
 /**
- * Build step 4b (pure TS): one quantity format (½), stock words and low-stock,
+ * Build step 4b (pure TS): one quantity format (decimals), stock words and low-stock,
  * closest products (fuzzy + aliases), the home list for every entry type,
  * a customer on a cash sale, choosing a product adds the spoken name as an alias,
  * and what the confirm card says it got (শুনেছি / লিখেছি / বেছে নিয়েছি).
@@ -32,20 +32,20 @@ const P = (name: string, unit: ProductInfo['unit'], sell: number | null, id = `i
   costPricePoisha: null,
 });
 
-describe('one quantity format: ½ on screen, words in speech', () => {
-  it('screen: halves as ½, like the number pad', () => {
-    expect(formatQty(2.5, 'kg')).toBe('২½ কেজি');
-    expect(formatQty(0.5, 'kg')).toBe('½ কেজি');
-    expect(formatQty(12.5, 'litre')).toBe('১২½ লিটার');
+describe('one quantity format: decimals on screen, words in speech', () => {
+  it('screen: halves as .৫, like the number pad', () => {
+    expect(formatQty(2.5, 'kg')).toBe('২.৫ কেজি');
+    expect(formatQty(0.5, 'kg')).toBe('০.৫ কেজি');
+    expect(formatQty(12.5, 'litre')).toBe('১২.৫ লিটার');
     expect(formatQty(2, 'kg')).toBe('২ কেজি');
     expect(formatQty(0.25, 'kg')).toBe('০.২৫ কেজি');
     expect(formatQty(1500, 'g')).toBe('১,৫০০ গ্রাম');
     // the pad and the quantity agree
-    expect(padDisplay('2.5')).toBe('২½');
+    expect(padDisplay('2.5')).toBe('২.৫');
   });
   it('Pick: the button and the log text use the same format', () => {
-    expect(pickText({ product: 'চাল', value: 2.5, mode: 'kg' })).toBe('চাল ২½ কেজি');
-    expect(pickText({ product: 'চাল', value: 0.5, mode: 'kg' })).toBe('চাল ½ কেজি');
+    expect(pickText({ product: 'চাল', value: 2.5, mode: 'kg' })).toBe('চাল ২.৫ কেজি');
+    expect(pickText({ product: 'চাল', value: 0.5, mode: 'kg' })).toBe('চাল ০.৫ কেজি');
     expect(pickText({ product: 'চিনি', value: 100, mode: 'taka' })).toBe('১০০ টাকার চিনি');
   });
   it('speech: আধা / দেড় / আড়াই / সাড়ে', () => {

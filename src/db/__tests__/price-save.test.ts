@@ -30,7 +30,7 @@ it('a বাকি keeps its prices, is still sent to Gemini, and Gemini’s lis
     { product: 'দুধ', quantity: 1, unit: 'piece', unitPrice: null, total: null, price: 95 },
     { product: 'চিনি', quantity: 0.5, unit: 'kg', unitPrice: null, total: null, price: 60 }] });
   e = (await recentEntries(db, 1))[0]!;
-  expect(recentLine(e).detail).toBe('দুধ · ১ পিস · ৳ ৯৫\nচিনি · ½ কেজি · ৳ ৬০');
+  expect(recentLine(e).detail).toBe('দুধ · ১ পিস · ৳ ৯৫\nচিনি · ০.৫ কেজি · ৳ ৬০');
   expect((await listForFix(db, id))!.items.map((i) => i.price)).toEqual([95, 60]);
 });
 

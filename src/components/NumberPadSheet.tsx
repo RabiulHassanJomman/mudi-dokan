@@ -42,7 +42,7 @@ export function NumberPadSheet({ visible, title, prefix, initial, maxDigits = 7,
               {`${prefix ? `${prefix} ` : ''}${padDisplay(s) || '০'}`}
             </Txt>
           </View>
-          <NumberPad allowHalf={false} onKey={(k) => setS((v) => padPress(v, k, { allowHalf: false, maxDigits }))} />
+          <NumberPad allowDecimal={false} onKey={(k) => setS((v) => padPress(v, k, { allowDecimal: false, maxDigits }))} />
           <Pressable
             accessibilityRole="button"
             onPress={() => onDone(padValue(s))}

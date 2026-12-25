@@ -8,26 +8,26 @@ import { Txt } from './Txt';
 
 interface Props {
   onKey: (k: PadKey) => void;
-  /** ½ dimmed and inert when false. */
-  allowHalf?: boolean;
+  /** The decimal point is dimmed and inert when false. */
+  allowDecimal?: boolean;
   keyHeight?: number;
 }
 
-/** PAD_KEYS in rows of three: ১ ২ ৩ / ৪ ৫ ৬ / ৭ ৮ ৯ / ½ ০ ⌫. */
+/** PAD_KEYS in rows of three: ১ ২ ৩ / ৪ ৫ ৬ / ৭ ৮ ৯ / . ০ ⌫. */
 const ROWS: readonly (readonly PadKey[])[] = [0, 3, 6, 9].map((i) => PAD_KEYS.slice(i, i + 3));
 
 /**
- * ১–৯, ½, ০, ⌫ — always 3 × 4, big keys (Pick.dc.html). The layout never changes with the
+ * ১–৯, ., ০, ⌫ — always 3 × 4, big keys (Pick.dc.html). The layout never changes with the
  * screen width, ⚙ › লেখার আকার or the phone's own font size: four explicit rows, each key an
  * equal flex share of its row with a fixed height, and the key labels are not scaled.
  */
-export function NumberPad({ onKey, allowHalf = true, keyHeight = 60 }: Props) {
+export function NumberPad({ onKey, allowDecimal = true, keyHeight = 60 }: Props) {
   return (
     <View style={styles.pad}>
       {ROWS.map((row) => (
         <View key={row.join()} style={styles.row}>
           {row.map((k) => {
-            const off = k === 'half' && !allowHalf;
+            const off = k === 'dot' && !allowDecimal;
             return (
               <Pressable
                 key={k}
@@ -43,7 +43,7 @@ export function NumberPad({ onKey, allowHalf = true, keyHeight = 60 }: Props) {
                 ) : (
                   // fixed: not scaled by ⚙ › লেখার আকার; allowFontScaling off: nor by the phone's font size
                   <Txt size={fontSize.prompt} weight="bold" fixed allowFontScaling={false}>
-                    {k === 'half' ? '½' : toBnDigits(k)}
+                    {k === 'dot' ? '.' : toBnDigits(k)}
                   </Txt>
                 )}
               </Pressable>

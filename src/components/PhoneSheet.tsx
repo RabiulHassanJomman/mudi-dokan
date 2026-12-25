@@ -22,7 +22,7 @@ export function PhoneSheet({ visible, title, initial, onDone, onClose }: Props) 
   useEffect(() => {
     if (visible) setS(initial ?? '');
   }, [visible, initial]);
-  const press = (k: PadKey) => setS((v) => (k === 'back' ? v.slice(0, -1) : k === 'half' || v.length >= 11 ? v : v + k));
+  const press = (k: PadKey) => setS((v) => (k === 'back' ? v.slice(0, -1) : k === 'dot' || v.length >= 11 ? v : v + k));
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -41,7 +41,7 @@ export function PhoneSheet({ visible, title, initial, onDone, onClose }: Props) 
               {s ? toBnDigits(s) : '০১…'}
             </Txt>
           </View>
-          <NumberPad allowHalf={false} onKey={press} />
+          <NumberPad allowDecimal={false} onKey={press} />
           <Pressable accessibilityRole="button" onPress={() => onDone(s || null)} style={({ pressed }) => [styles.ok, pressed && { opacity: 0.85 }]}>
             <Icon name="check" size={30} color={colors.onColor} strokeWidth={2.6} />
             <Txt size={fontSize.button} weight="bold" color={colors.onColor}>

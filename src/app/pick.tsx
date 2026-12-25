@@ -12,7 +12,7 @@ import { knownNames, pickProducts, productAliasMap } from '../db/repo';
 import { padDisplay, padPress, padValue, type PadKey } from '../domain/numpad';
 import {
   filterProducts,
-  halfAllowed,
+  decimalAllowed,
   pickModeLabel,
   pickText,
   pickUnits,
@@ -35,7 +35,7 @@ const HINT_BUY = 'মাল কেনা। ছবি দেখে মাল ব
 
 /**
  * ছবি দেখে বেছে নিন / লিখুন (Pick.dc.html): product grid with search, big number pad
- * with ½, unit chips (কেজি / গ্রাম / টাকার…). Opens from "লিখুন" and when voice fails.
+ * with a decimal point, unit chips (কেজি / গ্রাম / টাকার…). Opens from "লিখুন" and when voice fails.
  * ঠিক আছে goes to the same confirm card as voice; a whole typed command does too.
  */
 export default function PickScreen() {
@@ -79,7 +79,7 @@ export default function PickScreen() {
     const next = pickUnits(c.product?.unit ?? null, buying)[0]!;
     setField('qty');
     setMode(next);
-    if (!halfAllowed(next)) setNum((n) => n.replace(/\.5$/, ''));
+    if (!decimalAllowed(next)) setNum((n) => n.replace(/\..*$/, ''));
     const price = c.product?.sellPricePoisha;
     void speak(
       c.product
@@ -92,14 +92,14 @@ export default function PickScreen() {
 
   const changeMode = (m: PickMode) => {
     setMode(m);
-    if (!halfAllowed(m)) setNum((n) => n.replace(/\.5$/, ''));
+    if (!decimalAllowed(m)) setNum((n) => n.replace(/\..*$/, ''));
     void speak(pickModeLabel(m));
   };
 
   const onKey = (k: PadKey) =>
     field === 'price'
-      ? setPriceNum((n) => padPress(n, k, { allowHalf: false, maxDigits: 7 }))
-      : setNum((n) => padPress(n, k, { allowHalf: halfAllowed(mode), maxDigits: mode === 'taka' ? 6 : 5 }));
+      ? setPriceNum((n) => padPress(n, k, { allowDecimal: false, maxDigits: 7 }))
+      : setNum((n) => padPress(n, k, { allowDecimal: decimalAllowed(mode), maxDigits: mode === 'taka' ? 6 : 5 }));
 
   const value = padValue(num);
   const price = padValue(priceNum);
@@ -208,7 +208,7 @@ export default function PickScreen() {
         </Pressable>
       )}
 
-      <NumberPad onKey={onKey} allowHalf={field === 'qty' && halfAllowed(mode)} keyHeight={buying ? 50 : 56} />
+      <NumberPad onKey={onKey} allowDecimal={field === 'qty' && decimalAllowed(mode)} keyHeight={buying ? 50 : 56} />
 
       <Pressable
         accessibilityRole="button"

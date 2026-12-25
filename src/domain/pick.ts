@@ -41,12 +41,12 @@ export const pickUnits = (unit: Unit | null, purchase = false): PickMode[] => [
   ...(purchase ? [] : (['taka'] as PickMode[])),
 ];
 
-const HALVES = new Set<PickMode>(['kg', 'litre', 'dozen', 'hali', 'bosta']);
-export const halfAllowed = (mode: PickMode) => HALVES.has(mode);
+const DECIMAL_MODES = new Set<PickMode>(['kg', 'litre', 'dozen', 'hali', 'bosta']);
+export const decimalAllowed = (mode: PickMode) => DECIMAL_MODES.has(mode);
 
 export const pickModeLabel = (mode: PickMode) => (mode === 'taka' ? 'টাকার' : UNIT_BN[mode]);
 
-/** "চাল ২½ কেজি", "১০০ টাকার চিনি" — for the log, the button and the "বেছে নিয়েছি" line. */
+/** "চাল ২.৫ কেজি", "১০০ টাকার চিনি" — for the log, the button and the "বেছে নিয়েছি" line. */
 export const pickText = (p: PickedItem) =>
   p.mode === 'taka'
     ? `${formatNumber(p.value)} টাকার ${p.product}`
