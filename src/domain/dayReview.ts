@@ -70,19 +70,32 @@ function entryBlock(r: DayLedgerRow): string[] {
 }
 
 function balanceLine(balancePoisha: number): string {
-  if (balancePoisha > 0) return `মোট বাকি ${formatNumber(balancePoisha / 100)} টাকা।`;
-  if (balancePoisha < 0) return `অগ্রিম আছে ${formatNumber(-balancePoisha / 100)} টাকা।`;
-  return 'এখন কোনো বাকি নেই।';
+  if (balancePoisha > 0) return `*সব মিলিয়ে এখন মোট বাকি আছে: ${formatNumber(balancePoisha / 100)} টাকা*`;
+  if (balancePoisha < 0) return `*এখন কোনো বাকি নেই, অগ্রিম আছে: ${formatNumber(-balancePoisha / 100)} টাকা*`;
+  return '*এখন কোনো বাকি নেই*';
 }
+
+/** "আজকের মোট বাকি নেওয়া: ২৫০ টাকা", and the জমা the same way; a kind with no entry that day has no line. */
+function dayTotals(entries: readonly DayLedgerRow[], day: string): string[] {
+  const line = (kind: DayLedgerRow['kind'], words: string) => {
+    const of = entries.filter((e) => e.kind === kind);
+    return of.length ? [`*${day} ${words}: ${formatNumber(of.reduce((sum, e) => sum + e.amount_poisha, 0) / 100)} টাকা*`] : [];
+  };
+  return [...line('baki', 'মোট বাকি নেওয়া'), ...line('joma', 'মোট জমা দেওয়া')];
+}
+
+/** The message as WhatsApp will show it: without the *…* that makes a line bold there. */
+export const messagePreview = (text: string): string => text.replace(/^\*(.*)\*$/gm, '$1');
 
 /**
  * The day's WhatsApp message for one customer (no name: WhatsApp shows who it's for).
- * `day` = "আজকের" or "১৭ ডিসে এর". A blank line before, between and after the entries.
+ * `day` = "আজকের" or "১৭ ডিসে এর". A blank line before, between and after the entries, then the
+ * day's own বাকি / জমা and all that is owed now, each on a bold line of its own (Dec 25).
  */
 export function dayText(entries: readonly DayLedgerRow[], balancePoisha: number, day: string, shopName?: string | null): string {
   const shop = shopName?.trim();
   const blocks = [...entries].sort((a, b) => a.at - b.at).map((e) => entryBlock(e).join('\n'));
-  return [`${shop ? `${shop} থেকে` : 'দোকান থেকে'} বলছি। ${day} হিসাব:`, ...blocks, `${balanceLine(balancePoisha)} ধন্যবাদ।`].join('\n\n');
+  return [`${shop ? `${shop} থেকে` : 'দোকান থেকে'} বলছি। ${day} হিসাব:`, ...blocks, dayTotals(entries, day).join('\n'), balanceLine(balancePoisha), 'ধন্যবাদ।'].filter(Boolean).join('\n\n');
 }
 
 /** ✏️ boxes for one product, as typed. */

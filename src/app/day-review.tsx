@@ -19,6 +19,7 @@ import {
   dayText,
   inputToItem,
   itemToInput,
+  messagePreview,
   needsCheck,
   rowItems,
   toCheck,
@@ -209,7 +210,7 @@ export default function DayReviewScreen() {
               </Txt>
               <View style={styles.bubble}>
                 <Txt wrap size={fontSize.body} weight="medium">
-                  {text}
+                  {messagePreview(text)}
                 </Txt>
               </View>
               {hasPhone ? (

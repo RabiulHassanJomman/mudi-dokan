@@ -1,4 +1,4 @@
-import { allSent, dayCustomers, dayText, inputLine, inputToItem, itemToInput, needsCheck, rowItems, stepInput, toCheck, type DayLedgerRow } from '../dayReview';
+import { allSent, dayCustomers, dayText, inputLine, inputToItem, itemToInput, messagePreview, needsCheck, rowItems, stepInput, toCheck, type DayLedgerRow } from '../dayReview';
 
 const at = (h: number, m: number) => new Date(2026, 11, 18, h, m).getTime();
 const ITEMS = [
@@ -72,17 +72,27 @@ describe('dayText', () => {
         '',
         'বাকি · বিকাল ৫:০০ · ২০ টাকা',
         '',
-        'মোট বাকি ১,২০০ টাকা। ধন্যবাদ।',
+        '*আজকের মোট বাকি নেওয়া: ২৫০ টাকা*',
+        '*আজকের মোট জমা দেওয়া: ১০০ টাকা*',
+        '',
+        '*সব মিলিয়ে এখন মোট বাকি আছে: ১,২০০ টাকা*',
+        '',
+        'ধন্যবাদ।',
       ].join('\n'),
     );
   });
   it('a list not checked, or "লেখাই থাক", shows the goods as said; nothing owed / paid ahead', () => {
     const e = [row({ items_json: JSON.stringify(ITEMS), review: 'no' })];
     expect(dayText(e, 0, '১৭ ডিসে এর', null)).toBe(
-      'দোকান থেকে বলছি। ১৭ ডিসে এর হিসাব:\n\nবাকি · সকাল ১০:৩৫ · ১৮০ টাকা\n• এক কেজি ময়দা, একটা কোক\n\nএখন কোনো বাকি নেই। ধন্যবাদ।',
+      'দোকান থেকে বলছি। ১৭ ডিসে এর হিসাব:\n\nবাকি · সকাল ১০:৩৫ · ১৮০ টাকা\n• এক কেজি ময়দা, একটা কোক\n\n*১৭ ডিসে এর মোট বাকি নেওয়া: ১৮০ টাকা*\n\n*এখন কোনো বাকি নেই*\n\nধন্যবাদ।',
     );
     expect(dayText([row({ note: null, products: 'চাল, ডাল' })], 100, 'আজকের', null)).toContain('বাকি · সকাল ১০:৩৫ · ১৮০ টাকা\n• চাল, ডাল');
-    expect(dayText([row({ kind: 'joma', note: null })], -5000, 'আজকের', 'দোকান')).toMatch(/অগ্রিম আছে ৫০ টাকা। ধন্যবাদ।$/);
+    const paid = dayText([row({ kind: 'joma', note: null })], -5000, 'আজকের', 'দোকান');
+    expect(paid).toMatch(/\*আজকের মোট জমা দেওয়া: ১৮০ টাকা\*\n\n\*এখন কোনো বাকি নেই, অগ্রিম আছে: ৫০ টাকা\*\n\nধন্যবাদ।$/);
+    expect(paid).not.toContain('মোট বাকি নেওয়া');
+  });
+  it('the preview in the app has no * marks', () => {
+    expect(messagePreview('ক\n*মোট বাকি: ৫ টাকা*\n\n*এখন: ৭ টাকা*')).toBe('ক\nমোট বাকি: ৫ টাকা\n\nএখন: ৭ টাকা');
   });
 });
 
