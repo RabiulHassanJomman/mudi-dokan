@@ -1,4 +1,4 @@
-import { padDisplay, padPress, padValue, type PadKey } from '../numpad';
+import { padDisplay, padOpen, padPress, padType, padValue, type PadKey } from '../numpad';
 
 const press = (keys: PadKey[], opts?: Parameters<typeof padPress>[2]) => keys.reduce((s, k) => padPress(s, k, opts), '');
 
@@ -34,6 +34,23 @@ describe('number pad', () => {
     expect(padPress('0.', 'back')).toBe('');
     expect(padPress('120', 'back')).toBe('12');
     expect(padPress('', 'back')).toBe('');
+  });
+
+  it('opened with an old number: the first digit starts a new one, then digits append', () => {
+    const open = padOpen('300');
+    expect(open).toEqual({ s: '300', fresh: true });
+    const five = padType(open, '5');
+    expect(five).toEqual({ s: '5', fresh: false });
+    expect(padType(five, '0').s).toBe('50');
+    expect(padType(padOpen('2.5'), 'dot').s).toBe('0.');
+  });
+
+  it('⌫ first keeps the old number to edit; a key that is off changes nothing', () => {
+    const cut = padType(padOpen('300'), 'back');
+    expect(cut).toEqual({ s: '30', fresh: false });
+    expect(padType(cut, '5').s).toBe('305');
+    expect(padType(padOpen('300'), 'dot', { allowDecimal: false })).toEqual({ s: '300', fresh: true });
+    expect(padOpen('')).toEqual({ s: '', fresh: false });
   });
 
   it('caps the length', () => {

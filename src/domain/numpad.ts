@@ -29,6 +29,20 @@ export function padPress(s: string, key: PadKey, { allowDecimal = true, maxDigit
   return s + key;
 }
 
+/** What is on the pad; fresh = the old number it opened with, untouched. */
+export interface PadState {
+  s: string;
+  fresh: boolean;
+}
+
+export const padOpen = (s: string): PadState => ({ s, fresh: s !== '' });
+
+/** A press on a pad that may hold an old number: the first digit replaces it, ⌫ edits it. */
+export function padType(p: PadState, key: PadKey, opts: PadOptions = {}): PadState {
+  if (key === 'dot' && opts.allowDecimal === false) return p;
+  return { s: padPress(p.fresh && key !== 'back' ? '' : p.s, key, opts), fresh: false };
+}
+
 export const padValue = (s: string): number | null => (s === '' ? null : parseFloat(s));
 
 /** As typed: "2." → "২.", "2.50" → "২.৫০", "5000" → "৫,০০০". */

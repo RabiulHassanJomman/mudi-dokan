@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 
-import { padDisplay, padPress, padValue } from '../domain/numpad';
+import { padDisplay, padOpen, padType, padValue } from '../domain/numpad';
 import { colors, fontSize, radius, size, spacing } from '../theme/tokens';
 import { Icon } from './Icon';
 import { NumberPad } from './NumberPad';
@@ -21,9 +21,9 @@ interface Props {
 
 /** A number typed on the big pad, in a bottom sheet (Setup cash; later CashCount, price edits). */
 export function NumberPadSheet({ visible, title, prefix, initial, maxDigits = 7, onDone, onClose }: Props) {
-  const [s, setS] = useState('');
+  const [pad, setPad] = useState(padOpen(''));
   useEffect(() => {
-    if (visible) setS(initial === null ? '' : String(Math.round(initial)));
+    if (visible) setPad(padOpen(initial === null ? '' : String(Math.round(initial))));
   }, [visible, initial]);
 
   return (
@@ -39,12 +39,12 @@ export function NumberPadSheet({ visible, title, prefix, initial, maxDigits = 7,
             </Pressable>
           </View>
           <View style={styles.display}>
-            <PadText typed={padDisplay(s)} placeholder="০" prefix={prefix} size={fontSize.amountLg} />
+            <PadText typed={padDisplay(pad.s)} replacing={pad.fresh} placeholder="০" prefix={prefix} size={fontSize.amountLg} />
           </View>
-          <NumberPad allowDecimal={false} onKey={(k) => setS((v) => padPress(v, k, { allowDecimal: false, maxDigits }))} />
+          <NumberPad allowDecimal={false} onKey={(k) => setPad((p) => padType(p, k, { allowDecimal: false, maxDigits }))} />
           <Pressable
             accessibilityRole="button"
-            onPress={() => onDone(padValue(s))}
+            onPress={() => onDone(padValue(pad.s))}
             style={({ pressed }) => [styles.ok, pressed && styles.pressed]}
           >
             <Icon name="check" size={30} color={colors.onColor} strokeWidth={2.6} />
