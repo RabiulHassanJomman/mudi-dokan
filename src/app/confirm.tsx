@@ -799,7 +799,7 @@ export default function ConfirmScreen() {
           onPress={() => void onNo()}
           style={({ pressed }) => [styles.no, pressed && styles.pressed]}
         >
-          <Icon name="close" size={36} color={colors.ink} strokeWidth={2.6} />
+          <Icon name="close" size={28} color={colors.ink} strokeWidth={2.8} />
           <Txt size={fontSize.button} weight="bold">
             না
           </Txt>
@@ -811,7 +811,7 @@ export default function ConfirmScreen() {
           onPress={() => void onYes()}
           style={({ pressed }) => [styles.yes, (!ready || saving) && styles.disabled, pressed && styles.pressed]}
         >
-          <Icon name="check" size={40} color={colors.onColor} strokeWidth={2.8} />
+          <Icon name="check" size={32} color={colors.onColor} strokeWidth={3} />
           <Txt size={fontSize.button} weight="bold" color={colors.onColor}>
             {saving ? 'রাখছি…' : 'হ্যাঁ'}
           </Txt>
@@ -828,7 +828,7 @@ export default function ConfirmScreen() {
         </Pressable>
         {fixing && (
           <Txt size={fontSize.label} weight="bold" color={colors.stock} style={styles.flex}>
-            {'  ঠিক করুন'}
+            লেখা ঠিক করুন
           </Txt>
         )}
         {(basket || entry || state.kind === 'answer' || state.kind === 'undo') && (
@@ -1200,12 +1200,9 @@ function UndoCard({ target }: { target: RecentEntry }) {
 
 function FixBanner() {
   return (
-    <View style={styles.fixBanner}>
-      <Icon name="edit" size={24} color={colors.stock} strokeWidth={2} />
-      <Txt wrap size={fontSize.body} weight="bold" color={colors.stock} style={styles.flex}>
-        আগের লেখা ঠিক করছেন। বদলে হ্যাঁ চাপুন — আগেরটা মুছবে না, পাশে কাটা দাগে থাকবে।
-      </Txt>
-    </View>
+    <Txt size={fontSize.captionLg} weight="bold" color={colors.stock} style={styles.center}>
+      আগেরটা মুছবে না, পাশে কাটা দাগে থাকবে
+    </Txt>
   );
 }
 
@@ -1446,7 +1443,7 @@ const styles = StyleSheet.create({
   queued: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.dark, borderRadius: radius.card, paddingVertical: spacing.sm, paddingHorizontal: spacing.lg },
   queuedPlay: { width: size.iconButton, height: size.iconButton, borderRadius: radius.pill, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   screen: { flex: 1, backgroundColor: colors.bg, padding: spacing.screen, paddingBottom: 18, gap: spacing.md },
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
   back: {
     width: size.iconButton,
     height: size.iconButton,
@@ -1566,23 +1563,25 @@ const styles = StyleSheet.create({
   decide: { flexDirection: 'row', gap: spacing.md },
   no: {
     flex: 1,
-    height: size.bigAction,
+    minHeight: 72,
     borderRadius: radius.section,
     borderWidth: 3,
     borderColor: colors.border,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
+    flexDirection: 'row',
+    gap: spacing.xs,
   },
   yes: {
-    flex: 1.6,
-    height: size.bigAction,
+    flex: 2,
+    minHeight: 72,
     borderRadius: radius.section,
     backgroundColor: colors.sale,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
+    flexDirection: 'row',
+    gap: spacing.xs,
   },
   bigButton: {
     height: 72,
@@ -1611,13 +1610,8 @@ const styles = StyleSheet.create({
   listRowLow: { borderColor: colors.baki },
   nameButton: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs, minHeight: size.minTouch },
   undoCard: { borderColor: colors.bakiBorder, padding: spacing.md },
-  fixBanner: { backgroundColor: colors.stockTint, borderRadius: radius.card, padding: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   voidButton: {
-    height: 64,
-    borderRadius: radius.button,
-    borderWidth: 2,
-    borderColor: colors.bakiBorder,
-    backgroundColor: colors.surface,
+    minHeight: size.iconButton,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

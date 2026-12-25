@@ -1,4 +1,4 @@
-import { allSent, dayCustomers, dayText, inputToItem, itemToInput, needsCheck, rowItems, toCheck, type DayLedgerRow } from '../dayReview';
+import { allSent, dayCustomers, dayText, inputLine, inputToItem, itemToInput, needsCheck, rowItems, stepInput, toCheck, type DayLedgerRow } from '../dayReview';
 
 const at = (h: number, m: number) => new Date(2026, 11, 18, h, m).getTime();
 const ITEMS = [
@@ -104,5 +104,27 @@ describe('✏️ a product (Dec 21: name, quantity, unit; no price per product)'
     expect(inputToItem({ product: ' ', quantity: '', unit: null })).toBe('name');
     expect(inputToItem({ product: 'চাল', quantity: 'দুই', unit: 'kg' })).toBe('quantity');
     expect(inputToItem({ product: 'চাল', quantity: '0', unit: 'kg' })).toBe('quantity');
+  });
+});
+
+describe('✏️ a product as a line, and its − / + (Dec 25)', () => {
+  it('closed line: name, quantity with unit, price', () => {
+    expect(inputLine({ product: 'পোলার চাল', quantity: '১.৫', unit: 'kg', price: '240' })).toEqual({ title: 'পোলার চাল', detail: '১.৫ কেজি', price: '৳ ২৪০', problem: null });
+    expect(inputLine({ product: 'লবণ', quantity: '', unit: 'kg' })).toEqual({ title: 'লবণ', detail: '', price: '—', problem: null });
+    expect(inputLine({ product: 'কলা', quantity: '2', unit: null }).detail).toBe('২');
+  });
+  it('a closed line still shows what is wrong', () => {
+    expect(inputLine({ product: '', quantity: '', unit: null })).toMatchObject({ title: 'নতুন জিনিস', problem: 'নাম নেই' });
+    expect(inputLine({ product: 'চাল', quantity: '0', unit: 'kg' }).problem).toBe('পরিমাণ ঠিক করুন');
+    expect(inputLine({ product: 'চাল', quantity: '1', unit: 'kg', price: 'x' }).problem).toBe('দাম ঠিক করুন');
+  });
+  it('− / + move by the step of the unit and never reach 0', () => {
+    const v = { product: 'চাল', quantity: '১.৫', unit: 'kg' as const, price: '240' };
+    expect(stepInput(v, 1)).toEqual({ ...v, quantity: '২' });
+    expect(stepInput(v, -1).quantity).toBe('১');
+    expect(stepInput({ ...v, quantity: '০.৫' }, -1).quantity).toBe('০.৫');
+    expect(stepInput({ product: 'কলা', quantity: '', unit: null }, 1).quantity).toBe('১');
+    expect(stepInput({ product: 'কলা', quantity: '', unit: null }, -1).quantity).toBe('');
+    expect(stepInput({ product: 'কলা', quantity: '১', unit: 'piece' }, -1).quantity).toBe('১');
   });
 });

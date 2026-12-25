@@ -58,7 +58,7 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods
   const otherSum = priceMismatch(entry);
 
   return (
-    <View style={styles.card}>
+    <View style={ledger ? styles.form : styles.card}>
       {!ledger && (
         <View style={styles.head}>
           <View style={[styles.tile, { backgroundColor: look.tint }]}>
@@ -77,15 +77,20 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods
             <KindToggle label="জমা" icon="cash" on={entry.kind === 'joma'} ink={colors.saleDark} border={colors.sale} tint={colors.saleTint} onPress={() => onChange(withKind(entry, 'joma'))} />
           </View>
           {bad('no_kind') && <Hint text="বাকি না জমা? উপরে বেছে নিন।" />}
-          {entry.kind === 'baki' &&
-            (goodsList ? <GoodsList label="কী কী নিল?">{goodsList}</GoodsList> : <Goods label="কী কী নিল?" text={entry.note} lines={entry.lines} onEdit={onEditGoods} />)}
-          <CustomerPicker
-            label={entry.kind === 'joma' ? 'কার জমা?' : 'কার বাকি?'}
-            name={entry.customerName}
-            ok={entry.customerOk}
-            known={known}
-            onChange={(n, ok) => onChange(withEntryCustomer(entry, n, ok))}
-          />
+          <View style={styles.section}>
+            <CustomerPicker
+              label={entry.kind === 'joma' ? 'কার জমা?' : 'কার বাকি?'}
+              name={entry.customerName}
+              ok={entry.customerOk}
+              known={known}
+              onChange={(n, ok) => onChange(withEntryCustomer(entry, n, ok))}
+            />
+          </View>
+          {entry.kind === 'baki' && (
+            <View style={styles.section}>
+              {goodsList ? <GoodsList label="কী কী নিল?">{goodsList}</GoodsList> : <Goods label="কী কী নিল?" text={entry.note} lines={entry.lines} onEdit={onEditGoods} />}
+            </View>
+          )}
         </>
       )}
 
@@ -178,10 +183,10 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods
         onPress={() => setPad('amount')}
         style={[styles.amount, (bad('no_amount') || (!!l?.amountOnly && bad('no_price'))) && styles.warnBox]}
       >
-        <Txt size={fontSize.body} weight="semibold" color={colors.muted}>
-          {l ? 'মোট' : 'টাকা'}
+        <Txt size={fontSize.label} weight="bold" color={colors.saleDark}>
+          {l || entry.kind === 'baki' ? 'মোট' : 'টাকা'}
         </Txt>
-        <Txt size={fontSize.hero} weight="bold" color={entry.amountPoisha === null ? colors.muted : colors.sale} style={styles.flex}>
+        <Txt size={fontSize.amountLg} weight="bold" color={entry.amountPoisha === null ? colors.muted : colors.sale} style={styles.amountText}>
           {entry.amountPoisha === null ? '৳ ?' : formatTaka(entry.amountPoisha)}
         </Txt>
         <Icon name="keypad" size={26} color={colors.ink2} />
@@ -339,18 +344,21 @@ function Hint({ text }: { text: string }) {
 const styles = StyleSheet.create({
   nameButton: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
   card: { backgroundColor: colors.surface, borderRadius: radius.section, padding: spacing.lg, gap: spacing.md },
+  /** বাকি / জমা: who, what and how much are cards of their own. */
+  form: { gap: spacing.sm },
+  section: { backgroundColor: colors.surface, borderRadius: radius.section, padding: spacing.md },
+  amountText: { flex: 1, textAlign: 'right' },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   tile: { width: size.listTile, height: size.listTile, borderRadius: radius.icon, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
   center: { textAlign: 'center' },
-  toggleRow: { flexDirection: 'row', gap: spacing.sm },
+  toggleRow: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: radius.button, backgroundColor: colors.divider },
   toggle: {
     flex: 1,
-    height: size.bigAction,
-    borderRadius: radius.button,
-    borderWidth: 3,
-    borderColor: colors.divider,
-    backgroundColor: colors.surface,
+    minHeight: 56,
+    borderRadius: radius.tab,
+    borderWidth: 2,
+    borderColor: 'transparent',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -407,7 +415,7 @@ const styles = StyleSheet.create({
   },
   amount: {
     borderRadius: radius.card,
-    backgroundColor: colors.bg,
+    backgroundColor: colors.saleTint,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.xs,
     flexDirection: 'row',

@@ -318,7 +318,7 @@ interface CardProps {
 
 /** One বাকি / জমা: time, amount, and for a বাকি with goods its products and the check buttons. */
 const EDIT_HELP =
-  'প্রতিটা জিনিসের নাম আর পরিমাণ লিখুন, তারপর একক বেছে নিন। ভুল জিনিস পাশের লাল ক্রস চেপে বাদ দিন। শেষে রাখুন চাপুন।';
+  'জিনিসের লাইন চাপলে খোলে। নাম, পরিমাণ, একক আর দাম ঠিক করুন। ভুল জিনিস পাশের লাল ক্রস চেপে বাদ দিন। শেষে রাখুন চাপুন।';
 
 function EntryCard({ r, clip, edit, busy, onEdit, onRows, onCancel, onSaveEdit, onOk, onKeep }: CardProps) {
   const isBaki = r.kind === 'baki';

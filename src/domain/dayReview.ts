@@ -3,10 +3,11 @@
  * বাকি or paid জমা that day: checks (✅ / ✏️) Gemini's product list for each বাকি, sees the
  * WhatsApp message, sends it. Pure TS.
  */
-import { clock12, formatNumber, parseTakaInput, UNIT_BN } from '../lib/bn';
+import { clock12, formatNumber, parseTakaInput, toBnDigits, UNIT_BN } from '../lib/bn';
 import type { Unit } from '../parser/types';
 import type { SplitItem } from '../gemini/split';
 import { splitItems, splitLine } from './goodsSplit';
+import { quantityStep } from './units';
 
 /** One বাকি / জমা of the day, with its customer and Gemini's latest list (if any). */
 export interface DayLedgerRow {
@@ -117,6 +118,29 @@ export function inputToItem(v: ItemInput): SplitItem | 'name' | 'quantity' | 'pr
   const price = pText ? parseTakaInput(pText) : null;
   if (pText && (price === null || price <= 0)) return 'price';
   return { product, quantity: quantityN, unit: quantityN === null ? null : v.unit, unitPrice: null, total: null, ...(price ? { price: price / 100 } : {}) };
+}
+
+/** − / + beside the quantity: one step of its unit (1 when none is chosen); − never goes to 0 or below. */
+export function stepInput(v: ItemInput, dir: 1 | -1): ItemInput {
+  const step = v.unit ? quantityStep(v.unit) : 1;
+  const now = (parseTakaInput(v.quantity) ?? 0) / 100;
+  const next = now + dir * step;
+  return next <= 0 ? v : { ...v, quantity: formatNumber(next, 2).replace(/,/g, '') };
+}
+
+const INPUT_PROBLEM = { name: 'নাম নেই', quantity: 'পরিমাণ ঠিক করুন', price: 'দাম ঠিক করুন' } as const;
+
+/** One product as a closed line: name, "১.৫ কেজি", "৳ ২৪০" (— = no price), and what is wrong with it, if anything. */
+export function inputLine(v: ItemInput): { title: string; detail: string; price: string; problem: string | null } {
+  const item = inputToItem(v);
+  const quantity = v.quantity.trim();
+  const price = v.price?.trim();
+  return {
+    title: v.product.trim() || 'নতুন জিনিস',
+    detail: quantity ? [toBnDigits(quantity), v.unit && UNIT_BN[v.unit]].filter(Boolean).join(' ') : '',
+    price: price ? `৳ ${toBnDigits(price)}` : '—',
+    problem: typeof item === 'string' ? INPUT_PROBLEM[item] : null,
+  };
 }
 
 /** For the unit chips. */

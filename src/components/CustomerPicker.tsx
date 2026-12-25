@@ -4,7 +4,8 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { customerStatus, suggestCustomers } from '../domain/customers';
 import { speak, stopSpeaking } from '../lib/speak';
 import { useVoiceOnce } from '../lib/useVoiceOnce';
-import { colors, fonts, fontSize, radius, spacing } from '../theme/tokens';
+import { colors, fonts, fontSize, radius, size, spacing } from '../theme/tokens';
+import { Avatar } from './Avatar';
 import { Icon } from './Icon';
 import { Txt } from './Txt';
 
@@ -46,20 +47,23 @@ export function CustomerPicker({ label, name, ok, known, onChange }: Props) {
   return (
     <View style={styles.box}>
       <View style={styles.row}>
-        <Txt size={fontSize.label} weight="bold" color={colors.bakiInk}>
-          {label}
-        </Txt>
-        <TextInput
-          value={text}
-          onChangeText={(t) => {
-            setText(t);
-            onChange(t, customerStatus(t, known) === 'known');
-          }}
-          accessibilityLabel="ক্রেতার নাম"
-          placeholder="নাম"
-          placeholderTextColor={colors.muted}
-          style={[styles.input, status === 'unknown' && !ok && styles.inputWarn]}
-        />
+        {!!text.trim() && <Avatar name={text.trim()} size={52} />}
+        <View style={styles.who}>
+          <Txt size={fontSize.captionLg} weight="bold" color={colors.bakiInk}>
+            {label}
+          </Txt>
+          <TextInput
+            value={text}
+            onChangeText={(t) => {
+              setText(t);
+              onChange(t, customerStatus(t, known) === 'known');
+            }}
+            accessibilityLabel="ক্রেতার নাম"
+            placeholder="নাম"
+            placeholderTextColor={colors.muted}
+            style={[styles.input, status === 'unknown' && !ok && styles.inputWarn]}
+          />
+        </View>
         {status === 'known' && <Icon name="check" size={28} color={colors.sale} strokeWidth={2.8} />}
         <Pressable
           accessibilityRole="button"
@@ -124,13 +128,13 @@ function Chip({ label, onPress }: { label: string; onPress: () => void }) {
 const styles = StyleSheet.create({
   box: { gap: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  who: { flex: 1, gap: 2 },
   input: {
-    flex: 1,
-    height: 56,
+    height: size.iconButton,
     borderWidth: 2,
     borderColor: colors.border,
     borderRadius: radius.icon,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     paddingVertical: 0,
     backgroundColor: colors.surface,
     fontFamily: fonts.bold,
