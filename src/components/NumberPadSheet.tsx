@@ -5,6 +5,7 @@ import { padDisplay, padPress, padValue } from '../domain/numpad';
 import { colors, fontSize, radius, size, spacing } from '../theme/tokens';
 import { Icon } from './Icon';
 import { NumberPad } from './NumberPad';
+import { PadText } from './PadText';
 import { Txt } from './Txt';
 
 interface Props {
@@ -38,9 +39,7 @@ export function NumberPadSheet({ visible, title, prefix, initial, maxDigits = 7,
             </Pressable>
           </View>
           <View style={styles.display}>
-            <Txt size={fontSize.amountLg} weight="bold" color={s ? colors.ink : colors.muted}>
-              {`${prefix ? `${prefix} ` : ''}${padDisplay(s) || '০'}`}
-            </Txt>
+            <PadText typed={padDisplay(s)} placeholder="০" prefix={prefix} size={fontSize.amountLg} />
           </View>
           <NumberPad allowDecimal={false} onKey={(k) => setS((v) => padPress(v, k, { allowDecimal: false, maxDigits }))} />
           <Pressable

@@ -6,6 +6,7 @@ import { toBnDigits } from '../lib/bn';
 import { colors, fontSize, radius, size, spacing } from '../theme/tokens';
 import { Icon } from './Icon';
 import { NumberPad } from './NumberPad';
+import { PadText } from './PadText';
 import { Txt } from './Txt';
 
 interface Props {
@@ -37,9 +38,7 @@ export function PhoneSheet({ visible, title, initial, onDone, onClose }: Props) 
             </Pressable>
           </View>
           <View style={styles.display}>
-            <Txt size={fontSize.amount} weight="bold" color={s ? colors.ink : colors.muted}>
-              {s ? toBnDigits(s) : '০১…'}
-            </Txt>
+            <PadText typed={toBnDigits(s)} placeholder="০১…" size={fontSize.amount} />
           </View>
           <NumberPad allowDecimal={false} onKey={press} />
           <Pressable accessibilityRole="button" onPress={() => onDone(s || null)} style={({ pressed }) => [styles.ok, pressed && { opacity: 0.85 }]}>

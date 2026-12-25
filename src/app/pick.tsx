@@ -7,6 +7,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { ListenButton } from '../components/ListenButton';
 import { Icon, productIcon } from '../components/Icon';
 import { NumberPad } from '../components/NumberPad';
+import { PadText } from '../components/PadText';
 import { Txt } from '../components/Txt';
 import { knownNames, pickProducts, productAliasMap } from '../db/repo';
 import { padDisplay, padPress, padValue, type PadKey } from '../domain/numpad';
@@ -169,9 +170,7 @@ export default function PickScreen() {
         onPress={() => setField('qty')}
         style={[styles.qtyRow, buying && field === 'qty' && styles.fieldOn]}
       >
-        <Txt size={fontSize.amount} weight="bold" color={num ? colors.ink : colors.muted} style={styles.flex}>
-          {mode === 'taka' ? `৳ ${padDisplay(num) || '০'}` : padDisplay(num) || '০'}
-        </Txt>
+        <PadText typed={padDisplay(num)} placeholder="০" prefix={mode === 'taka' ? '৳' : undefined} size={fontSize.amount} active={field === 'qty'} style={styles.flex} />
         <View accessibilityRole="radiogroup" accessibilityLabel="একক" style={styles.units}>
           {units.map((m) => (
             <Pressable
@@ -202,9 +201,7 @@ export default function PickScreen() {
           <Txt size={fontSize.body} weight="semibold" color={colors.ink2}>
             মোট দাম
           </Txt>
-          <Txt size={fontSize.amount} weight="bold" color={priceNum ? colors.ink : colors.muted} style={styles.flex}>
-            {`৳ ${padDisplay(priceNum) || '?'}`}
-          </Txt>
+          <PadText typed={padDisplay(priceNum)} placeholder="?" prefix="৳" size={fontSize.amount} active={field === 'price'} style={styles.flex} />
         </Pressable>
       )}
 
