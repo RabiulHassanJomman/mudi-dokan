@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 
-import { padOpen, type PadKey } from '../domain/numpad';
+import type { PadKey } from '../domain/numpad';
 import { toBnDigits } from '../lib/bn';
 import { colors, fontSize, radius, size, spacing } from '../theme/tokens';
 import { Icon } from './Icon';
@@ -19,17 +19,11 @@ interface Props {
 
 /** A phone number on the big pad: digits kept as text (leading ০ stays), up to 11. */
 export function PhoneSheet({ visible, title, initial, onDone, onClose }: Props) {
-  const [{ s, fresh }, setPad] = useState(padOpen(''));
+  const [s, setS] = useState('');
   useEffect(() => {
-    if (visible) setPad(padOpen(initial ?? ''));
+    if (visible) setS(initial ?? '');
   }, [visible, initial]);
-  /** As padType: the first digit replaces the old number, ⌫ edits it. */
-  const press = (k: PadKey) =>
-    setPad((p) => {
-      if (k === 'dot') return p;
-      const old = p.fresh && k !== 'back' ? '' : p.s;
-      return { s: k === 'back' ? old.slice(0, -1) : old.length >= 11 ? old : old + k, fresh: false };
-    });
+  const press = (k: PadKey) => setS((v) => (k === 'back' ? v.slice(0, -1) : k === 'dot' || v.length >= 11 ? v : v + k));
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -44,7 +38,7 @@ export function PhoneSheet({ visible, title, initial, onDone, onClose }: Props) 
             </Pressable>
           </View>
           <View style={styles.display}>
-            <PadText typed={toBnDigits(s)} replacing={fresh} placeholder="০১…" size={fontSize.amount} />
+            <PadText typed={toBnDigits(s)} placeholder="০১…" size={fontSize.amount} />
           </View>
           <NumberPad allowDecimal={false} onKey={press} />
           <Pressable accessibilityRole="button" onPress={() => onDone(s || null)} style={({ pressed }) => [styles.ok, pressed && { opacity: 0.85 }]}>
