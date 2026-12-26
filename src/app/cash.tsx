@@ -13,7 +13,7 @@ import { Txt } from '../components/Txt';
 import { cashDay, dayLedger, daySavings, daySent, historyRows, savingsBalance, setDaySavings, type CashDay } from '../db/repo';
 import { allSent, dayCustomers, toCheck } from '../domain/dayReview';
 import { writer } from '../device';
-import { addDays, cashRows, type CashRowKey, cashWords, dayStart, gapOf, savingsAsk, savingsAt, savingsLeft, savingsWords, today } from '../domain/cash';
+import { addDays, cashRows, type CashRowKey, cashWords, dayStart, gapOf, savingsAsk, savingsAt, savingsLeft, savingsOut, savingsWords, today } from '../domain/cash';
 import { buildHistory, historyLine, matchesFilter, type HistoryItem } from '../domain/history';
 import { dayLabel, formatTaka, toBnDigits } from '../lib/bn';
 import { speak, stopSpeaking } from '../lib/speak';
@@ -117,6 +117,8 @@ export default function CashScreen() {
     }
   };
 
+  /** খরচ and মাল কেনা paid from সঞ্চয় that day. */
+  const paidOut = day ? savingsOut(day.flows) : 0;
   const rows = day ? cashRows(day.openingPoisha, day.source, day.flows) : [];
   // the count against the cash at that moment: sales after দিন শেষ are not a gap
   const gap = day?.close && day.closing ? gapOf(day.close.counted_cash_poisha, day.closing.expectedPoisha) : null;
@@ -212,7 +214,7 @@ export default function CashScreen() {
           accessibilityRole="button"
           accessibilityLabel={`${savingsWords(label, saved)} বদলাতে চাপুন`}
           onPress={() => {
-            void speak(`${savingsWords(label, saved)} ${savingsLeft(left, day?.flows.savingsPaid ?? 0).replace('\n', '। ').replace(/৳ (\S+)/g, '$1 টাকা')}।`);
+            void speak(`${savingsWords(label, saved)} ${savingsLeft(left, paidOut).replace('\n', '। ').replace(/৳ (\S+)/g, '$1 টাকা')}।`);
             setPad(true);
           }}
           style={({ pressed }) => [styles.savings, pressed && styles.pressed]}
@@ -225,7 +227,7 @@ export default function CashScreen() {
               {`${label} সঞ্চয়`}
             </Txt>
             <Txt wrap size={fontSize.captionLg} weight="medium" color={colors.ink2}>
-              {savingsLeft(left, day?.flows.savingsPaid ?? 0)}
+              {savingsLeft(left, paidOut)}
             </Txt>
           </View>
           <Txt size={fontSize.button} weight="bold" color={colors.stock}>
@@ -295,7 +297,7 @@ export default function CashScreen() {
                 style={styles.outRow}
               >
                 <Txt size={fontSize.body} weight="medium" style={styles.flex}>
-                  {i.kind === 'expense' && i.note ? `${what} · ${i.note}` : what}
+                  {(i.kind === 'expense' || i.kind === 'purchase') && i.note ? `${what} · ${i.note}` : what}
                 </Txt>
                 <Txt size={fontSize.body} weight="bold">
                   {formatTaka(i.amount_poisha)}

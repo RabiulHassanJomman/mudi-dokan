@@ -31,6 +31,7 @@ const flows = (f: Partial<CashFlows> = {}): CashFlows => ({
   expenses: 0,
   savingsPaid: 0,
   cashPurchases: 0,
+  savingsPurchases: 0,
   withdrawals: 0,
   cashAdjust: 0,
   savings: 0,

@@ -46,7 +46,10 @@ export interface CashFlows {
   expenses: number;
   /** খরচ paid from সঞ্চয় (domain/savingsCost): not in expenses, never touches the cash. */
   savingsPaid: number;
+  /** মাল কেনা paid in cash. */
   cashPurchases: number;
+  /** মাল কেনা paid from সঞ্চয় (chosen on the card): not in cashPurchases, never touches the cash. */
+  savingsPurchases: number;
   withdrawals: number;
   /** হাতে ক্যাশ set by hand (domain/adjust): the differences, + or −. */
   cashAdjust: number;
@@ -54,7 +57,10 @@ export interface CashFlows {
   savings: number;
 }
 
-export const ZERO_FLOWS: CashFlows = { sales: 0, cashSales: 0, bakiGiven: 0, joma: 0, expenses: 0, savingsPaid: 0, cashPurchases: 0, withdrawals: 0, cashAdjust: 0, savings: 0 };
+export const ZERO_FLOWS: CashFlows = { sales: 0, cashSales: 0, bakiGiven: 0, joma: 0, expenses: 0, savingsPaid: 0, cashPurchases: 0, savingsPurchases: 0, withdrawals: 0, cashAdjust: 0, savings: 0 };
+
+/** All that was paid from সঞ্চয়: খরচ and মাল কেনা. */
+export const savingsOut = (f: CashFlows) => f.savingsPaid + f.savingsPurchases;
 
 /** Cash in minus cash out. */
 export const netCash = (f: CashFlows) => f.cashSales + f.joma - f.expenses - f.cashPurchases - f.withdrawals + f.cashAdjust - f.savings;
@@ -223,7 +229,9 @@ export function settleDay(sales: number, baki: number, joma: number): { sales: n
 export function daySummaryWords(f: CashFlows, expectedPoisha: number, day: { sales: number; baki: number } = { sales: f.sales, baki: f.bakiGiven }): string {
   let s = `আজ বিক্রি ${say(day.sales)} টাকা। বাকি দিলাম ${say(day.baki)}। জমা পেলাম ${say(f.joma)}। খরচ ${say(f.expenses + f.savingsPaid)}।`;
   if (f.savingsPaid) s += ` এর মধ্যে সঞ্চয় থেকে ${say(f.savingsPaid)}।`;
-  if (f.cashPurchases) s += ` মাল কেনা ${say(f.cashPurchases)}।`;
+  const bought = f.cashPurchases + f.savingsPurchases;
+  if (bought) s += ` মাল কেনা ${say(bought)}।`;
+  if (f.savingsPurchases) s += ` এর মধ্যে সঞ্চয় থেকে ${say(f.savingsPurchases)}।`;
   if (f.withdrawals) s += ` মালিক নিল ${say(f.withdrawals)}।`;
   if (f.cashAdjust) s += ` হাতে ক্যাশ ঠিক করে ${say(Math.abs(f.cashAdjust))} ${f.cashAdjust < 0 ? 'কমানো' : 'বাড়ানো'}।`;
   if (f.savings) s += ` সঞ্চয় ${say(f.savings)}।`;

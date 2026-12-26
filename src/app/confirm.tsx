@@ -43,6 +43,7 @@ import {
   entryFromFixed,
   entryFromParse,
   entryReadback,
+  isPurchase,
   fixedAsParsed,
   renamePurchaseProduct,
   type EntryDraft,
@@ -769,6 +770,8 @@ export default function ConfirmScreen() {
     setBasket(next);
   };
   const editEntry = (next: EntryDraft) => {
+    // মাল কেনা: হাতে ক্যাশ / সঞ্চয় tapped (a খরচ's follows its item as it is typed: not read)
+    if (isPurchase(next) && !!next.fromSavings !== !!entry?.fromSavings) void speak(next.fromSavings ? 'সঞ্চয় থেকে যাবে।' : 'হাতে ক্যাশ থেকে যাবে।');
     setEntry(next);
   };
   const ready = state.kind === 'undo' ? !!state.target : entry ? canSaveEntry(entry) : basket ? canSave(basket) : false;

@@ -455,6 +455,14 @@ export async function saveBasket(
 const ENTRY_TABLE = { baki: 'ledger', joma: 'ledger', expense: 'expenses', owner_withdrawal: 'owner_withdrawals', purchase: 'purchases', goods_sale: 'sales', goods_purchase: 'purchases' } as const;
 
 /**
+ * মাল কেনা paid from সঞ্চয় is stored as paid_cash = 0 with no supplier (party_id). No new column: a phone
+ * on an older version already keeps such a row whole and leaves হাতে ক্যাশ alone. Supplier credit
+ * (মহাজন, Phase 3) will have a party_id. `pu` = the purchases row.
+ */
+const BOUGHT_FROM_SAVINGS = 'pu.paid_cash = 0 AND pu.party_id IS NULL';
+const paidCash = (d: EntryDraft) => (d.fromSavings ? 0 : 1);
+
+/**
  * Saves a confirmed non-sale entry in one transaction with its voice log outcome
  * (final summary, edits, confirmed intent). A purchase creates a new product, and
  * a said/typed sell price becomes the product's selling price; the average cost is
@@ -501,7 +509,7 @@ export async function saveEntry(db: Db, w: Writer, d: EntryDraft, voiceLogId: st
         buy_price_poisha: 0,
         sell_price_poisha: null,
         total_poisha: amount,
-        paid_cash: 1,
+        paid_cash: paidCash(d),
         note: savedGoods(d, d.note),
         ...entry(),
       });
@@ -522,7 +530,7 @@ export async function saveEntry(db: Db, w: Writer, d: EntryDraft, voiceLogId: st
         spoken_unit: l.unitWarning ? l.unit : null,
         sell_price_poisha: l.sellPricePoisha,
         total_poisha: amount,
-        paid_cash: 1, // supplier credit (মহাজন) is Phase 3
+        paid_cash: paidCash(d),
         ...entry(),
       });
     }
@@ -748,7 +756,7 @@ export const recentEntries = (db: Db, limit = 3) =>
        SELECT 'owner_withdrawal', o.id, COALESCE(o.person, 'মালিক'), 0, NULL, NULL, o.amount_poisha, 0, NULL, ${CLIP_SQL}, o.at, NULL, NULL, NULL
        FROM v_owner_withdrawals o LEFT JOIN voice_logs v ON v.id = o.voice_log_id
      UNION ALL
-       SELECT 'purchase', pu.id, COALESCE(pu.note, p.name), 0, NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, pu.at, NULL, (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = pu.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1), (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END FROM v_goods_splits g WHERE g.ledger_id = pu.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1)
+       SELECT 'purchase', pu.id, COALESCE(pu.note, p.name), 0, NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, pu.at, CASE WHEN ${BOUGHT_FROM_SAVINGS} THEN '${FROM_SAVINGS}' END, (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = pu.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1), (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END FROM v_goods_splits g WHERE g.ledger_id = pu.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1)
        FROM v_purchases pu JOIN products p ON p.id = pu.product_id
        LEFT JOIN voice_logs v ON v.id = pu.voice_log_id
      )
@@ -803,10 +811,11 @@ export async function cashFlows(db: Db, start: number, end: number): Promise<Cas
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_expenses WHERE paid_from IS NULL AND at >= ? AND at < ?) AS expenses,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_expenses WHERE paid_from = 'savings' AND at >= ? AND at < ?) AS savingsPaid,
        (SELECT COALESCE(SUM(total_poisha), 0) FROM v_purchases WHERE paid_cash = 1 AND at >= ? AND at < ?) AS cashPurchases,
+       (SELECT COALESCE(SUM(pu.total_poisha), 0) FROM v_purchases pu WHERE ${BOUGHT_FROM_SAVINGS} AND at >= ? AND at < ?) AS savingsPurchases,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_owner_withdrawals WHERE at >= ? AND at < ?) AS withdrawals,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_adjustments WHERE target = 'cash' AND at >= ? AND at < ?) AS cashAdjust,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_savings WHERE at >= ? AND at < ?) AS savings`,
-    ...Array.from({ length: 12 }, () => [start, end]).flat(),
+    ...Array.from({ length: 13 }, () => [start, end]).flat(),
   );
   return r ?? { ...ZERO_FLOWS };
 }
@@ -896,11 +905,13 @@ export async function setDaySavings(db: Db, w: Writer, date: string, amountPoish
   return out;
 }
 
-/** What is left in সঞ্চয় just before `end`: all put aside so far − the খরচ paid from it (minus = more was paid). */
+/** What is left in সঞ্চয় just before `end`: all put aside so far − the খরচ and মাল কেনা paid from it (minus = more was paid). */
 export async function savingsBalance(db: Db, end: number): Promise<number> {
   const r = await db.getFirstAsync<{ n: number }>(
     `SELECT (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_savings WHERE at < ?)
-       - (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_expenses WHERE paid_from = 'savings' AND at < ?) AS n`,
+       - (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_expenses WHERE paid_from = 'savings' AND at < ?)
+       - (SELECT COALESCE(SUM(pu.total_poisha), 0) FROM v_purchases pu WHERE ${BOUGHT_FROM_SAVINGS} AND at < ?) AS n`,
+    end,
     end,
     end,
   );
@@ -1105,7 +1116,7 @@ export const historyRows = (db: Db, start: number, end: number) =>
        FROM owner_withdrawals o LEFT JOIN voice_logs v ON v.id = o.voice_log_id
      UNION ALL
        SELECT 'purchases', pu.id, pu.corrects_id, pu.voided, COALESCE(pu.entry_at, pu.created_at), pu.created_at,
-              NULL, NULL, NULL, NULL, COALESCE(pu.note, p.name), NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, NULL, pu.device_id, NULL, (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = pu.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1), (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END FROM v_goods_splits g WHERE g.ledger_id = pu.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1)
+              NULL, NULL, NULL, NULL, COALESCE(pu.note, p.name), NULLIF(pu.quantity, 0), CASE WHEN pu.quantity > 0 THEN COALESCE(pu.spoken_unit, p.unit) END, pu.total_poisha, 0, NULL, ${CLIP_SQL}, NULL, pu.device_id, CASE WHEN ${BOUGHT_FROM_SAVINGS} THEN '${FROM_SAVINGS}' END, (SELECT ${SHOWN_LIST} FROM v_goods_splits g WHERE g.ledger_id = pu.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1), (SELECT CASE WHEN g.items_json = '[]' THEN 'empty' WHEN g.review IS NULL THEN 'review' ELSE g.review END FROM v_goods_splits g WHERE g.ledger_id = pu.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1)
        FROM purchases pu JOIN products p ON p.id = pu.product_id LEFT JOIN voice_logs v ON v.id = pu.voice_log_id
      UNION ALL
        SELECT 'adjustments', a.id, a.corrects_id, a.voided, COALESCE(a.entry_at, a.created_at), a.created_at,
@@ -1306,7 +1317,7 @@ export async function entryForFix(db: Db, table: FixTable, id: string): Promise<
     spoken_unit: (r.spoken_unit as Unit | undefined) ?? null,
     buy_price_poisha: (r.buy_price_poisha as number | undefined) ?? null,
     sell_price_poisha: (r.sell_price_poisha as number | undefined) ?? null,
-    paid_from: (r.paid_from as string | undefined) ?? null,
+    paid_from: table === 'purchases' ? (r.paid_cash === 0 && !r.party_id ? 'savings' : null) : ((r.paid_from as string | undefined) ?? null),
   };
 }
 
@@ -1350,7 +1361,7 @@ export async function saveEntryFix(db: Db, w: Writer, s: StoredEntry, d: EntryDr
       const customerId = d.customerName ? await findOrCreateCustomer(db, w, d.customerName) : null;
       changes = { customer_id: customerId, sell_price_poisha: d.amountPoisha, amount_poisha: d.amountPoisha, note: d.note };
     } else if (d.kind === 'goods_purchase') {
-      changes = { total_poisha: d.amountPoisha, note: d.note };
+      changes = { total_poisha: d.amountPoisha, note: d.note, paid_cash: paidCash(d) };
     } else {
       const l = d.purchase!;
       const stored = storedPurchase(l);
@@ -1368,6 +1379,7 @@ export async function saveEntryFix(db: Db, w: Writer, s: StoredEntry, d: EntryDr
         spoken_unit: l.unitWarning ? l.unit : null,
         sell_price_poisha: l.sellPricePoisha,
         total_poisha: d.amountPoisha,
+        paid_cash: paidCash(d),
       };
     }
     if (Object.entries(changes).every(([k, v]) => old[k] === v)) return;

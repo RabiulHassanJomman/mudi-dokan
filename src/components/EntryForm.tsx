@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import {
   KIND_BN,
+  isPurchase,
   priceMismatch,
   setBuyPrice,
   setEntryAmount,
@@ -11,6 +12,7 @@ import {
   setSellPrice,
   stepPurchase,
   withEntryCustomer,
+  withFromSavings,
   withKind,
   type EntryDraft,
 } from '../domain/entry';
@@ -197,6 +199,18 @@ export function EntryForm({ entry, known, onChange, onRenameProduct, onEditGoods
         <Txt wrap size={fontSize.captionLg} weight="bold" color={colors.ink2}>
           মোট বলা হয়নি, দাম যোগ করে বসানো
         </Txt>
+      )}
+
+      {isPurchase(entry) && (
+        <View style={styles.fieldRow}>
+          <Txt size={fontSize.label} weight="bold">
+            টাকা কোথা থেকে যাবে?
+          </Txt>
+          <View accessibilityRole="radiogroup" accessibilityLabel="টাকা কোথা থেকে যাবে" style={styles.toggleRow}>
+            <KindToggle label="হাতে ক্যাশ" icon="cash" on={!entry.fromSavings} ink={colors.saleDark} border={colors.sale} tint={colors.saleTint} onPress={() => onChange(withFromSavings(entry, false))} />
+            <KindToggle label="সঞ্চয়" icon="wallet" on={!!entry.fromSavings} ink={colors.stock} border={colors.stock} tint={colors.stockTint} onPress={() => onChange(withFromSavings(entry, true))} />
+          </View>
+        </View>
       )}
 
       <NumberPadSheet

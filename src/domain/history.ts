@@ -172,7 +172,7 @@ export function buildHistory(rows: readonly RawEntry[]): HistoryItem[] {
         customer: null,
         audio_path: latest.audio_path,
         created_at: latest.at,
-        note: table === 'ledger' || table === 'expenses' ? (latest.note ?? null) : null,
+        note: table !== 'owner_withdrawals' ? (latest.note ?? null) : null,
         items_json: table === 'owner_withdrawals' ? null : (latest.items_json ?? null),
         split_state: table === 'owner_withdrawals' ? null : (latest.split_state ?? null),
         voided: !!latest.voided,

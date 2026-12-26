@@ -13,7 +13,7 @@ import Svg, { Line, Path, Text as SvgText } from "react-native-svg";
 import { Icon } from "./Icon";
 import { Txt } from "./Txt";
 import { cashFlows, historyRows, savingsIn } from "../db/repo";
-import { today } from "../domain/cash";
+import { savingsOut, today } from "../domain/cash";
 import { buildHistory } from "../domain/history";
 import {
   addMonths,
@@ -88,7 +88,7 @@ export function MonthView({
           ym,
           now,
           await savingsIn(db, start, end),
-          (await cashFlows(db, start, end)).savingsPaid,
+          savingsOut(await cashFlows(db, start, end)),
         );
         if (!alive) return;
         setS(sum);

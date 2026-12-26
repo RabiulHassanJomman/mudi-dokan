@@ -83,7 +83,7 @@ export interface MonthSummary {
   avgPoisha: number;
   /** সঞ্চয় over the month. */
   savingsPoisha: number;
-  /** খরচ paid from সঞ্চয় in the month. */
+  /** খরচ and মাল কেনা paid from সঞ্চয় in the month. */
   savingsPaidPoisha: number;
 }
 

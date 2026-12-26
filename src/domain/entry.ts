@@ -69,7 +69,7 @@ export interface EntryDraft {
   lines?: { goods: string; pricePoisha: number | null }[];
   /** No total was said: amountPoisha is the prices added up. */
   summed?: boolean;
-  /** খরচ paid from সঞ্চয়, not হাতে ক্যাশ (domain/savingsCost); a saved one keeps what it was. */
+  /** Paid from সঞ্চয়, not হাতে ক্যাশ. খরচ: by its item (domain/savingsCost); মাল কেনা: chosen on the card (withFromSavings). A saved one keeps what it was. */
   fromSavings?: boolean;
   problems: EntryProblem[];
 }
@@ -248,6 +248,14 @@ const goodsTidy = (t: string) =>
     .map((g) => g.replace(/\s+/g, ' ').trim())
     .filter(Boolean)
     .join(', ');
+/** মাল কেনা, both sorts: the card asks where its money comes from. */
+export const isPurchase = (d: EntryDraft): boolean => d.kind === 'purchase' || d.kind === 'goods_purchase';
+/** The card's হাতে ক্যাশ / সঞ্চয় choice; only a মাল কেনা has it. */
+export function withFromSavings(d: EntryDraft, on: boolean): EntryDraft {
+  if (!isPurchase(d)) return d;
+  const { fromSavings: _, ...rest } = d;
+  return finalize(on ? { ...rest, fromSavings: true } : rest);
+}
 export const setEntryPerson =(d: EntryDraft, person: string): EntryDraft => finalize({ ...d, person: person.trim() || null });
 
 const purchaseTotal = (l: PurchaseLine) => (l.quantity && l.buyPricePoisha !== null ? Math.round(l.quantity * l.buyPricePoisha) : null);
@@ -386,6 +394,7 @@ export function entryReadback(d: EntryDraft): string {
     let s = `কেনা${d.note ? `: ${goodsWords(d, d.note)}` : ''}${d.amountPoisha !== null ? `, ${taka(d.amountPoisha)}` : ''}।${sumWords(d)}`;
     if (has('no_product')) s += ' কী কী মাল?';
     else if (has('no_amount')) s += ' কত টাকা?';
+    else if (d.fromSavings) s += ' সঞ্চয় থেকে যাবে।';
     return s + end;
   }
   const l = d.purchase!;
@@ -393,6 +402,7 @@ export function entryReadback(d: EntryDraft): string {
     let s = `কেনা: ${l.productName ?? 'মাল'}${d.amountPoisha !== null ? `, ${taka(d.amountPoisha)}` : ''}।`;
     if (has('no_product')) s += ' কোন মাল?';
     else if (has('no_price')) s += ' কত টাকা?';
+    else if (d.fromSavings) s += ' সঞ্চয় থেকে যাবে।';
     return s + end;
   }
   const unit = UNIT_BN[l.unit];
@@ -404,6 +414,7 @@ export function entryReadback(d: EntryDraft): string {
   if (has('no_product')) s += ' কোন মাল?';
   else if (has('no_quantity')) s += ' কতটুকু?';
   else if (has('no_price')) s += ' কেনা দাম কত?';
+  else if (d.fromSavings) s += ' সঞ্চয় থেকে যাবে।';
   return s + end;
 }
 

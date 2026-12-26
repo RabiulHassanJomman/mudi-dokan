@@ -74,7 +74,7 @@ export interface StoredEntry {
   spoken_unit: Unit | null;
   buy_price_poisha: number | null;
   sell_price_poisha: number | null;
-  /** খরচ: 'savings' = paid from সঞ্চয় (v23). */
+  /** খরচ (v23) and মাল কেনা (its paid_cash = 0): 'savings' = paid from সঞ্চয়. */
   paid_from?: string | null;
 }
 

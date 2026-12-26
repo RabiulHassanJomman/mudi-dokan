@@ -95,14 +95,17 @@ export function recentLine(e: RecentEntry): RecentLine {
       return { title: e.title, detail: e.note ? `খরচ · ${e.note}` : 'খরচ', badge: 'খরচ', words: `খরচ: ${e.title}, ${money}${e.note ? `, ${e.note}` : ''}।` };
     case 'owner_withdrawal':
       return { title: e.title, detail: 'মালিক নিল', badge: 'মালিক নিল', words: `${e.title} নিল ${money}।` };
-    case 'purchase':
-      if (items) return { title: 'মাল কেনা', detail: items.map(splitLine).join('\n'), badge: 'কেনা', words: `কেনা: ${splitWords(items)}, ${money}।` };
+    case 'purchase': {
+      // note = "সঞ্চয় থেকে", as for a খরচ
+      const from = e.note ? `, ${e.note}` : '';
+      if (items) return { title: 'মাল কেনা', detail: [...items.map(splitLine), ...(e.note ? [e.note] : [])].join('\n'), badge: 'কেনা', words: `কেনা: ${splitWords(items)}, ${money}${from}।` };
       return {
         title: e.title,
-        detail: qty ? `কেনা · ${qty}` : 'কেনা',
+        detail: ['কেনা', qty, e.note].filter(Boolean).join(' · '),
         badge: 'কেনা',
-        words: `কেনা: ${e.title}${sayQty ? ` ${sayQty}` : ''}, ${money}।`,
+        words: `কেনা: ${e.title}${sayQty ? ` ${sayQty}` : ''}, ${money}${from}।`,
       };
+    }
     case 'cash_adjust':
     case 'sales_adjust': {
       const l = adjustLine(e.kind === 'cash_adjust' ? 'cash' : 'sales', e.from_poisha ?? 0, e.amount_poisha);

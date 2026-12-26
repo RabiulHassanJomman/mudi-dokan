@@ -15,7 +15,7 @@ const taka = (p: number) => `${toBnDigits(Math.round(p) / 100)} টাকা`;
 
 export interface BoughtLine {
   title: string;
-  /** Quantity (when one was said) and the 12-hour time: "৫০ কেজি · সকাল ১১:০০". */
+  /** Quantity (when one was said), the 12-hour time and "সঞ্চয় থেকে" when paid from it: "৫০ কেজি · সকাল ১১:০০". */
   detail: string;
   amount: string;
   /** What tapping the row says: "আলু, ৩০০ টাকা, বিকাল ৫টা ৩০ মিনিটে।" */
@@ -27,9 +27,9 @@ export function boughtLine(i: HistoryItem): BoughtLine {
   const hasQty = i.quantity !== null && i.unit !== null;
   return {
     title: i.title,
-    detail: hasQty ? `${formatQty(i.quantity!, i.unit!)} · ${time}` : time,
+    detail: [hasQty ? formatQty(i.quantity!, i.unit!) : null, time, i.note].filter(Boolean).join(' · '),
     amount: formatTaka(i.amount_poisha),
-    words: `${i.title}${hasQty ? ` ${spokenQty(i.quantity!, i.unit!)}` : ''}, ${taka(i.amount_poisha)}, ${spokenClock12(i.created_at)}।`,
+    words: `${i.title}${hasQty ? ` ${spokenQty(i.quantity!, i.unit!)}` : ''}, ${taka(i.amount_poisha)}, ${spokenClock12(i.created_at)}${i.note ? `, ${i.note}` : ''}।`,
   };
 }
 
