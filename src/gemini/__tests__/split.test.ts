@@ -38,6 +38,18 @@ describe('splitRequest', () => {
       expect(sys).toMatch(/টাকা করে/);
     }
   });
+  it('pack size, count and kind are kept, বক্স is a unit (Dec 26); examples name no real product (Gemini copied one into a list)', () => {
+    for (const audio of [null, AUDIO]) {
+      const r = splitRequest('m', { ...input, audio });
+      const sys = r.systemInstruction.parts[0]!.text;
+      expect(sys).toMatch(/Pack size and count/);
+      expect(sys).toMatch(/box \(বক্স/);
+      expect(sys).toMatch(/only one amount is said for a product it is always the quantity/);
+      expect(sys).not.toMatch(/সাবান|ফ্রেশ|রূপচাঁদা/);
+      expect(JSON.stringify(r.generationConfig.responseJsonSchema)).toContain('"box"');
+    }
+    expect(readSplit({ items: [{ product: 'ফোনডালো ছোট', quantity: 2, unit: 'box', price: null }] })).toEqual([{ product: 'ফোনডালো ছোট', quantity: 2, unit: 'box', unitPrice: null, total: null }]);
+  });
   it('no "said" line when nothing was said or it is just the goods', () => {
     expect(splitRequest('m', { ...input, said: null }).contents[0]!.parts[0]!.text).not.toContain('said:');
     expect(splitRequest('m', { ...input, said: input.goods }).contents[0]!.parts[0]!.text).not.toContain('said:');

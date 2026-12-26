@@ -3,8 +3,7 @@
  * বাকি or paid জমা that day: checks (✅ / ✏️) Gemini's product list for each বাকি, sees the
  * WhatsApp message, sends it. Pure TS.
  */
-import { clock12, formatNumber, parseTakaInput, toBnDigits, UNIT_BN } from '../lib/bn';
-import type { Unit } from '../parser/types';
+import { clock12, formatNumber, parseTakaInput, toBnDigits, UNIT_BN, type GoodsUnit } from '../lib/bn';
 import type { SplitItem } from '../gemini/split';
 import { splitItems, splitLine } from './goodsSplit';
 import { quantityStep } from './units';
@@ -102,7 +101,7 @@ export function dayText(entries: readonly DayLedgerRow[], balancePoisha: number,
 export interface ItemInput {
   product: string;
   quantity: string;
-  unit: Unit | null;
+  unit: GoodsUnit | null;
   /** Taka for this product; empty / absent = none said. */
   price?: string;
 }
@@ -157,10 +156,10 @@ export function inputLine(v: ItemInput): { title: string; detail: string; price:
 }
 
 /** For the unit chips. */
-export const UNIT_CHOICES: readonly { unit: Unit; label: string }[] = (
-  ['kg', 'g', 'litre', 'ml', 'piece', 'packet', 'dozen', 'hali', 'bosta'] as const
+export const UNIT_CHOICES: readonly { unit: GoodsUnit; label: string }[] = (
+  ['kg', 'g', 'litre', 'ml', 'piece', 'packet', 'dozen', 'hali', 'bosta', 'box'] as const
 ).map((unit) => ({ unit, label: UNIT_BN[unit] }));
 
 /** The unit chips with the selected one first, so it is seen without scrolling (Dec 22). */
-export const unitChoicesFor = (selected: Unit | null) =>
+export const unitChoicesFor = (selected: GoodsUnit | null) =>
   [...UNIT_CHOICES].sort((a, b) => Number(b.unit === selected) - Number(a.unit === selected));

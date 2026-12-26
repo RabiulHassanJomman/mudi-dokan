@@ -18,7 +18,10 @@ export function formatNumber(n: number, maxFraction = 2): string {
 /** 12000 poisha → "৳ ১২০". */
 export const formatTaka = (poisha: number): string => `৳ ${formatNumber(poisha / 100)}`;
 
-export const UNIT_BN: Readonly<Record<Unit, string>> = {
+/** A product list's units: the products' own, and বক্স (Dec 26). Lists only: no product, stock row or sentence uses it. */
+export type GoodsUnit = Unit | 'box';
+
+export const UNIT_BN: Readonly<Record<GoodsUnit, string>> = {
   kg: 'কেজি',
   g: 'গ্রাম',
   litre: 'লিটার',
@@ -28,6 +31,7 @@ export const UNIT_BN: Readonly<Record<Unit, string>> = {
   dozen: 'ডজন',
   hali: 'হালি',
   bosta: 'বস্তা',
+  box: 'বক্স',
 };
 
 /** "তেল সাধারণত লিটারে" — the unit with the locative ending. */
@@ -52,10 +56,10 @@ const isHalf = (n: number) => n > 0 && Math.abs(n * 2 - Math.round(n * 2)) < 1e-
 export const formatQtyNumber = (value: number): string => formatNumber(value, 3);
 
 /** 2, kg → "২ কেজি"; 2.5 → "২.৫ কেজি". */
-export const formatQty = (value: number, unit: Unit): string => `${formatQtyNumber(value)} ${UNIT_BN[unit]}`;
+export const formatQty = (value: number, unit: GoodsUnit): string => `${formatQtyNumber(value)} ${UNIT_BN[unit]}`;
 
 /** For TTS: 0.5 → "আধা কেজি", 1.5 → "দেড় কেজি", 2.5 → "আড়াই কেজি", 3.5 → "সাড়ে ৩ কেজি". */
-export function spokenQty(value: number, unit: Unit): string {
+export function spokenQty(value: number, unit: GoodsUnit): string {
   const u = UNIT_BN[unit];
   if (!isHalf(value)) return `${toBnDigits(Math.round(value * 1000) / 1000)} ${u}`;
   const whole = Math.floor(value);

@@ -1,3 +1,4 @@
+import { UNIT_CHOICES, inputToItem, itemToInput, stepInput } from '../dayReview';
 import { splitItems, splitLine, splitStage, splitWords, STAGE_WORDS } from '../goodsSplit';
 
 const ITEMS = [
@@ -70,3 +71,10 @@ describe('splitStage (the ring on a বাকি’s icon)', () => {
   });
 });
 
+
+it('বক্স (Dec 26): kept from the saved list, shown, read, and a choice on ✏️ with a step of 1', () => {
+  const [i] = splitItems(JSON.stringify([{ product: 'ফোনডালো ছোট', quantity: 2, unit: 'box' }]))!;
+  expect([splitLine(i!), splitWords([i!])]).toEqual(['ফোনডালো ছোট | ২ বক্স', 'ফোনডালো ছোট ২ বক্স']);
+  expect(UNIT_CHOICES.at(-1)).toEqual({ unit: 'box', label: 'বক্স' });
+  expect(inputToItem(stepInput(itemToInput(i!), 1))).toMatchObject({ quantity: 3, unit: 'box' });
+});

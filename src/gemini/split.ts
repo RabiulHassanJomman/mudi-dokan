@@ -6,15 +6,15 @@
  * touched. Pure TS.
  */
 import { goodsLinePrices, goodsPrices } from '../parser/goodsNames';
-import type { Unit } from '../parser/types';
+import type { GoodsUnit } from '../lib/bn';
 import { generateBody, type CallResult, type ClientDeps } from './client';
 
-export const SPLIT_UNITS: readonly Unit[] = ['kg', 'g', 'litre', 'ml', 'piece', 'packet', 'dozen', 'hali', 'bosta'];
+export const SPLIT_UNITS: readonly GoodsUnit[] = ['kg', 'g', 'litre', 'ml', 'piece', 'packet', 'dozen', 'hali', 'bosta', 'box'];
 
 export interface SplitItem {
   product: string;
   quantity: number | null;
-  unit: Unit | null;
+  unit: GoodsUnit | null;
   /** Not used since Dec 21 (null). Lists Gemini made before may hold wrong ones: never shown. */
   unitPrice: number | null;
   total: number | null;
@@ -56,7 +56,11 @@ const NOT_ITEMS: Record<SplitKind, string> = {
 };
 
 const LINES = `- quantity: the number said for that product (একটা/একটি = 1, দুইটা = 2, হাফ/আধা = 0.5, দেড় = 1.5); null if no number was said.
-- unit: kg, g, litre, ml, piece (টা/টি/পিস or a count), packet (প্যাকেট), dozen (ডজন), hali (হালি), bosta (বস্তা); null if no unit or count was said.
+- unit: kg, g, litre, ml, piece (টা/টি/পিস or a count), packet (প্যাকেট), dozen (ডজন), hali (হালি), bosta (বস্তা), box (বক্স / বাক্স); null if no unit or count was said. Use the unit that was said: a বক্স is never a packet. A container not in this list (কার্টন, কেস, পেটি) stays in product and unit is null: "[নাম] দুই কার্টন" = product "[নাম] কার্টন", quantity 2, unit null.
+- Pack size and count: when two amounts are said for one product, the weight or volume of each pack is its size and the other is how many were taken. The size goes at the end of product, the count in quantity and unit; never drop either and never make two items of it: "[নাম] ২ কেজি এক বস্তা" = product "[নাম] ২ কেজি", quantity 1, unit bosta; "[নাম] ২ কেজি ছয় পিস" = product "[নাম] ২ কেজি", quantity 6, unit piece; "হাফ লিটার [নাম] দুইটা" = product "[নাম] হাফ লিটার", quantity 2, unit piece.
+- When only one amount is said for a product it is always the quantity, never a size, and no count is made up: "২ কেজি [নাম]" = product "[নাম]", quantity 2, unit kg; "হাফ লিটার [নাম]" = product "[নাম]", quantity 0.5, unit litre. Taka is not an amount: "আধা লিটার [নাম] ৯০ টাকা" = product "[নাম]", quantity 0.5, unit litre, price 90.
+- Kinds of one product (ছোট, বড়, মাঝারি) are separate items, each with its word at the end of product: "[নাম] ছোট দুই বক্স বড় এক বক্স" = "[নাম] ছোট" 2 box and "[নাম] বড়" 1 box.
+- [নাম] stands for the product name that was really said.
 - price: the taka said for that one product, exactly as said ("চাল ৬০ টাকা" or "৬০ টাকার চাল" = 60; "১০ টাকা করে" = 10, never multiplied); null if none was said for it.
 Often only the total of the whole entry is said ("চাল, ডাল ১০০ টাকা"; one product with one amount): that is the total, so every price is null. Never work a price out from the total, never split the total among items, never guess one. A number before টাকা / টাকা করে / টাকার is money, never a quantity, and never an item.`;
 
@@ -66,7 +70,7 @@ const things = (k: SplitKind) =>
 const textSystem = (k: SplitKind) => `You split a Bangladeshi grocery shop's ${KIND_WORDS[k]} goods into products.
 You get "goods": the goods text the shopkeeper confirmed, and maybe "said": the whole sentence that was spoken.${things(k)}
 Return one item per product, in the order said:
-- product: the product name in Bangla script, as said, without quantity or price words. If it is clearly one of "known products", write it exactly that way. Fix obvious speech-to-text slips only when sure ("কুক" → "কোক"); else keep it as said.
+- product: the product name in Bangla script, as said, with its brand if one was said, without quantity or price words. If it is clearly one of "known products", write that name exactly that way, but keep a brand, size or kind that was said. Fix obvious speech-to-text slips only when sure ("কুক" → "কোক"); else keep it as said.
 ${LINES}
 The total of the whole ${KIND_LABEL[k]} is given only for context.
 Only products from "goods" (or, when "goods" is empty, from "said"): never add one that is not there. ${NOT_ITEMS[k]}`;
@@ -74,7 +78,7 @@ Only products from "goods" (or, when "goods" is empty, from "said"): never add o
 const audioSystem = (k: SplitKind) => `You split a Bangladeshi grocery shop's ${KIND_WORDS[k]} into products.
 You get audio: the shopkeeper saying one ${KIND_LABEL[k]} in Bangla (the goods and the total).${things(k)}
 Return one item per product, in the order said:
-- product: the product name in Bangla script, without quantity or price words. If it is clearly one of "known products", write it exactly that way.
+- product: the product name in Bangla script, with its brand if one was said, without quantity or price words. If it is clearly one of "known products", write that name exactly that way, but keep a brand, size or kind that was said.
 ${LINES}
 The total of the whole ${KIND_LABEL[k]} is given only for context.
 Only products said in the audio: never add one that is not there; if no goods are said, return no items. ${NOT_ITEMS[k]}`;
