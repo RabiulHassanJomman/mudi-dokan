@@ -10,9 +10,10 @@ import { useDeleteEntry } from './DeleteEntry';
 import { boughtLine, boughtRows, boughtTotal } from '../domain/bought';
 import { addDays, dayStart } from '../domain/cash';
 import { buildHistory, type HistoryItem } from '../domain/history';
-import { formatTaka } from '../lib/bn';
+import { entryWhen, formatTaka } from '../lib/bn';
 import { nav } from '../lib/nav';
 import { speak, stopSpeaking } from '../lib/speak';
+import { useSplitStage } from '../lib/splitGoods';
 import { useDataVersion } from '../sync/app';
 import { colors, fontSize, productTiles, radius, size, spacing } from '../theme/tokens';
 import { productIcon } from './Icon';
@@ -48,6 +49,7 @@ export function useBoughtDay(date: string): { rows: HistoryItem[]; reload: () =>
 export function BoughtList({ rows, empty, onDeleted }: { rows: readonly HistoryItem[]; empty: string; onDeleted: () => void }) {
   const clip = useClipPlayer();
   const del = useDeleteEntry(onDeleted);
+  const ringOf = useSplitStage();
   return (
     <View style={styles.flex}>
       <View style={styles.head}>
@@ -71,6 +73,7 @@ export function BoughtList({ rows, empty, onDeleted }: { rows: readonly HistoryI
           <Row
             i={item}
             clip={clip}
+            ring={ringOf({ id: item.id, kind: item.kind, note: item.note, split_state: item.split_state, at: item.created_at })}
             onDelete={() => del.ask({ table: item.table, id: item.id, text: entryDeleteText(item) })}
           />
         )}
@@ -88,16 +91,20 @@ export function BoughtList({ rows, empty, onDeleted }: { rows: readonly HistoryI
   );
 }
 
-function Row({ i, clip, onDelete }: { i: HistoryItem; clip: ReturnType<typeof useClipPlayer>; onDelete: () => void }) {
+function Row({ i, clip, ring, onDelete }: { i: HistoryItem; clip: ReturnType<typeof useClipPlayer>; ring: ReturnType<ReturnType<typeof useSplitStage>>; onDelete: () => void }) {
   const line = boughtLine(i);
+  // the day is in the header: time only
+  const when = entryWhen(i.created_at, 'never');
   return (
     <EntryRow
       a11y={line.words}
-      onPress={() => void speak(line.words)}
+      onPress={() => void speak(`${line.words} ${when.spoken}।`)}
       borderColor={i.fixed ? colors.stock : 'transparent'}
-      tile={{ icon: productIcon(i.title), bg: productTiles[i.title] ?? colors.stockTint, color: colors.ink }}
+      tile={{ icon: productIcon(line.product), bg: productTiles[line.product] ?? colors.stockTint, color: colors.ink }}
       title={line.title}
       detail={line.detail}
+      when={when}
+      ring={ring}
       amount={line.amount}
       onFix={() => {
         stopSpeaking();

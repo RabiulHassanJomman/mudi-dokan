@@ -2,7 +2,8 @@
  * মাল tab: what was bought (কেনা) on one day — one row per purchase, newest first, with the
  * taka paid and the day's total. Not stock: a preview of the day's buying. Pure TS.
  */
-import { clock12, formatQty, formatTaka, spokenClock12, spokenQty, toBnDigits } from '../lib/bn';
+import { formatQty, formatTaka, spokenQty, toBnDigits } from '../lib/bn';
+import { splitItems, splitLine, splitWords } from './goodsSplit';
 import type { HistoryItem } from './history';
 
 /** Live (not undone) purchases of the day, from domain/history.buildHistory (already newest first). */
@@ -15,21 +16,36 @@ const taka = (p: number) => `${toBnDigits(Math.round(p) / 100)} টাকা`;
 
 export interface BoughtLine {
   title: string;
-  /** Quantity (when one was said), the 12-hour time and "সঞ্চয় থেকে" when paid from it: "৫০ কেজি | সকাল ১১:০০". */
+  /** Under the title, as on home: one product per line ("তেল | ০.৫ লিটার | ৳ ১০৬"), or the quantity; then "সঞ্চয় থেকে". The time is the row's own. */
   detail: string;
+  /** For the tile's picture: the (first) product. */
+  product: string;
   amount: string;
-  /** What tapping the row says: "আলু, ৩০০ টাকা, বিকাল ৫টা ৩০ মিনিটে।" */
+  /** What tapping the row says, before the time: "আলু, ৩০০ টাকা।" */
   words: string;
 }
 
 export function boughtLine(i: HistoryItem): BoughtLine {
-  const time = clock12(i.created_at);
+  const end = `${taka(i.amount_poisha)}${i.note ? `, ${i.note}` : ''}।`;
+  const amount = formatTaka(i.amount_poisha);
+  // Gemini's products: the same tile as on home and in খাতা (domain/recent)
+  const items = splitItems(i.items_json ?? null);
+  if (items) {
+    return {
+      title: 'মাল কেনা',
+      detail: [...items.map(splitLine), i.note].filter(Boolean).join('\n'),
+      product: items[0]!.product,
+      amount,
+      words: `${splitWords(items)}, ${end}`,
+    };
+  }
   const hasQty = i.quantity !== null && i.unit !== null;
   return {
     title: i.title,
-    detail: [hasQty ? formatQty(i.quantity!, i.unit!) : null, time, i.note].filter(Boolean).join(' | '),
-    amount: formatTaka(i.amount_poisha),
-    words: `${i.title}${hasQty ? ` ${spokenQty(i.quantity!, i.unit!)}` : ''}, ${taka(i.amount_poisha)}, ${spokenClock12(i.created_at)}${i.note ? `, ${i.note}` : ''}।`,
+    detail: [hasQty ? formatQty(i.quantity!, i.unit!) : null, i.note].filter(Boolean).join(' | '),
+    product: i.title,
+    amount,
+    words: `${i.title}${hasQty ? ` ${spokenQty(i.quantity!, i.unit!)}` : ''}, ${end}`,
   };
 }
 

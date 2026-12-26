@@ -1,6 +1,7 @@
 /** মাল tab: one day's purchases (কেনা), one row per purchase, with the day's total. */
 import { boughtLine, boughtRows, boughtTotal, boughtDayWords } from '../bought';
 import { buildHistory, type RawEntry } from '../history';
+import { recentLine } from '../recent';
 
 const at = (h: number, m = 0) => new Date(2026, 11, 8, h, m).getTime();
 const raw = (r: Partial<RawEntry> & Pick<RawEntry, 'table' | 'id'>): RawEntry => ({
@@ -63,18 +64,33 @@ describe('boughtLine', () => {
   it('money-only purchase: name, time, taka', () => {
     expect(boughtLine(aluEvening!)).toEqual({
       title: 'আলু',
-      detail: 'বিকাল ৫:৩০',
+      detail: '',
+      product: 'আলু',
       amount: '৳ ৩০০',
-      words: 'আলু, ৩০০ টাকা, বিকাল ৫টা ৩০ মিনিটে।',
+      words: 'আলু, ৩০০ টাকা।',
     });
+  });
+
+  it('with Gemini’s product list: the same lines as on home, one per product', () => {
+    const items_json = JSON.stringify([
+      { product: 'ফ্রেশ আটা', quantity: 1, unit: 'bosta', unitPrice: null, total: null, price: 1500 },
+      { product: 'তেল', quantity: 0.5, unit: 'litre', unitPrice: null, total: null },
+    ]);
+    const e = { ...aluEvening!, items_json, note: 'সঞ্চয় থেকে' };
+    const l = boughtLine(e);
+    expect(l).toMatchObject({ title: 'মাল কেনা', detail: 'ফ্রেশ আটা | ১ বস্তা | ৳ ১,৫০০\nতেল | ০.৫ লিটার\nসঞ্চয় থেকে', product: 'ফ্রেশ আটা', amount: '৳ ৩০০' });
+    expect([l.title, l.detail]).toEqual([recentLine(e).title, recentLine(e).detail]);
+    expect(l.words).toContain('ফ্রেশ আটা ১ বস্তা ১৫০০ টাকা, তেল');
+    expect(l.words).toContain('৩০০ টাকা, সঞ্চয় থেকে।');
   });
 
   it('with a quantity it shows and says it', () => {
     expect(boughtLine(chal!)).toEqual({
       title: 'চাল',
-      detail: '৫০ কেজি | সকাল ১১:০০',
+      detail: '৫০ কেজি',
+      product: 'চাল',
       amount: '৳ ২,৭০০',
-      words: 'চাল ৫০ কেজি, ২৭০০ টাকা, সকাল ১১টায়।',
+      words: 'চাল ৫০ কেজি, ২৭০০ টাকা।',
     });
   });
 });
