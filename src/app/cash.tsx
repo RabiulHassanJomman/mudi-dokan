@@ -251,7 +251,7 @@ export default function CashScreen() {
             </Txt>
             <Txt wrap size={fontSize.captionLg} weight="medium" color={colors.ink2}>
               {review.customers
-                ? `${toBnDigits(review.customers)} জন · যাচাই বাকি ${toBnDigits(review.check)}টা · মেসেজ বাকি ${toBnDigits(review.unsent)} জন`
+                ? `${toBnDigits(review.customers)} জন | যাচাই বাকি ${toBnDigits(review.check)}টা | মেসেজ বাকি ${toBnDigits(review.unsent)} জন`
                 : 'দোকান বন্ধের আগে: আজ কোনো বাকি বা জমা নেই'}
             </Txt>
           </View>
@@ -262,7 +262,7 @@ export default function CashScreen() {
           <View style={[styles.closed, gap.kind !== 'ok' && styles.closedGap]}>
             <Icon name="check" size={24} color={gap.kind === 'ok' ? colors.saleDark : colors.bakiInk} strokeWidth={2.6} />
             <Txt wrap size={fontSize.body} weight="bold" color={gap.kind === 'ok' ? colors.saleDark : colors.bakiInk} style={styles.flex}>
-              {`দিন শেষ: গুনে পেলাম ${formatTaka(day.close.counted_cash_poisha)} · ${gap.text}` +
+              {`দিন শেষ: গুনে পেলাম ${formatTaka(day.close.counted_cash_poisha)} | ${gap.text}` +
                 (nextOpening !== null ? `\nএর পরে আরও হিসাব হয়েছে। পরের দিন শুরু: ${formatTaka(nextOpening)}` : '')}
             </Txt>
           </View>
@@ -297,7 +297,7 @@ export default function CashScreen() {
                 style={styles.outRow}
               >
                 <Txt size={fontSize.body} weight="medium" style={styles.flex}>
-                  {(i.kind === 'expense' || i.kind === 'purchase') && i.note ? `${what} · ${i.note}` : what}
+                  {(i.kind === 'expense' || i.kind === 'purchase') && i.note ? `${what} | ${i.note}` : what}
                 </Txt>
                 <Txt size={fontSize.body} weight="bold">
                   {formatTaka(i.amount_poisha)}

@@ -63,7 +63,7 @@ export function recentLine(e: RecentEntry): RecentLine {
       if (items) {
         const who = e.customer ? `, ${e.customer}${e.credit ? ', বাকিতে' : ''}` : '';
         return {
-          title: e.customer ? `নগদ বিক্রি · ${e.customer}` : 'নগদ বিক্রি',
+          title: e.customer ? `নগদ বিক্রি | ${e.customer}` : 'নগদ বিক্রি',
           detail: items.map(splitLine).join('\n'),
           badge: e.credit ? 'বাকি' : null,
           words: `বিক্রি: ${splitWords(items)}${who}, ${money}।`,
@@ -72,7 +72,7 @@ export function recentLine(e: RecentEntry): RecentLine {
       const one = e.lines === 1;
       const who = e.customer ? `, ${e.customer}${e.credit ? ', বাকিতে' : ''}` : '';
       return {
-        title: e.customer ? `${e.title} · ${e.customer}` : e.title,
+        title: e.customer ? `${e.title} | ${e.customer}` : e.title,
         // one line without a quantity = a নগদ sale said as goods and a total
         detail: one ? qty || (e.title === 'নগদ বিক্রি' ? '' : 'নগদ বিক্রি') : `${toBnDigits(e.lines)}টি জিনিস`,
         badge: e.credit ? 'বাকি' : null,
@@ -92,7 +92,7 @@ export function recentLine(e: RecentEntry): RecentLine {
     case 'expense':
       // note = "সঞ্চয় থেকে" when it was paid from সঞ্চয় (repo)
       if (items) return { title: e.title, detail: [...items.map(splitLine), ...(e.note ? [e.note] : [])].join('\n'), badge: 'খরচ', words: `খরচ: ${splitWords(items)}, ${money}${e.note ? `, ${e.note}` : ''}।` };
-      return { title: e.title, detail: e.note ? `খরচ · ${e.note}` : 'খরচ', badge: 'খরচ', words: `খরচ: ${e.title}, ${money}${e.note ? `, ${e.note}` : ''}।` };
+      return { title: e.title, detail: e.note ? `খরচ | ${e.note}` : 'খরচ', badge: 'খরচ', words: `খরচ: ${e.title}, ${money}${e.note ? `, ${e.note}` : ''}।` };
     case 'owner_withdrawal':
       return { title: e.title, detail: 'মালিক নিল', badge: 'মালিক নিল', words: `${e.title} নিল ${money}।` };
     case 'purchase': {
@@ -101,7 +101,7 @@ export function recentLine(e: RecentEntry): RecentLine {
       if (items) return { title: 'মাল কেনা', detail: [...items.map(splitLine), ...(e.note ? [e.note] : [])].join('\n'), badge: 'কেনা', words: `কেনা: ${splitWords(items)}, ${money}${from}।` };
       return {
         title: e.title,
-        detail: ['কেনা', qty, e.note].filter(Boolean).join(' · '),
+        detail: ['কেনা', qty, e.note].filter(Boolean).join(' | '),
         badge: 'কেনা',
         words: `কেনা: ${e.title}${sayQty ? ` ${sayQty}` : ''}, ${money}${from}।`,
       };

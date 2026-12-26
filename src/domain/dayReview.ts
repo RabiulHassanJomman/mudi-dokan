@@ -59,9 +59,9 @@ export const rowItems = (r: DayLedgerRow): SplitItem[] | null => (r.review === '
 /** Every entry of the customer was in the message already sent. */
 export const allSent = (c: DayCustomer, sent: ReadonlySet<string>): boolean => c.entries.every((e) => sent.has(e.id));
 
-/** "বাকি · সকাল ১০:৩৫ · ১৮০ টাকা" + what it was for (checked products, else the goods as said). */
+/** "বাকি | সকাল ১০:৩৫ | ১৮০ টাকা" + what it was for (checked products, else the goods as said). */
 function entryBlock(r: DayLedgerRow): string[] {
-  const head = `${r.kind === 'baki' ? 'বাকি' : 'জমা'} · ${clock12(r.at)} · ${formatNumber(r.amount_poisha / 100)} টাকা`;
+  const head = `${r.kind === 'baki' ? 'বাকি' : 'জমা'} | ${clock12(r.at)} | ${formatNumber(r.amount_poisha / 100)} টাকা`;
   if (r.kind !== 'baki') return [head];
   const items = r.review === 'ok' ? splitItems(r.items_json) : null;
   if (items) return [head, ...items.map((i) => `• ${splitLine(i)}`)];

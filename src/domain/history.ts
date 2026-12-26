@@ -70,7 +70,7 @@ export interface HistoryItem extends RecentEntry {
 
 const byOf = (r: RawEntry): VoidedBy | null => (r.voided ? { deviceId: r.device_id, at: r.created_at } : null);
 
-/** "বাতিল: মো: ইকবাল (TECNO CM6) · রাত ১০:২৬" ("· আজ সকাল ৯:৩১" when cancelled on a later day) — this phone is "এই ফোন", one no longer known "অন্য ফোন". */
+/** "বাতিল: মো: ইকবাল (TECNO CM6) | রাত ১০:২৬" ("| আজ সকাল ৯:৩১" when cancelled on a later day) — this phone is "এই ফোন", one no longer known "অন্য ফোন". */
 export function voidedByText(
   by: VoidedBy | null,
   phones: ReadonlyMap<string, { name: string; model: string | null }>,
@@ -82,7 +82,7 @@ export function voidedByText(
   const p = phones.get(by.deviceId);
   const who = by.deviceId === myDeviceId ? 'এই ফোন' : p ? (p.model ? `${p.name} (${p.model})` : p.name) : 'অন্য ফোন';
   const sameDay = entryAt === null || new Date(entryAt).toDateString() === new Date(by.at).toDateString();
-  return `বাতিল: ${who} · ${sameDay ? '' : `${dayLabel(by.at)} `}${clock12(by.at)}`;
+  return `বাতিল: ${who} | ${sameDay ? '' : `${dayLabel(by.at)} `}${clock12(by.at)}`;
 }
 
 /** Latest version of each entry, with its first version. */

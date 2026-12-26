@@ -67,14 +67,14 @@ describe('soldLine', () => {
   it('one line: quantity and time', () => {
     const l = soldLine(rows.find((r) => r.id === 's1')!);
     expect(l.title).toBe('চাল');
-    expect(l.detail).toBe('২ কেজি · সকাল ১১:০০');
+    expect(l.detail).toBe('২ কেজি | সকাল ১১:০০');
     expect(l.badge).toBeNull();
     expect(l.words).toBe('বিক্রি: চাল ২ কেজি, ১২০ টাকা। সকাল ১১টায়।');
   });
   it('basket on credit: item count, customer, time, বাকি tag', () => {
     const l = soldLine(rows.find((r) => r.id === 'b2')!);
     expect(l.title).toBe('চাল, ডাল');
-    expect(l.detail).toBe('২টি জিনিস · সাজু · রাত ১০:৩৫');
+    expect(l.detail).toBe('২টি জিনিস | সাজু | রাত ১০:৩৫');
     expect(l.badge).toBe('বাকি');
     expect(l.words).toBe('বিক্রি: চাল, ডাল, সাজু, বাকিতে, ২০০ টাকা। রাত ১০টা ৩৫ মিনিটে।');
   });
@@ -119,7 +119,7 @@ describe('আজ বিক্রি set by hand (sales_adjust)', () => {
   it('row: old → new, the time, the difference', () => {
     expect(soldLine(rows[0]!)).toEqual({
       title: 'আজ বিক্রি ঠিক করা',
-      detail: '৳ ১২০ → ৳ ৬২০ · সন্ধ্যা ৬:০০',
+      detail: '৳ ১২০ → ৳ ৬২০ | সন্ধ্যা ৬:০০',
       amount: '+ ৳ ৫০০',
       badge: null,
       words: 'আজ বিক্রি ঠিক করা: ১২০ টাকা থেকে ৬২০ টাকা। সন্ধ্যা ৬টায়।',
@@ -138,7 +138,7 @@ describe('জমা on the বিক্রি list (it counts in আজ বি�
     const j = soldRows(day).find((r) => r.id === 'j1')!;
     expect(soldLine(j)).toEqual({
       title: 'রহিম',
-      detail: 'বাকি জমা দিল · সকাল ১০:০০',
+      detail: 'বাকি জমা দিল | সকাল ১০:০০',
       amount: '৳ ৩০০',
       badge: 'জমা',
       words: 'রহিম বাকি জমা দিল ৩০০ টাকা। সকাল ১০টায়।',
@@ -161,7 +161,7 @@ describe('জমা on the বিক্রি list (it counts in আজ বি�
   it('that জমা row shows its full amount', () => {
     const j = paidBack.find((r) => r.id === 'j1')!;
     expect(soldLine(j)).toMatchObject({
-      detail: 'বাকি জমা দিল · রাত ১১:০০',
+      detail: 'বাকি জমা দিল | রাত ১১:০০',
       amount: '৳ ৫০০',
       words: 'সাজু বাকি জমা দিল ৫০০ টাকা। রাত ১১টায়।',
     });

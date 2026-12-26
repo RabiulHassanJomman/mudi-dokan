@@ -127,14 +127,14 @@ export default function SettingsScreen() {
             icon="wallet"
             tone="sale"
             title="হাতে ক্যাশ ঠিক করুন"
-            sub={totals ? `এখন ${formatTaka(totals.cash)} · খাতায় লেখা থাকবে` : ''}
+            sub={totals ? `এখন ${formatTaka(totals.cash)} | খাতায় লেখা থাকবে` : ''}
             onPress={() => totals && adjust.start('cash', totals.cash)}
           />
           <Row
             icon="cash"
             tone="sale"
             title="আজ বিক্রি ঠিক করুন"
-            sub={totals ? `এখন ${formatTaka(totals.sales)} · খাতায় লেখা থাকবে` : ''}
+            sub={totals ? `এখন ${formatTaka(totals.sales)} | খাতায় লেখা থাকবে` : ''}
             onPress={() => totals && adjust.start('sales', totals.sales)}
           />
         </Group>

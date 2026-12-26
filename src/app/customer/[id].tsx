@@ -172,7 +172,7 @@ export default function CustomerScreen() {
           )}
           <Txt size={fontSize.captionLg} weight="medium" color={colors.muted}>
             {owed < 0 ? 'অগ্রিম' : 'পাবো'}
-            {c.phone ? ` · ${toBnDigits(c.phone)}` : ''}
+            {c.phone ? ` | ${toBnDigits(c.phone)}` : ''}
           </Txt>
           <Txt size={38} weight="bold" color={owed < 0 ? colors.saleDark : colors.bakiInk}>
             {formatTaka(Math.abs(owed))}
@@ -198,7 +198,7 @@ export default function CustomerScreen() {
                 <View style={styles.sumRow}>
                   <View style={styles.sumCell}>
                     <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
-                      {`মোট বাকি নিয়েছে · ${formatNumber(sum.bakiCount)} বার`}
+                      {`মোট বাকি নিয়েছে | ${formatNumber(sum.bakiCount)} বার`}
                     </Txt>
                     <Txt size={fontSize.label} weight="bold" color={colors.bakiInk}>
                       {formatTaka(sum.bakiPoisha)}
@@ -206,7 +206,7 @@ export default function CustomerScreen() {
                   </View>
                   <View style={styles.sumCell}>
                     <Txt size={fontSize.caption} weight="medium" color={colors.muted}>
-                      {`জমা দিয়েছে · ${formatNumber(sum.jomaCount)} বার`}
+                      {`জমা দিয়েছে | ${formatNumber(sum.jomaCount)} বার`}
                     </Txt>
                     <Txt size={fontSize.label} weight="bold" color={colors.saleDark}>
                       {formatTaka(sum.jomaPoisha)}
@@ -227,7 +227,7 @@ export default function CustomerScreen() {
                       শেষ জমা
                     </Txt>
                     <Txt wrap size={fontSize.label} weight="bold">
-                      {sum.lastJoma ? `${dayLabel(sum.lastJoma.at)} · ${formatTaka(sum.lastJoma.poisha)}` : 'এখনো নেই'}
+                      {sum.lastJoma ? `${dayLabel(sum.lastJoma.at)} | ${formatTaka(sum.lastJoma.poisha)}` : 'এখনো নেই'}
                     </Txt>
                   </View>
                   {sumRead.loading ? (

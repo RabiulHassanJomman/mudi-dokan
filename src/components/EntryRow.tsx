@@ -69,9 +69,9 @@ export function EntryRow({
   when?: { text: string; spoken: string };
 }) {
   const plain = typeof detail === 'string' ? (detail !== '' && detail !== title ? detail : '') : null;
-  // a one-line detail takes the time after a "·"; none, a list, or a node gets it on its own line
+  // a one-line detail takes the time after a "|"; none, a list, or a node gets it on its own line
   const inline = when && plain !== null && !plain.includes('\n');
-  const shown = inline ? (plain ? `${plain} · ${when.text}` : when.text) : plain;
+  const shown = inline ? (plain ? `${plain} | ${when.text}` : when.text) : plain;
   return (
     <Pressable
       accessibilityRole="button"

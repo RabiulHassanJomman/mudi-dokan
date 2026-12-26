@@ -289,7 +289,7 @@ export default function DayReviewScreen() {
                   {cu.name}
                 </Txt>
                 <Txt wrap size={fontSize.captionLg} weight="semibold" color={colors.muted}>
-                  {cu.entries.map((e) => `${e.kind === 'baki' ? 'বাকি' : 'জমা'} ${clock12(e.at)}`).join(' · ')}
+                  {cu.entries.map((e) => `${e.kind === 'baki' ? 'বাকি' : 'জমা'} ${clock12(e.at)}`).join(' | ')}
                 </Txt>
                 <Txt size={fontSize.body} weight="bold" color={n ? colors.bakiInk : done ? colors.saleDark : colors.ink2}>
                   {status}
@@ -326,7 +326,7 @@ function EntryCard({ r, clip, edit, busy, onEdit, onRows, onCancel, onSaveEdit, 
   const items = rowItems(r);
   const goods = isBaki && !r.products && !!r.note?.trim();
   const pending = needsCheck(r);
-  const head = `${isBaki ? 'বাকি' : 'জমা'} · ${clock12(r.at)}`;
+  const head = `${isBaki ? 'বাকি' : 'জমা'} | ${clock12(r.at)}`;
   const words =
     `${head}, ${formatNumber(r.amount_poisha / 100)} টাকা। ` +
     (items ? `জেমিনি বলছে: ${splitWords(items)}।` : r.products ? r.products : goods ? `লেখা: ${r.note}` : '');

@@ -35,9 +35,9 @@ export function splitItems(json: string | null): SplitItem[] | null {
 const qtyText = (i: SplitItem) =>
   i.quantity === null ? null : i.unit ? formatQty(i.quantity, i.unit) : toBnDigits(i.quantity);
 
-/** "ময়দা · ১ কেজি · ৳ ৯০", "নুডুলস": the price only when one was said for the product. */
+/** "ময়দা | ১ কেজি | ৳ ৯০", "নুডুলস": the price only when one was said for the product. */
 export function splitLine(i: SplitItem): string {
-  return [i.product, qtyText(i), i.price ? formatTaka(i.price * 100) : null].filter(Boolean).join(' · ');
+  return [i.product, qtyText(i), i.price ? formatTaka(i.price * 100) : null].filter(Boolean).join(' | ');
 }
 
 /** For TTS: "ময়দা ১ কেজি ৯০ টাকা, কোক ১ পিস". */

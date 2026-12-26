@@ -183,13 +183,13 @@ describe('home: recent entries of every type', () => {
   };
   it.each([
     [{}, { title: 'চাল', detail: '২ কেজি', badge: null, words: 'বিক্রি: চাল ২ কেজি, ১২০ টাকা।' }],
-    [{ customer: 'করিম', credit: 1 }, { title: 'চাল · করিম', badge: 'বাকি', words: 'বিক্রি: চাল ২ কেজি, করিম, বাকিতে, ১২০ টাকা।' }],
+    [{ customer: 'করিম', credit: 1 }, { title: 'চাল | করিম', badge: 'বাকি', words: 'বিক্রি: চাল ২ কেজি, করিম, বাকিতে, ১২০ টাকা।' }],
     [{ title: 'চাল, ডাল', lines: 2 }, { detail: '২টি জিনিস', words: 'বিক্রি: চাল, ডাল, ১২০ টাকা।' }],
     [{ kind: 'baki', title: 'করিম', lines: 0 }, { title: 'করিম', detail: 'বাকি', badge: 'বাকি', words: 'করিম বাকি ১২০ টাকা।' }],
     [{ kind: 'joma', title: 'করিম', lines: 0 }, { detail: 'জমা দিল', badge: 'জমা', words: 'করিম জমা দিল ১২০ টাকা।' }],
     [{ kind: 'expense', title: 'বিদ্যুৎ বিল', lines: 0 }, { detail: 'খরচ', badge: 'খরচ', words: 'খরচ: বিদ্যুৎ বিল, ১২০ টাকা।' }],
     [{ kind: 'owner_withdrawal', title: 'আব্বু', lines: 0 }, { detail: 'মালিক নিল', words: 'আব্বু নিল ১২০ টাকা।' }],
-    [{ kind: 'purchase', quantity: 50 }, { title: 'চাল', detail: 'কেনা · ৫০ কেজি', badge: 'কেনা', words: 'কেনা: চাল ৫০ কেজি, ১২০ টাকা।' }],
+    [{ kind: 'purchase', quantity: 50 }, { title: 'চাল', detail: 'কেনা | ৫০ কেজি', badge: 'কেনা', words: 'কেনা: চাল ৫০ কেজি, ১২০ টাকা।' }],
   ] as const)('%j', (over, want) => expect(recentLine({ ...base, ...over } as RecentEntry)).toMatchObject(want));
 });
 

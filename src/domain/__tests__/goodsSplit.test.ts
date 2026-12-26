@@ -27,8 +27,8 @@ describe('splitItems', () => {
 });
 
 describe('one line per product', () => {
-  it('product · quantity, leaving out what was not said; never a price', () => {
-    expect(ITEMS.map((i) => splitLine(i as never))).toEqual(['ময়দা · ১ কেজি', 'আচার · ২ পিস', 'লবণ · ০.৫ কেজি', 'নুডুলস', 'ডিম · ৬']);
+  it('product | quantity, leaving out what was not said; never a price', () => {
+    expect(ITEMS.map((i) => splitLine(i as never))).toEqual(['ময়দা | ১ কেজি', 'আচার | ২ পিস', 'লবণ | ০.৫ কেজি', 'নুডুলস', 'ডিম | ৬']);
   });
   it('read aloud, never a price', () => {
     expect(splitWords(ITEMS as never)).toBe('ময়দা ১ কেজি, আচার ২ পিস, লবণ আধা কেজি, নুডুলস, ডিম ৬');

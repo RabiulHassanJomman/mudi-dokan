@@ -57,21 +57,21 @@ describe('voidedByText', () => {
     ['old', { name: 'মিরাজ', model: null }],
   ]);
   it('names the other phone with its model, and the time', () => {
-    expect(voidedByText({ deviceId: 'tecno', at: CANCEL }, phones, 'pixel')).toBe(`বাতিল: মো: ইকবাল (TECNO CM6) · ${clock12(CANCEL)}`);
+    expect(voidedByText({ deviceId: 'tecno', at: CANCEL }, phones, 'pixel')).toBe(`বাতিল: মো: ইকবাল (TECNO CM6) | ${clock12(CANCEL)}`);
   });
   it('this phone is "এই ফোন"', () => {
-    expect(voidedByText({ deviceId: 'pixel', at: CANCEL }, phones, 'pixel')).toBe(`বাতিল: এই ফোন · ${clock12(CANCEL)}`);
+    expect(voidedByText({ deviceId: 'pixel', at: CANCEL }, phones, 'pixel')).toBe(`বাতিল: এই ফোন | ${clock12(CANCEL)}`);
   });
   it('no model: name only; an unknown phone: অন্য ফোন', () => {
-    expect(voidedByText({ deviceId: 'old', at: CANCEL }, phones, 'pixel')).toBe(`বাতিল: মিরাজ · ${clock12(CANCEL)}`);
-    expect(voidedByText({ deviceId: 'gone', at: CANCEL }, phones, 'pixel')).toBe(`বাতিল: অন্য ফোন · ${clock12(CANCEL)}`);
+    expect(voidedByText({ deviceId: 'old', at: CANCEL }, phones, 'pixel')).toBe(`বাতিল: মিরাজ | ${clock12(CANCEL)}`);
+    expect(voidedByText({ deviceId: 'gone', at: CANCEL }, phones, 'pixel')).toBe(`বাতিল: অন্য ফোন | ${clock12(CANCEL)}`);
   });
   it('cancelled on another day than the entry: the day is named too', () => {
     const later = CANCEL + 86_400_000;
     expect(voidedByText({ deviceId: 'tecno', at: later }, phones, 'pixel', T0)).toBe(
-      `বাতিল: মো: ইকবাল (TECNO CM6) · ${dayLabel(later)} ${clock12(later)}`,
+      `বাতিল: মো: ইকবাল (TECNO CM6) | ${dayLabel(later)} ${clock12(later)}`,
     );
-    expect(voidedByText({ deviceId: 'tecno', at: CANCEL }, phones, 'pixel', T0)).toBe(`বাতিল: মো: ইকবাল (TECNO CM6) · ${clock12(CANCEL)}`);
+    expect(voidedByText({ deviceId: 'tecno', at: CANCEL }, phones, 'pixel', T0)).toBe(`বাতিল: মো: ইকবাল (TECNO CM6) | ${clock12(CANCEL)}`);
   });
   it('nothing known: the old words', () => {
     expect(voidedByText(null, phones, 'pixel')).toBe('বাতিল করা');

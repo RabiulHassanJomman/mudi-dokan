@@ -39,7 +39,7 @@ it('lowers সঞ্চয়, not the cash; still a খরচ in the totals and
   expect(daySummary(h).outPoisha).toBe(203000);
   expect(h.filter((i) => i.kind === 'expense').map((i) => i.note).sort()).toEqual(['সঞ্চয় থেকে', null].sort());
   const rent = (await recentEntries(db, 5)).filter((e) => e.note);
-  expect(rent.map((e) => recentLine(e))).toMatchObject([{ detail: 'খরচ · সঞ্চয় থেকে', words: 'খরচ: দোকান ভাড়া, ২০০০ টাকা, সঞ্চয় থেকে।' }]);
+  expect(rent.map((e) => recentLine(e))).toMatchObject([{ detail: 'খরচ | সঞ্চয় থেকে', words: 'খরচ: দোকান ভাড়া, ২০০০ টাকা, সঞ্চয় থেকে।' }]);
 });
 
 it('after দিন শেষ: the next day’s opening is not lowered by it', async () => {

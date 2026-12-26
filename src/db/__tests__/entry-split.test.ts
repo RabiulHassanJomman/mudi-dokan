@@ -82,7 +82,7 @@ describe('the list on home and খাতা, never in বাকির যাচ�
     await say(db, w, '১০০ টাকার চাল ডাল কেনা', { audio: true });
     await say(db, w, 'চা নাস্তা খরচ ১০০ টাকা', { audio: true });
     for (const r of await entriesToSplit(db, w.deviceId, 0)) await saveGoodsSplit(db, w, { ledgerId: r.id, goods: r.goods, items: ITEMS, model: 'm' });
-    const lines = 'চাল · ১ কেজি\nডাল';
+    const lines = 'চাল | ১ কেজি\nডাল';
     const recent = await recentEntries(db, 3);
     expect(recent.map((e) => [e.kind, e.split_state])).toEqual([
       ['expense', 'review'],

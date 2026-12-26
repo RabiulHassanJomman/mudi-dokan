@@ -30,7 +30,7 @@ it('a বাকি keeps its prices, is still sent to Gemini, and Gemini’s lis
     { product: 'দুধ', quantity: 1, unit: 'piece', unitPrice: null, total: null, price: 95 },
     { product: 'চিনি', quantity: 0.5, unit: 'kg', unitPrice: null, total: null, price: 60 }] });
   e = (await recentEntries(db, 1))[0]!;
-  expect(recentLine(e).detail).toBe('দুধ · ১ পিস · ৳ ৯৫\nচিনি · ০.৫ কেজি · ৳ ৬০');
+  expect(recentLine(e).detail).toBe('দুধ | ১ পিস | ৳ ৯৫\nচিনি | ০.৫ কেজি | ৳ ৬০');
   expect((await listForFix(db, id))!.items.map((i) => i.price)).toEqual([95, 60]);
 });
 
@@ -51,9 +51,9 @@ it('learned names never carry the price', () => {
 
 it('old Gemini prices stay hidden; new ones show and are read aloud', () => {
   const old = splitItems(JSON.stringify([{ product: 'ডিম', quantity: 16, unit: 'piece', unitPrice: 12, total: 200 }]))!;
-  expect(splitLine(old[0]!)).toBe('ডিম · ১৬ পিস');
+  expect(splitLine(old[0]!)).toBe('ডিম | ১৬ পিস');
   const now = splitItems(JSON.stringify([{ product: 'ময়দা', quantity: 1, unit: 'kg', price: 90 }]))!;
-  expect([splitLine(now[0]!), splitWords(now)]).toEqual(['ময়দা · ১ কেজি · ৳ ৯০', 'ময়দা ১ কেজি ৯০ টাকা']);
+  expect([splitLine(now[0]!), splitWords(now)]).toEqual(['ময়দা | ১ কেজি | ৳ ৯০', 'ময়দা ১ কেজি ৯০ টাকা']);
 });
 
 it('✏️ keeps, changes and clears a price', () => {

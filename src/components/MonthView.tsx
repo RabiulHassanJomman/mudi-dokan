@@ -156,7 +156,7 @@ export function MonthView({
             weight="medium"
             color={colors.ink2}
           >
-            {`${toBnDigits(s.daysWithSales)} দিন বিক্রি · দিনে গড় ${formatTaka(s.avgPoisha)}`}
+            {`${toBnDigits(s.daysWithSales)} দিন বিক্রি | দিনে গড় ${formatTaka(s.avgPoisha)}`}
           </Txt>
         )}
       </View>

@@ -72,7 +72,7 @@ describe('boughtLine', () => {
   it('with a quantity it shows and says it', () => {
     expect(boughtLine(chal!)).toEqual({
       title: 'চাল',
-      detail: '৫০ কেজি · সকাল ১১:০০',
+      detail: '৫০ কেজি | সকাল ১১:০০',
       amount: '৳ ২,৭০০',
       words: 'চাল ৫০ কেজি, ২৭০০ টাকা, সকাল ১১টায়।',
     });

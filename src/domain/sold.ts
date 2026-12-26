@@ -30,7 +30,7 @@ const taka = (p: number) => `${toBnDigits(Math.round(p) / 100)} টাকা`;
 export interface SoldLine {
   /** Goods ("চাল, ডাল"). */
   title: string;
-  /** Quantity or item count, customer, 12-hour time: "২ কেজি · সাজু · সকাল ১১:০০". */
+  /** Quantity or item count, customer, 12-hour time: "২ কেজি | সাজু | সকাল ১১:০০". */
   detail: string;
   amount: string;
   /** Shown as a tag when sold on credit, or on a জমা. */
@@ -43,7 +43,7 @@ export function soldLine(i: HistoryItem): SoldLine {
   if (i.kind === 'joma') {
     return {
       title: i.title,
-      detail: `বাকি জমা দিল · ${clock12(i.created_at)}`,
+      detail: `বাকি জমা দিল | ${clock12(i.created_at)}`,
       amount: formatTaka(i.amount_poisha),
       badge: 'জমা',
       words: `${i.title} বাকি জমা দিল ${taka(i.amount_poisha)}। ${spokenClock12(i.created_at)}।`,
@@ -53,7 +53,7 @@ export function soldLine(i: HistoryItem): SoldLine {
     const l = i.kind === 'sales_adjust' ? adjustLine('sales', i.from_poisha ?? 0, i.amount_poisha) : dayFixLine(i.kind === 'sales_fix' ? 'sales' : 'joma', i.from_poisha ?? 0, i.amount_poisha);
     return {
       title: l.title,
-      detail: `${l.old} → ${l.now} · ${clock12(i.created_at)}`,
+      detail: `${l.old} → ${l.now} | ${clock12(i.created_at)}`,
       amount: signedTaka(i.amount_poisha),
       badge: null,
       words: `${l.words} ${spokenClock12(i.created_at)}।`,
@@ -63,7 +63,7 @@ export function soldLine(i: HistoryItem): SoldLine {
   const parts = [qty, i.customer, clock12(i.created_at)].filter((x): x is string => !!x);
   return {
     title: i.title,
-    detail: parts.join(' · '),
+    detail: parts.join(' | '),
     amount: formatTaka(i.amount_poisha),
     badge: i.credit ? 'বাকি' : null,
     words: `${recentLine(i).words} ${spokenClock12(i.created_at)}।`,

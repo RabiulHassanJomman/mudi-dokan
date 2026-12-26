@@ -57,11 +57,11 @@ it('the rows say সঞ্চয় থেকে; a cash one looks as before', a
   await save(db, w, goods());
   await save(db, w, withFromSavings(goods(), true));
   const recent = (await recentEntries(db, 5)).map((e) => recentLine(e));
-  expect(recent.map((l) => l.detail).sort()).toEqual(['কেনা', 'কেনা · সঞ্চয় থেকে']);
+  expect(recent.map((l) => l.detail).sort()).toEqual(['কেনা', 'কেনা | সঞ্চয় থেকে']);
   expect(recent.map((l) => l.words).sort()).toEqual(['কেনা: আলু, ১০০০ টাকা, সঞ্চয় থেকে।', 'কেনা: আলু, ১০০০ টাকা।'].sort());
   const rows = boughtRows(buildHistory(await historyRows(db, 0, END)));
   expect(rows.map((r) => r.note).sort()).toEqual(['সঞ্চয় থেকে', null].sort());
-  expect(rows.filter((r) => boughtLine(r).detail.endsWith(' · সঞ্চয় থেকে'))).toHaveLength(1);
+  expect(rows.filter((r) => boughtLine(r).detail.endsWith(' | সঞ্চয় থেকে'))).toHaveLength(1);
   expect(rows.filter((r) => historyLine(r).words.includes('সঞ্চয় থেকে'))).toHaveLength(1);
 });
 
