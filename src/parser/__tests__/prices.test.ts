@@ -59,3 +59,54 @@ describe('never guessed: still asks for the total', () => {
     expect(r.problems).toContain('two_amounts');
   });
 });
+
+describe('a product without a price, and the total said: blank price, total as said (Dec 30)', () => {
+  it('"মোট" said', () =>
+    is('সাজু বাকি ২ কেজি চাল ১২০ টাকা, ১ কেজি ডাল ৪০ টাকা, তেল, মোট ২৫০ টাকা', 250, false, [['২ কেজি চাল', 120], ['১ কেজি ডাল', 40], ['তেল', null]]));
+  it('in the middle, with a comma', () =>
+    is('সাজু বাকি ২ কেজি চাল ১২০ টাকা, তেল, ১ কেজি ডাল ৪০ টাকা, মোট ২৫০ টাকা', 250, false, [['২ কেজি চাল', 120], ['তেল', null], ['১ কেজি ডাল', 40]]));
+  it('in the middle, no comma, no "মোট": the last amount has no product of its own', () => {
+    const r = read('সাজু বাকি ২ কেজি চাল ১২০ টাকা এক লিটার তেল ১ কেজি ডাল ৪০ টাকা ২৫০ টাকা');
+    expect([r.amount, r.summed, r.problems]).toEqual([250, false, []]);
+    expect(r.lines).toEqual(nfc([['২ কেজি চাল', 120], ['এক লিটার তেল', null], ['১ কেজি ডাল', 40]]));
+  });
+  it('one price for two products, and the total is the sum: nothing is missing', () =>
+    is('সাজু বাকি চাল ৬০ টাকা, ডাল আর তেল ৪০ টাকা, মোট ১০০ টাকা', 100, false, [['চাল', 60], ['ডাল, তেল', 40]]));
+  it('a size said after the name is not another product', () => {
+    const r = read('সাজু বাকি একটা কোক ২ লিটার ১০০ টাকা ডাল ৪০ টাকা মোট ২০০ টাকা');
+    expect(r.lines).toEqual(nfc([['একটা কোক ২ লিটার', 100], ['ডাল', 40]]));
+  });
+});
+
+it('"ডাল ৪০ ১৬০ টাকা", ১৬০ the sum: the total is not put on ডাল', () =>
+  is('সাজু বাকি চাল ১২০ টাকা, ডাল ৪০ ১৬০ টাকা', 160, false, [['চাল', 120], ['ডাল ৪০', null]]));
+
+describe('a price without "টাকা" is never dropped silently (Dec 30)', () => {
+  it.each([
+    ['the last one', 'সাজু বাকি ২ কেজি চাল ১২০ টাকা ১ কেজি ডাল ৪০', '১ কেজি ডাল ৪০'],
+    ['the first one', 'সাজু বাকি ২ কেজি চাল ১২০ ১ কেজি ডাল ৪০ টাকা', '২ কেজি চাল ১২০'],
+    ['a round one before a quantity', 'সাজু বাকি ২ কেজি চাল ২০০ ১ কেজি ডাল ৪০ টাকা', '২ কেজি চাল ২০০'],
+    ['no quantities', 'সাজু বাকি চাল ১২০ ডাল ৪০ টাকা', 'চাল ১২০'],
+    ['quantity after the name', 'সাজু বাকি চাল ২ কেজি ১২০ ডাল ৪০ টাকা', 'চাল ২ কেজি ১২০'],
+    ['before বাকি', 'সাজু চাল ১২০ টাকা ডাল ৪০ বাকি', 'ডাল ৪০'],
+    ['নগদ', 'নগদ বিক্রি চাল ১২০ টাকা ডাল ৪০', 'ডাল ৪০'],
+  ])('%s', (_n, t, said) => {
+    const r = parseFixed(t, ctx);
+    expect([r.amount, r.problems]).toEqual([undefined, ['no_taka']]);
+    expect(r.unclear?.goods).toEqual(nfc([said]));
+  });
+  it.each([
+    ['the total said', 'সাজু বাকি ২ কেজি চাল ১২০ টাকা ১ কেজি ডাল ৪০ মোট ১৬০ টাকা', 160],
+    ['the amount is the sum', 'সাজু বাকি চাল ১২০ ডাল ৪০ ১৬০ টাকা', 160],
+    ['the last amount is the sum', 'সাজু বাকি চাল ১২০ টাকা ডাল ৪০ ১৬০ টাকা', 160],
+    ['a size', 'সাজু বাকি কোক ২৫০ ৩০ টাকা', 30],
+    ['a small count', 'সাজু বাকি ডিম ৪ ডাল ৬০ টাকা', 60],
+    ['a count first', 'সাজু বাকি চাল, ২০ ডিম ২৫০ টাকা', 250],
+    ['a pack', 'সাজু বাকি বিস্কুট ১০ কার্টন ৫০০ টাকা', 500],
+    ['grams', 'সাজু বাকি দুধ ৫০০ গ্রাম ৯৫ টাকা', 95],
+    ['a big quantity', 'চাল একশ বিশ কেজি কেনা ৬০০০ টাকা', 6000],
+  ])('still read: %s', (_n, t, amount) => {
+    const r = read(t);
+    expect([r.amount, r.problems]).toEqual([amount, []]);
+  });
+});

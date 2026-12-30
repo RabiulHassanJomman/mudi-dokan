@@ -5,6 +5,7 @@
 import { parseFixed, type FixedCommand, type FixedContext, type FixedKind } from '../parser/fixed';
 import { BAKI, BAKI_OF, HISTORY, HONORIFIC_SET, HOW_MUCH, MONEY, OWED, SHOW } from '../parser/keywords';
 import { fixSpelling } from '../parser/spelling';
+import { toBnDigits } from '../lib/bn';
 import { distance } from './customers';
 import { nameKey, phoneticKey } from './names';
 
@@ -153,6 +154,17 @@ export function readSaid(
   return { kind: 'problem', cmd, words };
 }
 
+/** The prices were unclear: what was missing, and what to say. */
+function unclearWords(u: FixedCommand['unclear']): string {
+  const orTotal = 'অথবা শেষে মোট কত টাকা, বলুন।';
+  const goods = u?.goods?.join(', ');
+  if (u?.why === 'no_taka') return `“${goods}” শুনেছি, টাকা শুনিনি। দামের পরে টাকা বলুন, ${orTotal}`;
+  if (u?.why === 'no_price' && goods) return `${goods}: দাম বলা হয়নি। দাম বলুন, ${orTotal}`;
+  if (u?.why === 'not_sum') return `দাম যোগ করলে ${toBnDigits(u.sum!)} টাকা, কিন্তু ${toBnDigits(u.amount!)} টাকাও শুনেছি। শেষে মোট কত টাকা, বলুন।`;
+  if (u?.why === 'no_goods') return `${toBnDigits(u.amount!)} টাকা কিসের, বুঝিনি। মালের নাম বলুন, ${orTotal}`;
+  return 'টাকা একবার বলুন: সব মিলিয়ে মোট কত।';
+}
+
 /** What to tell the shopkeeper (screen + 🔊); '' when the sentence is complete. */
 export function fixedProblemWords(cmd: FixedCommand): string {
   const out: string[] = [];
@@ -162,7 +174,7 @@ export function fixedProblemWords(cmd: FixedCommand): string {
     else if (p === 'no_customer') out.push('কার নাম বলুন।');
     else if (p === 'no_goods') out.push(cmd.kind === 'expense' ? 'কিসের খরচ, বলুন। যেমন: চা নাস্তা খরচ ৫০ টাকা।' : 'কী কী মাল, বলুন।');
     else if (p === 'no_amount') out.push('কত টাকা বলুন। যেমন: ১০০ টাকা।');
-    else out.push('টাকা একবার বলুন: সব মিলিয়ে মোট কত।');
+    else out.push(unclearWords(cmd.unclear));
   }
   return out.join(' ');
 }

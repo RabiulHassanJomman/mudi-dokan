@@ -11,7 +11,8 @@
  *
  * বাকি / নগদ / কেনা goods are one text, kept as said with their quantities ("২ কেজি আটা, ৫ কেজি চাল"):
  * not split into products. Only the number next to টাকা is money. Several prices ("চাল ৬০ টাকা, ডাল
- * ৪০ টাকা") are kept per product in `lines`, and added up when no total is said (Dec 23).
+ * ৪০ টাকা") are kept per product in `lines`, and added up when no total is said (Dec 23). A product
+ * without a price beside a said total keeps a blank price; a price without টাকা ("ডাল ৪০") asks (Dec 30).
  *
  * Nothing is guessed: anything missing or doubled is a problem, and the app asks again.
  * Pure TS, separate from parseCommand (typed text).
@@ -20,6 +21,7 @@ import * as K from './keywords';
 import { tokenize } from './normalize';
 import { parseNumber } from './numbers';
 import { fixSpelling } from './spelling';
+import { parseUnit } from './units';
 import { nfc, wordSet } from './util';
 
 export type FixedKind = 'baki' | 'cash_sale' | 'purchase' | 'joma' | 'expense';
@@ -30,7 +32,19 @@ export type FixedProblem =
   | 'no_customer'
   | 'no_goods'
   | 'no_amount'
-  | 'two_amounts';
+  | 'two_amounts'
+  | 'no_taka'; // a number that looks like a price, without টাকা ("ডাল ৪০")
+
+/** What exactly was unclear with two_amounts / no_taka, for the words told to the shopkeeper. */
+export interface Unclear {
+  why: 'no_price' | 'not_sum' | 'no_goods' | 'no_taka';
+  /** no_price: the products without one. no_taka: the words heard ("ডাল ৪০"). */
+  goods?: string[];
+  /** not_sum / no_goods: the amount that belongs to no product. */
+  amount?: number;
+  /** not_sum: the prices added up. */
+  sum?: number;
+}
 
 /** One product (as said, with its quantity) and the taka said for it. */
 export interface PricedLine {
@@ -60,6 +74,7 @@ export interface FixedCommand {
   eachCount?: number;
   /** Empty = complete, ready for the confirm card. */
   problems: FixedProblem[];
+  unclear?: Unclear;
   raw: string;
   normalized: string;
 }
@@ -278,23 +293,161 @@ function takeAmounts(all: readonly Word[]): Taken {
   return { amounts, each, totals, of, rest };
 }
 
+/** Words of a quantity that parseNumber / parseUnit don't know. */
+const HALF = wordSet(['হাফ']);
+/** After a number these make it a count or a date, not a price: "বিস্কুট ১০ কার্টন". */
+const PACK = wordSet([
+  'কার্টন', 'বক্স', 'ব্যাগ', 'বোতল', 'ক্যান', 'জার', 'কৌটা', 'ডিব্বা', 'পাতা', 'বান্ডিল', 'রোল', 'মণ', 'মন', 'জোড়া', 'কাপ', 'বান',
+  'জন', 'দিন', 'মাস', 'তারিখ',
+]);
+const isUnitWord = (t: string): boolean => parseUnit(t) !== null || PIECE.has(t) || PACK.has(t);
+
+/** A word that names a product: not a number, unit, verb or separator. */
+const isNameAt = (tokens: readonly string[], i: number): boolean => {
+  const t = tokens[i];
+  return t !== undefined && !isUnitWord(t) && !HALF.has(t) && !VERBS.has(t) && !SEPARATORS.has(t) && parseNumber(tokens, i) === null;
+};
+
+/**
+ * The products in one run of goods: a new one starts at a comma, আর / এবং / ও, or, when the run
+ * says quantities first, at the next quantity ("এক লিটার তেল ১ কেজি ডাল"). A part with no name of
+ * its own ("কোক ২ লিটার") stays with the one before.
+ */
+function splitProducts(ws: readonly Word[]): string[] {
+  const tokens = ws.map((w) => w.text);
+  const quantityAt = (i: number) => HALF.has(tokens[i]!) || parseNumber(tokens, i) !== null;
+  const parts: Word[][] = [];
+  let part: Word[] = [];
+  let first = 0;
+  let named = false;
+  const cut = (i: number) => {
+    if (part.length) parts.push(part);
+    part = [];
+    first = i;
+    named = false;
+  };
+  /** The words from i up to the next cut have a name in them. */
+  const nameAhead = (i: number) => {
+    let k = i + (parseNumber(tokens, i)?.consumed ?? 1);
+    while (k < ws.length && !ws[k]!.starts && !SEPARATORS.has(tokens[k]!) && !quantityAt(k)) {
+      if (isNameAt(tokens, k)) return true;
+      k++;
+    }
+    return false;
+  };
+  for (let i = 0; i < ws.length; ) {
+    if (SEPARATORS.has(tokens[i]!)) {
+      cut(i + 1);
+      i++;
+      continue;
+    }
+    const quantity = quantityAt(i);
+    if (named && ((ws[i]!.starts && (!quantity || nameAhead(i))) || (quantity && quantityAt(first) && nameAhead(i)))) cut(i);
+    const n = parseNumber(tokens, i)?.consumed ?? 1;
+    named ||= isNameAt(tokens, i);
+    part.push(...ws.slice(i, i + n));
+    i += n;
+  }
+  cut(ws.length);
+  return parts.map(goodsText).filter(Boolean);
+}
+
 /**
  * Several amounts: which product each belongs to. A price belongs to the goods said just before
  * it ("চাল ৬০ টাকা"), or after it ("৬০ টাকার চাল", or when nothing unpriced comes before).
- * `free` = amounts with no goods of their own (a total, maybe).
+ * `free` = amounts with no goods of their own (a total, maybe). `split`: the same lines with every
+ * product apart, the price on the one said next to it and the others blank.
  */
-function priceLines(goods: readonly Word[], t: Pick<Taken, 'amounts' | 'totals' | 'of'>): { lines: PricedLine[]; free: number[] } {
+function priceLines(goods: readonly Word[], t: Pick<Taken, 'amounts' | 'totals' | 'of'>): { lines: PricedLine[]; split: PricedLine[]; free: number[] } {
   const n = t.amounts.length;
-  const texts = Array.from({ length: n + 1 }, (_, s) => goodsText(goods.filter((w) => (w.after ?? 0) === s)));
+  const runs = Array.from({ length: n + 1 }, (_, s) => goods.filter((w) => (w.after ?? 0) === s));
+  const texts = runs.map(goodsText);
   const price: (number | null)[] = texts.map(() => null);
+  const priceFirst = texts.map(() => false);
   const free: number[] = [];
   const open = (s: number) => !!texts[s] && price[s] === null;
   for (let i = 0; i < n; i++) {
     const s = t.totals[i] ? -1 : t.of[i] && open(i + 1) ? i + 1 : open(i) ? i : open(i + 1) ? i + 1 : -1;
     if (s < 0) free.push(i);
-    else price[s] = t.amounts[i]!;
+    else {
+      price[s] = t.amounts[i]!;
+      priceFirst[s] = s > i;
+    }
   }
-  return { lines: texts.flatMap((g, s) => (g ? [{ goods: g, price: price[s]! }] : [])), free };
+  return {
+    lines: texts.flatMap((g, s) => (g ? [{ goods: g, price: price[s]! }] : [])),
+    split: runs.flatMap((ws, s) => {
+      const parts = splitProducts(ws);
+      const at = priceFirst[s] ? 0 : parts.length - 1;
+      return parts.map((g, k) => ({ goods: g, price: k === at ? price[s]! : null }));
+    }),
+    free,
+  };
+}
+
+/** Below this a number without a unit is taken as a count ("ডিম ৪"). */
+const PRICE_MIN = 10;
+
+interface BarePrice {
+  /** As heard: "১ কেজি ডাল ৪০". */
+  said: string;
+  value: number;
+  /** How many amounts were said before it. */
+  after: number;
+  /** Nothing between it and the next amount: "ডাল ৪০ ১৬০ টাকা". */
+  last: boolean;
+}
+
+/**
+ * Numbers that look like a price said without টাকা (Google drops the word): after a product's
+ * name, with no unit ("২ কেজি চাল ১২০ ১ কেজি ডাল"). A number before a name is a count ("২০ ডিম").
+ */
+function barePrices(goods: readonly Word[]): BarePrice[] {
+  const out: BarePrice[] = [];
+  for (const after of new Set(goods.map((w) => w.after ?? 0))) {
+    const ws = goods.filter((w) => (w.after ?? 0) === after && !VERBS.has(w.text));
+    const tokens = ws.map((w) => w.text);
+    let from = 0;
+    let named = false;
+    for (let i = 0; i < ws.length; ) {
+      if (SEPARATORS.has(tokens[i]!)) {
+        from = ++i;
+        named = false;
+        continue;
+      }
+      const num = parseNumber(tokens, i);
+      if (!num) {
+        if (ws[i]!.starts && isNameAt(tokens, i)) {
+          from = i;
+          named = false;
+        }
+        named ||= isNameAt(tokens, i);
+        i++;
+        continue;
+      }
+      let { value, consumed } = num;
+      let end = i + consumed;
+      let counts = num.classifier || isUnitWord(tokens[end] ?? '');
+      // "২০০ ১ কেজি" is read as 201: a price, then the next product's quantity
+      const small = consumed > 1 ? parseNumber(tokens, end - 1) : null;
+      if (counts && small && small.value <= 10 && value - small.value >= 100 && !['গ্রাম', 'মিলি'].map(nfc).includes(tokens[end] ?? '')) {
+        value -= small.value;
+        end -= 1;
+        counts = false;
+      }
+      const startsItem = ws[i]!.starts && isNameAt(tokens, end) && !ws[end]!.starts;
+      if (named && !counts && !startsItem && value >= PRICE_MIN) {
+        out.push({ said: goodsText(ws.slice(from, end)), value, after, last: end === ws.length });
+        from = end;
+        named = false;
+      } else if (startsItem) {
+        from = i;
+        named = false;
+      }
+      i = end;
+    }
+  }
+  return out;
 }
 
 function customerName(ws: readonly Word[], known: readonly string[]): string | undefined {
@@ -477,15 +630,31 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
   let { amounts, each } = taken;
   let summed: true | undefined;
   let lines: PricedLine[] | undefined;
+  let unclear: Unclear | undefined;
+  const sumOf = (l: readonly number[]) => Math.round(l.reduce((a, b) => a + b, 0) * 100) / 100;
+  // a price without টাকা, unless the total was said: with মোট, or as a last amount that is the sum
+  const bare = kind === 'joma' || !amounts.length || taken.totals.some(Boolean) ? [] : barePrices(goodsWords);
+  const end = amounts.length - 1;
+  const endsBare = bare.some((b) => b.after === end && b.last) && !goodsText(goodsWords.filter((w) => (w.after ?? 0) > end));
+  const bareSum = endsBare && sumOf([...amounts.slice(0, end), ...bare.map((b) => b.value)]) === amounts[end];
+  if (bareSum) taken.totals[end] = true; // the total, not a price of the last product
+  // one product, "কোক ২৫০ ৩০ টাকা": the number beside the amount is its size
+  const size = endsBare && bare.length === 1 && amounts.length === 1;
+  const noTaka = bare.length > 0 && !bareSum && !size;
+  if (noTaka) unclear = { why: 'no_taka', goods: bare.map((b) => b.said) };
   // several prices: "ময়দা ৯০ টাকা, কোক ৯০ টাকা", then maybe their total ("১৮০ টাকা", "মোট ১৮০ টাকা")
-  if (amounts.length > 1 && kind !== 'joma' && !each.some(Boolean)) {
+  if (!noTaka && amounts.length > 1 && kind !== 'joma' && !each.some(Boolean)) {
     const paired = priceLines(goodsWords, taken);
-    const sumOf = (l: readonly number[]) => Math.round(l.reduce((a, b) => a + b, 0) * 100) / 100;
     const marked = taken.totals.flatMap((t, i) => (t ? [i] : []));
     const last = amounts.length - 1;
     let total: number | undefined;
+    const lastFree = !marked.length && paired.free.length === 1 && paired.free[0] === last;
+    const others = sumOf(amounts.filter((_, i) => i !== (marked[0] ?? last)));
+    const blank = paired.split.filter((l) => l.price === null).map((l) => l.goods);
     if (marked.length === 1) total = amounts[marked[0]!];
-    else if (!marked.length && paired.free.length === 1 && paired.free[0] === last && sumOf(amounts.slice(0, last)) === amounts[last]) total = amounts[last];
+    // a product without a price, and a last amount above the prices said: the total (Dec 30)
+    else if (lastFree && blank.length && amounts[last]! > others) total = amounts[last];
+    else if (lastFree && others === amounts[last]) total = amounts[last];
     else if (!marked.length && !paired.free.length && paired.lines.every((l) => l.price !== null && l.price > 0)) {
       // no total said and every product has its price (Dec 23)
       total = sumOf(amounts);
@@ -494,10 +663,17 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
     if (total !== undefined) {
       amounts = [total];
       each = [false];
-      if (paired.lines.some((l) => l.price !== null)) lines = paired.lines;
+      // more than the prices said: some product has none, its price stays blank; the total is as said
+      const shown = !summed && total > others ? paired.split : paired.lines;
+      if (shown.some((l) => l.price !== null)) lines = shown;
+    } else if (!marked.length) {
+      const [f] = paired.free;
+      if (f === undefined) unclear = { why: 'no_price', goods: blank };
+      else if (lastFree && last > 1 && !blank.length) unclear = { why: 'not_sum', amount: amounts[last]!, sum: others };
+      else if (paired.free.length === 1 && !blank.length) unclear = { why: 'no_goods', amount: amounts[f]! };
     }
   }
-  const amount = amounts.length === 1 && amounts[0]! > 0 ? amounts[0] : undefined;
+  const amount = !noTaka && amounts.length === 1 && amounts[0]! > 0 ? amounts[0] : undefined;
   // a price each ("দুইটা আচার ১০ টাকা করে"): the amount stays ১০ as said (Dec 20); the count is only noted
   let eachCount: number | undefined;
   if (amount !== undefined && each[0]) {
@@ -516,7 +692,8 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
   // a বাকি may be only the name and the amount ("সাজু বাকি ১০০ টাকা")
   // only কেনা needs its product; বাকি and নগদ may be just the amount ("নগদ বিক্রি ১০০ টাকা")
   if ((kind === 'purchase' || kind === 'expense') && !goods) problems.push('no_goods');
-  if (amounts.length > 1) problems.push('two_amounts');
+  if (noTaka) problems.push('no_taka');
+  else if (amounts.length > 1) problems.push('two_amounts');
   else if (amount === undefined) problems.push('no_amount');
 
   return {
@@ -528,6 +705,7 @@ export function parseFixed(text: string, ctx: FixedContext = {}): FixedCommand {
     ...(lines ? { lines } : {}),
     ...(eachCount !== undefined ? { eachCount } : {}),
     problems,
+    ...(unclear ? { unclear } : {}),
     ...base,
   };
 }
