@@ -7,6 +7,7 @@ import type { Unit } from '../parser/types';
 import { type BasketDraft, type ItemDraft, type ProductInfo } from './basket';
 import { customerStatus } from './customers';
 import { type EntryDraft, type EntryKind } from './entry';
+import { isSavingsCost } from './savingsCost';
 
 /** One effective line of a saved basket (latest version, not voided). */
 export interface StoredSaleLine {
@@ -74,7 +75,7 @@ export interface StoredEntry {
   spoken_unit: Unit | null;
   buy_price_poisha: number | null;
   sell_price_poisha: number | null;
-  /** খরচ (v23) and মাল কেনা (its paid_cash = 0): 'savings' = paid from সঞ্চয়. */
+  /** খরচ (v23) and মাল কেনা (its paid_cash = 0): 'savings' = paid from সঞ্চয়; 'cash': domain/entry expensePaidFrom. */
   paid_from?: string | null;
 }
 
@@ -113,6 +114,8 @@ export function entryFromStored(s: StoredEntry): EntryDraft {
           }
         : null,
     ...(s.paid_from === 'savings' ? { fromSavings: true } : {}),
+    // not what its item alone would give: the user chose it
+    ...(s.table === 'expenses' && (s.paid_from === 'cash' || (s.paid_from === 'savings' && !isSavingsCost(s.item))) ? { paidChosen: true } : {}),
     problems: [],
   };
   return d;

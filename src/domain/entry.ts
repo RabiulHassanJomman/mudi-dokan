@@ -69,8 +69,10 @@ export interface EntryDraft {
   lines?: { goods: string; pricePoisha: number | null }[];
   /** No total was said: amountPoisha is the prices added up. */
   summed?: boolean;
-  /** Paid from সঞ্চয়, not হাতে ক্যাশ. খরচ: by its item (domain/savingsCost); মাল কেনা: chosen on the card (withFromSavings). A saved one keeps what it was. */
+  /** Paid from সঞ্চয়, not হাতে ক্যাশ: chosen on the card (withFromSavings). A খরচ starts by its item (domain/savingsCost). A saved one keeps what it was. */
   fromSavings?: boolean;
+  /** খরচ: the user chose হাতে ক্যাশ / সঞ্চয়, so a changed item no longer decides it. */
+  paidChosen?: boolean;
   problems: EntryProblem[];
 }
 
@@ -233,7 +235,7 @@ export const setEntryAmount = (d: EntryDraft, amountPoisha: number | null): Entr
 export const setEntryItem = (d: EntryDraft, item: string): EntryDraft => {
   const now = isSavingsCost(item);
   // the same sort of খরচ as before: an old one paid in cash stays cash
-  const fromSavings = (now === isSavingsCost(d.item) ? d.fromSavings : now) || undefined;
+  const fromSavings = (d.paidChosen || now === isSavingsCost(d.item) ? d.fromSavings : now) || undefined;
   return finalize({ ...d, item: item.trim() || null, lines: undefined, summed: undefined, fromSavings });
 };
 /** The goods said with one total (নগদ বিক্রি, বাকি): one text, as said ("২ কেজি আটা, ৫ কেজি চাল"); spaces tidied. */
@@ -250,12 +252,20 @@ const goodsTidy = (t: string) =>
     .join(', ');
 /** মাল কেনা, both sorts: the card asks where its money comes from. */
 export const isPurchase = (d: EntryDraft): boolean => d.kind === 'purchase' || d.kind === 'goods_purchase';
-/** The card's হাতে ক্যাশ / সঞ্চয় choice; only a মাল কেনা has it. */
+/** The card asks হাতে ক্যাশ / সঞ্চয়: মাল কেনা and every খরচ. */
+export const picksPaidFrom = (d: EntryDraft): boolean => isPurchase(d) || d.kind === 'expense';
+/** The card's হাতে ক্যাশ / সঞ্চয় choice. */
 export function withFromSavings(d: EntryDraft, on: boolean): EntryDraft {
-  if (!isPurchase(d)) return d;
+  if (!picksPaidFrom(d)) return d;
   const { fromSavings: _, ...rest } = d;
-  return finalize(on ? { ...rest, fromSavings: true } : rest);
+  return finalize({ ...rest, ...(on ? { fromSavings: true } : {}), ...(d.kind === 'expense' ? { paidChosen: true } : {}) });
 }
+/**
+ * expenses.paid_from: 'savings', 'cash' = a bill / rent / বেতন the user put on হাতে ক্যাশ
+ * (repo.moveToSavings must leave it), null = any other from হাতে ক্যাশ.
+ */
+export const expensePaidFrom = (d: EntryDraft): 'savings' | 'cash' | null =>
+  d.fromSavings ? 'savings' : d.paidChosen && isSavingsCost(d.item) ? 'cash' : null;
 export const setEntryPerson =(d: EntryDraft, person: string): EntryDraft => finalize({ ...d, person: person.trim() || null });
 
 const purchaseTotal = (l: PurchaseLine) => (l.quantity && l.buyPricePoisha !== null ? Math.round(l.quantity * l.buyPricePoisha) : null);

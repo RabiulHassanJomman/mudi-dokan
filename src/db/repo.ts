@@ -8,7 +8,7 @@ import { ZERO_FLOWS, addDays, dayStart, netCash, openingAnchor, settleDay, type 
 import type { StoredEntry, StoredSaleLine } from '../domain/fix';
 import type { EntryTable, RawEntry } from '../domain/history';
 import { customerPlan, productPlan, type DeleteCheck, type DeletePlan } from '../domain/delete';
-import { entrySummary, GOODS_PRODUCT_ID, GOODS_PRODUCT_NAME, type EntryDraft, type PurchaseLine, savedGoods } from '../domain/entry';
+import { entrySummary, expensePaidFrom, GOODS_PRODUCT_ID, GOODS_PRODUCT_NAME, type EntryDraft, type PurchaseLine, savedGoods } from '../domain/entry';
 import type { CustomerLine } from '../domain/customerImport';
 import type { MergeItem, MergeKind } from '../domain/merge';
 import type { Candidate } from '../domain/names';
@@ -481,7 +481,7 @@ export async function saveEntry(db: Db, w: Writer, d: EntryDraft, voiceLogId: st
       const partyId = await findOrCreateCustomer(db, w, d.customerName!);
       await insert(db, 'ledger', { party_id: partyId, party_type: 'customer', kind, amount_poisha: amount, note: savedGoods(d, d.note), ...entry() });
     } else if (kind === 'expense') {
-      await insert(db, 'expenses', { item: savedGoods(d, d.item)!, amount_poisha: amount, person: d.person, note: d.note, paid_from: d.fromSavings ? 'savings' : null, ...entry() });
+      await insert(db, 'expenses', { item: savedGoods(d, d.item)!, amount_poisha: amount, person: d.person, note: d.note, paid_from: expensePaidFrom(d), ...entry() });
     } else if (kind === 'owner_withdrawal') {
       await insert(db, 'owner_withdrawals', { person: d.person, amount_poisha: amount, note: d.note, ...entry() });
     } else if (kind === 'goods_sale') {
@@ -808,7 +808,7 @@ export async function cashFlows(db: Db, start: number, end: number): Promise<Cas
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_sales WHERE credit = 0 AND at >= ? AND at < ?) AS cashSales,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_ledger WHERE kind = 'baki' AND party_type = 'customer' AND at >= ? AND at < ?) AS bakiGiven,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_ledger WHERE kind = 'joma' AND party_type = 'customer' AND at >= ? AND at < ?) AS joma,
-       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_expenses WHERE paid_from IS NULL AND at >= ? AND at < ?) AS expenses,
+       (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_expenses WHERE paid_from IS NOT 'savings' AND at >= ? AND at < ?) AS expenses,
        (SELECT COALESCE(SUM(amount_poisha), 0) FROM v_expenses WHERE paid_from = 'savings' AND at >= ? AND at < ?) AS savingsPaid,
        (SELECT COALESCE(SUM(total_poisha), 0) FROM v_purchases WHERE paid_cash = 1 AND at >= ? AND at < ?) AS cashPurchases,
        (SELECT COALESCE(SUM(pu.total_poisha), 0) FROM v_purchases pu WHERE ${BOUGHT_FROM_SAVINGS} AND at >= ? AND at < ?) AS savingsPurchases,
@@ -922,6 +922,7 @@ export async function savingsBalance(db: Db, end: number): Promise<number> {
  * বিদ্যুৎ বিল / দোকান ভাড়া / বেতন first saved since the rule began but as cash (a phone on an older
  * version): a correction row makes each paid from সঞ্চয়. Older ones stay cash. Safe to run again;
  * two phones doing it at once give the same result (the views keep one row per entry).
+ * One the user put on হাতে ক্যাশ has paid_from = 'cash' and is left alone.
  */
 export async function moveToSavings(db: Db, w: Writer, from = SAVINGS_RULE_FROM): Promise<{ id: string; item: string; mine: boolean }[]> {
   const moved: { id: string; item: string; mine: boolean }[] = [];
@@ -1376,7 +1377,7 @@ export async function saveEntryFix(db: Db, w: Writer, s: StoredEntry, d: EntryDr
     if (s.table === 'ledger') {
       changes = { party_id: await findOrCreateCustomer(db, w, d.customerName!), kind: d.kind!, amount_poisha: d.amountPoisha, note: d.note };
     } else if (s.table === 'expenses') {
-      changes = { item: d.item!, amount_poisha: d.amountPoisha, person: d.person, note: d.note, paid_from: d.fromSavings ? 'savings' : null };
+      changes = { item: d.item!, amount_poisha: d.amountPoisha, person: d.person, note: d.note, paid_from: expensePaidFrom(d) };
     } else if (s.table === 'owner_withdrawals') {
       changes = { person: d.person, amount_poisha: d.amountPoisha, note: d.note };
     } else if (s.table === 'sales') {
