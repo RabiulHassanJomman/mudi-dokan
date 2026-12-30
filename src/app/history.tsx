@@ -15,6 +15,7 @@ import { getDevice } from '../device';
 import { useDeleteEntry, useRestoreEntry } from '../components/DeleteEntry';
 import { useDayTotalsFix } from '../components/DayTotalsFix';
 import { emptyDayText, entryDeleteText, entryRestoreText, visibleHistory, voidedCount } from '../domain/delete';
+import { leftSaid } from '../domain/customers';
 import { addDays, dayStart, today } from '../domain/cash';
 import { MonthView } from '../components/MonthView';
 import { monthWords, type MonthSummary } from '../domain/month';
@@ -289,11 +290,12 @@ export default function HistoryScreen() {
                 a11y={line.words}
                 onPress={() => {
                   setDetail(i);
-                  void speak(`${line.words} ${when.spoken}।`);
+                  void speak(`${line.words}${leftSaid(i.left_poisha)} ${when.spoken}।`);
                 }}
                 borderColor={i.fixed ? colors.stock : 'transparent'}
                 dim={i.voided}
                 when={when}
+                left={i.left_poisha}
                 tile={{ icon: lk.icon, bg: lk.tile, color: i.kind === 'sale' || i.kind === 'purchase' ? colors.ink : lk.ink }}
                 ring={i.voided ? null : ringOf({ id: i.id, kind: i.kind, note: i.note, split_state: i.split_state, at: i.created_at })}
                 title={line.title}

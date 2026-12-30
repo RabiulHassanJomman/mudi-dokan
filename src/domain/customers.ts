@@ -233,7 +233,7 @@ export function bakiSummaryWords(name: string, s: BakiSummary, now = Date.now())
 
 /**
  * Customer হিসাব (newest first): what was still owed right after each row, walking back from
- * the balance now (so an older hand-set total counts too). A জমা row shows it.
+ * the balance now (so an older hand-set total counts too). Every বাকি and জমা row shows it.
  */
 export function leftAfter(
   rows: readonly { id: string; kind: 'baki' | 'joma'; amount_poisha: number }[],
@@ -254,3 +254,6 @@ export const leftAfterLabel = (left: number): string =>
 
 export const leftAfterWords = (left: number): string =>
   left > 0 ? `বাকি রইল ${taka(left)}।` : left < 0 ? `অগ্রিম ${taka(-left)}।` : 'সব শোধ।';
+
+/** Added to what tapping a row says: " বাকি রইল ৩৯০ টাকা।"; '' for a row that is not বাকি / জমা. */
+export const leftSaid = (left: number | null | undefined): string => (left == null ? '' : ` ${leftAfterWords(left)}`);

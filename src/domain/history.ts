@@ -45,6 +45,8 @@ export interface RawEntry {
   items_json?: string | null;
   /** বাকি: the latest Gemini list's state, for the ring (domain/goodsSplit). */
   split_state?: SplitState;
+  /** ledger and credit sales: what the customer still owed right after it (repo.leftAfterEntries). */
+  left_poisha?: number | null;
   /** The phone that wrote this version (a voided one = the phone that cancelled). */
   device_id: string;
 }
@@ -144,6 +146,7 @@ export function buildHistory(rows: readonly RawEntry[]): HistoryItem[] {
       items_json: lines.find((l) => l.latest.items_json)?.latest.items_json ?? null,
       split_state: lines.find((l) => l.latest.split_state)?.latest.split_state ?? null,
       created_at: first.at,
+      left_poisha: live.find((l) => l.latest.left_poisha != null)?.latest.left_poisha ?? null,
       voided: !live.length,
       fixed: fixed && live.length > 0,
       oldQuantity: one && one.root.quantity !== one.latest.quantity ? one.root.quantity : null,
@@ -175,6 +178,7 @@ export function buildHistory(rows: readonly RawEntry[]): HistoryItem[] {
         note: table !== 'owner_withdrawals' ? (latest.note ?? null) : null,
         items_json: table === 'owner_withdrawals' ? null : (latest.items_json ?? null),
         split_state: table === 'owner_withdrawals' ? null : (latest.split_state ?? null),
+        left_poisha: latest.voided ? null : (latest.left_poisha ?? null),
         voided: !!latest.voided,
         fixed,
         oldQuantity: fixed && root.quantity !== latest.quantity ? root.quantity : null,

@@ -712,16 +712,35 @@ export const customerHistory = (db: Db, customerId: string) =>
        v.transcript, ${CLIP_SQL} AS audio_path
      FROM v_ledger l LEFT JOIN voice_logs v ON v.id = l.voice_log_id
      WHERE l.party_id = ?
-     ORDER BY l.at DESC`,
+     ORDER BY l.at DESC, l.id DESC`,
     customerId,
   );
+
+/**
+ * What each customer still owed right after every live বাকি / জমা, by the ledger row's id, and by
+ * basket id for a credit sale. Same order as customerHistory, so every screen shows one number.
+ */
+export async function leftAfterEntries(db: Db): Promise<Map<string, number>> {
+  const rows = await db.getAllAsync<{ id: string; basket_id: string | null; left_poisha: number }>(
+    `SELECT id, basket_id,
+       SUM(CASE kind WHEN 'baki' THEN amount_poisha ELSE -amount_poisha END)
+         OVER (PARTITION BY party_id ORDER BY at, id ROWS UNBOUNDED PRECEDING) AS left_poisha
+     FROM v_ledger WHERE party_type = 'customer' ORDER BY at, id`,
+  );
+  const left = new Map<string, number>();
+  for (const r of rows) {
+    left.set(r.id, r.left_poisha);
+    if (r.basket_id) left.set(r.basket_id, r.left_poisha);
+  }
+  return left;
+}
 
 /**
  * Home "শেষ entry": sale baskets and every other entry (বাকি, জমা, খরচ, মালিক নিল, কেনা),
  * newest first. A credit sale's own baki row is left out (the sale shows it).
  */
-export const recentEntries = (db: Db, limit = 3) =>
-  db.getAllAsync<RecentEntry>(
+export async function recentEntries(db: Db, limit = 3): Promise<RecentEntry[]> {
+  const rows = await db.getAllAsync<RecentEntry>(
     `SELECT * FROM (
        SELECT 'sale' AS kind, COALESCE(s.basket_id, s.id) AS id,
               GROUP_CONCAT(COALESCE(s.note, CASE WHEN s.product_id = '${GOODS_PRODUCT_ID}' THEN 'নগদ বিক্রি' ELSE p.name END), ', ') AS title,
@@ -763,6 +782,11 @@ export const recentEntries = (db: Db, limit = 3) =>
      ORDER BY created_at DESC LIMIT ?`,
     limit,
   );
+  const owes = (r: RecentEntry) => r.kind === 'baki' || r.kind === 'joma' || (r.kind === 'sale' && !!r.credit);
+  if (!rows.some(owes)) return rows;
+  const left = await leftAfterEntries(db);
+  return rows.map((r) => (owes(r) ? { ...r, left_poisha: left.get(r.id) ?? null } : r));
+}
 
 /**
  * Today's sales (plus আজ বিক্রি set by hand) and new baki (credit sales + plain বাকি entries);
@@ -1110,8 +1134,8 @@ export async function profitInput(db: Db, start: number, end: number): Promise<P
 // ── history (আজকের খাতা) ───────────────────────────────────────
 
 /** Every version of every entry that happened in [start, end), for domain/history.buildHistory. */
-export const historyRows = (db: Db, start: number, end: number) =>
-  db.getAllAsync<RawEntry>(
+export async function historyRows(db: Db, start: number, end: number): Promise<RawEntry[]> {
+  const rows = await db.getAllAsync<RawEntry>(
     `SELECT * FROM (
        SELECT 'sales' AS "table", s.id, s.corrects_id, s.voided, COALESCE(s.entry_at, s.created_at) AS at, s.created_at,
               NULL AS kind, s.basket_id, s.line_no, NULL AS sale_id, COALESCE(s.note, CASE WHEN s.product_id = '${GOODS_PRODUCT_ID}' THEN 'নগদ বিক্রি' ELSE p.name END) AS title,
@@ -1154,6 +1178,11 @@ export const historyRows = (db: Db, start: number, end: number) =>
     start,
     end,
   );
+  const owes = (r: RawEntry) => r.table === 'ledger' || (r.table === 'sales' && !!r.credit);
+  if (!rows.some(owes)) return rows;
+  const left = await leftAfterEntries(db);
+  return rows.map((r) => (owes(r) ? { ...r, left_poisha: left.get(r.table === 'sales' ? (r.basket_id ?? r.id) : r.id) ?? null } : r));
+}
 
 /** Each phone's name and model by device id, for "বাতিল: মো: ইকবাল (TECNO CM6)" in History. */
 export async function phoneNames(db: Db): Promise<Map<string, { name: string; model: string | null }>> {

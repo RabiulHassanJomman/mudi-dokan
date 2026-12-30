@@ -16,7 +16,7 @@ import { useDeleteEntry, usePartyDelete } from '../../components/DeleteEntry';
 import { deleteWords } from '../../domain/delete';
 import { customerHistory, getCustomer, setCustomerPhone, type CustomerBalance, type LedgerLine } from '../../db/repo';
 import { writer } from '../../device';
-import { bakiSummary, bakiSummaryWords, balanceWords, leftAfter, leftAfterLabel, leftAfterWords } from '../../domain/customers';
+import { bakiSummary, bakiSummaryWords, balanceWords, leftAfter, leftSaid } from '../../domain/customers';
 import { dayLabel, entryWhen, formatNumber, formatTaka, toBnDigits } from '../../lib/bn';
 import { splitItems, splitLine, splitWords } from '../../domain/goodsSplit';
 import { speak, stopSpeaking } from '../../lib/speak';
@@ -94,13 +94,10 @@ export default function CustomerScreen() {
   if (!c) return <SafeAreaView style={styles.screen} />;
   const owed = c.balance_poisha;
   const sum = bakiSummary(rows);
-  /** A জমা row also says what was still owed right after it. */
+  /** Every row also shows and says what was still owed right after it. */
   const left = leftAfter(rows, owed);
-  const leftOf = (r: LedgerLine) => (r.kind === 'joma' ? left.get(r.id) : undefined);
-  const rowWords = (r: LedgerLine) => {
-    const l = leftOf(r);
-    return `${entryWhen(r.created_at, 'always').spoken}, ${whatSaid(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।${l === undefined ? '' : ` ${leftAfterWords(l)}`}`;
-  };
+  const rowWords = (r: LedgerLine) =>
+    `${entryWhen(r.created_at, 'always').spoken}, ${whatSaid(r)}, ${formatNumber(r.amount_poisha / 100)} টাকা।${leftSaid(left.get(r.id))}`;
 
   const readScreen = () =>
     (
@@ -253,15 +250,14 @@ export default function CustomerScreen() {
         renderItem={({ item: r }) => {
           const baki = r.kind === 'baki';
           const words = rowWords(r);
-          const l = leftOf(r);
           return (
             <EntryRow
-              a11y={`${whatSaid(r)}, ${formatTaka(r.amount_poisha)}${l === undefined ? '' : `, ${leftAfterLabel(l)}`}`}
+              a11y={`${whatSaid(r)}, ${formatTaka(r.amount_poisha)}`}
               onPress={() => void speak(words)}
               tile={baki ? { icon: 'book', bg: colors.bakiTint, color: colors.bakiInk } : { icon: 'book', bg: colors.saleTint, color: colors.saleDark }}
               ring={r.basket_id ? null : ringOf({ id: r.id, kind: r.kind, note: r.note, split_state: r.split_state, at: r.created_at })}
               title={what(r)}
-              detail={l === undefined ? '' : leftAfterLabel(l)}
+              left={left.get(r.id)}
               when={entryWhen(r.created_at, 'always')}
               amount={formatTaka(r.amount_poisha)}
               amountColor={baki ? colors.bakiInk : colors.saleDark}

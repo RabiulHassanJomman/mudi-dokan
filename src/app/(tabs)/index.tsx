@@ -16,6 +16,7 @@ import { TABLE_OF } from '../../db/repo';
 import { entryDeleteText } from '../../domain/delete';
 import { cashDay, getSetup, recentEntries, todayTotals } from '../../db/repo';
 import { today as todayDate } from '../../domain/cash';
+import { leftSaid } from '../../domain/customers';
 import { canFixRecent, recentLine, type RecentEntry } from '../../domain/recent';
 import { getDevice } from '../../device';
 import { entryWhen, formatTaka, toBnDigits } from '../../lib/bn';
@@ -243,7 +244,7 @@ export default function SaleScreen() {
               a11y={line.words}
               onPress={() => {
                 setDetail(r);
-                void speak(`${line.words} ${when.spoken}।`);
+                void speak(`${line.words}${leftSaid(r.left_poisha)} ${when.spoken}।`);
               }}
               borderColor={look.border}
               tile={{ icon: look.icon, bg: look.tile, color: r.kind === 'sale' || r.kind === 'purchase' ? colors.ink : look.ink }}
@@ -251,6 +252,7 @@ export default function SaleScreen() {
               title={line.title}
               detail={line.detail}
               when={when}
+              left={r.left_poisha}
               amount={formatTaka(r.amount_poisha)}
               badge={line.badge}
               badgeColor={look.ink}

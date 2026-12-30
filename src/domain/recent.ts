@@ -39,6 +39,8 @@ export interface RecentEntry {
   items_json?: string | null;
   /** বাকি: the latest Gemini list's state, for the ring (domain/goodsSplit). */
   split_state?: SplitState;
+  /** বাকি / জমা / credit sale: what the customer still owed right after it (repo.leftAfterEntries); < 0 = paid ahead. */
+  left_poisha?: number | null;
 }
 
 export interface RecentLine {

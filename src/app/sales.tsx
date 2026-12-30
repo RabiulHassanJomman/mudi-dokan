@@ -14,6 +14,7 @@ import { Txt } from "../components/Txt";
 import { historyRows } from "../db/repo";
 import { addDays, dayStart, today } from "../domain/cash";
 import { buildHistory, type HistoryItem } from "../domain/history";
+import { leftSaid } from "../domain/customers";
 import { EXAMPLE_BN } from "../domain/keyboard";
 import {
   soldDayWords,
@@ -119,7 +120,7 @@ export default function SalesScreen() {
                   a11y={line.words}
                   onPress={() => {
                     setDetail(i);
-                    void speak(line.words);
+                    void speak(`${line.words}${leftSaid(i.left_poisha)}`);
                   }}
                   borderColor={i.fixed ? colors.stock : "transparent"}
                   tile={{
@@ -133,6 +134,7 @@ export default function SalesScreen() {
                   }}
                   title={line.title}
                   detail={line.detail}
+                  left={i.left_poisha}
                   amount={line.amount}
                   amountColor={joma ? colors.saleDark : i.credit ? colors.bakiInk : colors.ink}
                   badge={line.badge}

@@ -7,6 +7,7 @@ import { ClipIcon } from './ClipIcon';
 import { Icon, type IconName } from './Icon';
 import { RowLines } from './RowLines';
 import { SplitRing } from './SplitRing';
+import { leftAfterLabel } from '../domain/customers';
 import { STAGE_WORDS, type SplitStage } from '../domain/goodsSplit';
 import { Txt } from './Txt';
 
@@ -38,6 +39,7 @@ export function EntryRow({
   playColor = colors.sale,
   ring,
   when,
+  left,
 }: {
   tile: { icon: IconName; bg: string; color: string };
   title: string;
@@ -67,6 +69,8 @@ export function EntryRow({
   ring?: SplitStage | null;
   /** When it was made (lib/bn entryWhen): shown after the detail, and said by TalkBack. */
   when?: { text: string; spoken: string };
+  /** বাকি / জমা: what the customer still owed right after it, on its own line. */
+  left?: number | null;
 }) {
   const plain = typeof detail === 'string' ? (detail !== '' && detail !== title ? detail : '') : null;
   // a one-line detail takes the time after a "|"; none, a list, or a node gets it on its own line
@@ -75,7 +79,7 @@ export function EntryRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${a11y}${when ? `, ${when.spoken}` : ''}${ring ? `, ${STAGE_WORDS[ring]}` : ''} শুনুন`}
+      accessibilityLabel={`${a11y}${left == null ? '' : `, ${leftAfterLabel(left)}`}${when ? `, ${when.spoken}` : ''}${ring ? `, ${STAGE_WORDS[ring]}` : ''} শুনুন`}
       onPress={onPress}
       style={({ pressed }) => [styles.row, { borderColor }, dim && styles.dim, pressed && styles.pressed]}
     >
@@ -99,6 +103,11 @@ export function EntryRow({
                     {shown}
                   </Txt>
                 )}
+            {left != null && (
+              <Txt size={17} weight="bold" color={left > 0 ? colors.bakiInk : colors.saleDark} leading={1.25}>
+                {leftAfterLabel(left)}
+              </Txt>
+            )}
             {when && !inline && (
               <Txt size={fontSize.caption} weight="medium" color={colors.muted} leading={1.25}>
                 {when.text}
