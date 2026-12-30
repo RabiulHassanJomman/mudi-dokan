@@ -20,7 +20,7 @@ import type { DayLedgerRow } from '../domain/dayReview';
 import type { SplitItem } from '../gemini/split';
 import type { StockRow } from '../domain/stock';
 import type { Role, SetupDraft } from '../domain/setup';
-import { FROM_SAVINGS } from '../domain/savingsCost';
+import { FROM_SAVINGS, SAVINGS_RULE_FROM, isSavingsCost } from '../domain/savingsCost';
 import { ENTRY_TABLES, LATER_ENTRY_TABLES, noDeleteTrigger } from './migrations';
 import { ADJUST_LABEL, type AdjustTarget } from '../domain/adjust';
 import type { DayFixTarget } from '../domain/dayFix';
@@ -916,6 +916,28 @@ export async function savingsBalance(db: Db, end: number): Promise<number> {
     end,
   );
   return r?.n ?? 0;
+}
+
+/**
+ * বিদ্যুৎ বিল / দোকান ভাড়া / বেতন first saved since the rule began but as cash (a phone on an older
+ * version): a correction row makes each paid from সঞ্চয়. Older ones stay cash. Safe to run again;
+ * two phones doing it at once give the same result (the views keep one row per entry).
+ */
+export async function moveToSavings(db: Db, w: Writer, from = SAVINGS_RULE_FROM): Promise<{ id: string; item: string; mine: boolean }[]> {
+  const moved: { id: string; item: string; mine: boolean }[] = [];
+  // no transaction: this runs whenever rows come in, maybe beside a save on the same connection
+  // (a second BEGIN fails, and its ROLLBACK would undo that save); each correction is one INSERT
+  const rows = await db.getAllAsync<{ id: string; item: string; device_id: string }>(
+    `SELECT e.id, e.item, r.device_id FROM v_expenses e JOIN expenses r ON r.id = e.root_id
+     WHERE e.paid_from IS NULL AND r.created_at >= ?`,
+    from,
+  );
+  for (const r of rows) {
+    if (!isSavingsCost(r.item)) continue;
+    await correct(db, w, 'expenses', r.id, { paid_from: 'savings' });
+    moved.push({ id: r.id, item: r.item, mine: r.device_id === w.deviceId });
+  }
+  return moved;
 }
 
 /** The সঞ্চয় rows of a period (মাসের হিসাব). */

@@ -34,5 +34,8 @@ export function isSavingsCost(item: string | null): boolean {
   return parts.length > 0 && parts.every(oneIs);
 }
 
+/** The rule began (v0.1.216 on the first phone): a খরচ first saved before this stays cash. */
+export const SAVINGS_RULE_FROM = Date.parse('2026-12-23T20:18:00+06:00');
+
 /** The small word on such a খরচ's row. */
 export const FROM_SAVINGS = 'সঞ্চয় থেকে';

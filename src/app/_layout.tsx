@@ -1,13 +1,13 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Stack, useRootNavigationState, useRouter } from 'expo-router';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 
 import { DATABASE_NAME, initDatabase } from '../db/client';
-import { addMissingBakiGoods, fixMultipliedAmounts, learnFromSaved } from '../db/repo';
+import { addMissingBakiGoods, fixMultipliedAmounts, learnFromSaved, moveToSavings } from '../db/repo';
 import { isBakiEachDone, isBakiGoodsDone, markBakiEachDone, markBakiGoodsDone, writer } from '../device';
 import { nav } from '../lib/nav';
-import { mergePairs, onFirstSync, startSync } from '../sync/app';
+import { dataChanged, mergePairs, onFirstSync, startSync, syncAfterSave, useDataVersion } from '../sync/app';
 import { startDrive } from '../drive/app';
 import { WipeNotice } from '../components/WipeNotice';
 import { RemoteLogoutNotice } from '../components/RemoteLogoutNotice';
@@ -29,6 +29,7 @@ export default function RootLayout() {
       <StatusBar style="dark" />
       <NavReady />
       <SyncBoot />
+      <SavingsRule />
       <WipeNotice />
       <RemoteLogoutNotice />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
@@ -112,5 +113,39 @@ function SyncBoot() {
       });
     });
   }, [db]);
+  return null;
+}
+
+/** At start and whenever rows come in: a bill, rent or বেতন another phone's older app saved as cash moves to সঞ্চয়. */
+function SavingsRule() {
+  const db = useSQLiteContext();
+  const version = useDataVersion();
+  /** One at a time: a sync brings many changes in a burst; those meanwhile = one more run after. */
+  const run = useRef({ busy: false, again: false });
+  useEffect(() => {
+    const r = run.current;
+    if (r.busy) {
+      r.again = true;
+      return;
+    }
+    r.busy = true;
+    void (async () => {
+      try {
+        do {
+          r.again = false;
+          const moved = await moveToSavings(db, writer());
+          for (const m of moved) console.log(`MUDI_SAVINGS moved ${m.id} (${m.mine ? 'saved on this phone' : 'saved on another phone'})`);
+          if (moved.length) {
+            dataChanged();
+            syncAfterSave();
+          }
+        } while (r.again);
+      } catch (e) {
+        console.warn('savings rule', e);
+      } finally {
+        r.busy = false;
+      }
+    })();
+  }, [db, version]);
   return null;
 }

@@ -5,7 +5,7 @@ import { entryFromStored } from '../../domain/fix';
 import { buildHistory, daySummary } from '../../domain/history';
 import { recentLine } from '../../domain/recent';
 import { parseFixed } from '../../parser';
-import { cashDay, createVoiceLog, ensureDevice, entryForFix, historyRows, profitInput, recentEntries, saveDayClose, saveEntry, saveEntryFix, saveSetup, savingsBalance, setDaySavings, type Db, type Writer } from '../repo';
+import { cashDay, createVoiceLog, ensureDevice, entryForFix, historyRows, moveToSavings, profitInput, recentEntries, saveDayClose, saveEntry, saveEntryFix, saveSetup, savingsBalance, setDaySavings, type Db, type Writer } from '../repo';
 import { migratedDb, testWriter } from './nodeDb';
 
 const END = 9e15;
@@ -69,4 +69,41 @@ it('a rent saved before this (cash) stays cash when its amount is fixed', async 
   const s = { ...(await entryForFix(db, 'expenses', id))!, item: 'দোকান ভাড়া' };
   await saveEntryFix(db, w, s, setEntryAmount(entryFromStored(s), 500));
   expect((await cashDay(db, day)).flows).toMatchObject({ expenses: 500, savingsPaid: 0 });
+});
+
+it('a bill saved as cash by an older app moves to সঞ্চয়, once; other খরচ, and bills from before the rule, stay', async () => {
+  const { db, w, day } = await shop();
+  await db.runAsync(
+    `INSERT INTO expenses (id, item, amount_poisha, device_name, device_id, created_at, updated_at)
+     VALUES ('old', 'দোকান ভাড়া', 700, 'x', 'dev-other', 1000, 1000)`,
+  );
+  // its amount fixed today: still from before the rule
+  const o = (await entryForFix(db, 'expenses', 'old'))!;
+  await saveEntryFix(db, w, o, setEntryAmount(entryFromStored(o), 800));
+  await spend(db, w, VAN);
+  const t = w.now();
+  await db.runAsync(
+    `INSERT INTO expenses (id, item, amount_poisha, device_name, device_id, created_at, updated_at)
+     VALUES ('bill', 'কারেন্ট বিল', 20000, 'x', 'dev-other', ?, ?)`,
+    t,
+    t,
+  );
+  expect((await cashDay(db, day)).flows).toMatchObject({ expenses: 23000, savingsPaid: 0 });
+  expect(await moveToSavings(db, w, 2000)).toEqual([{ id: 'bill', item: 'কারেন্ট বিল', mine: false }]);
+  expect((await cashDay(db, day)).flows).toMatchObject({ expenses: 3000, savingsPaid: 20000 });
+  expect(await savingsBalance(db, END)).toBe(280000);
+  expect(await moveToSavings(db, w, 2000)).toEqual([]);
+});
+
+it('moving never opens a transaction (it runs beside saves on the same connection), so a save under way is kept', async () => {
+  const { db, w, day } = await shop();
+  await spend(db, w, VAN);
+  await db.runAsync("INSERT INTO expenses (id, item, amount_poisha, device_name, device_id, created_at, updated_at) VALUES ('bill', 'কারেন্ট বিল', 20000, 'x', 'o', 5000, 5000)");
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("INSERT INTO expenses (id, item, amount_poisha, device_name, device_id, created_at, updated_at) VALUES ('tea', 'চা', 1000, 'x', 'o', 5000, 5000)");
+    expect(await moveToSavings(db, w, 2000)).toHaveLength(1);
+  });
+  expect(await db.getFirstAsync("SELECT COUNT(*) AS n FROM v_expenses WHERE id = 'tea'")).toEqual({ n: 1 });
+  expect(await savingsBalance(db, END)).toBe(280000);
+  expect((await cashDay(db, day)).flows.expenses).toBe(3000);
 });

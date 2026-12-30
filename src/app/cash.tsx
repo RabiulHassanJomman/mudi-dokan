@@ -13,7 +13,7 @@ import { Txt } from '../components/Txt';
 import { cashDay, dayLedger, daySavings, daySent, historyRows, savingsBalance, setDaySavings, type CashDay } from '../db/repo';
 import { allSent, dayCustomers, toCheck } from '../domain/dayReview';
 import { writer } from '../device';
-import { addDays, cashRows, type CashRowKey, cashWords, dayStart, gapOf, savingsAsk, savingsAt, savingsLeft, savingsOut, savingsWords, today } from '../domain/cash';
+import { addDays, cashRows, type CashRowKey, cashWords, dayStart, gapOf, savingsAsk, savingsAt, savingsCardWords, savingsDayLine, savingsOut, savingsWords, today } from '../domain/cash';
 import { buildHistory, historyLine, matchesFilter, type HistoryItem } from '../domain/history';
 import { dayLabel, formatTaka, toBnDigits } from '../lib/bn';
 import { speak, stopSpeaking } from '../lib/speak';
@@ -212,9 +212,9 @@ export default function CashScreen() {
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${savingsWords(label, saved)} বদলাতে চাপুন`}
+          accessibilityLabel={`${savingsCardWords(label, left, saved, paidOut)} বদলাতে চাপুন`}
           onPress={() => {
-            void speak(`${savingsWords(label, saved)} ${savingsLeft(left, paidOut).replace('\n', '। ').replace(/৳ (\S+)/g, '$1 টাকা')}।`);
+            void speak(savingsCardWords(label, left, saved, paidOut));
             setPad(true);
           }}
           style={({ pressed }) => [styles.savings, pressed && styles.pressed]}
@@ -224,14 +224,14 @@ export default function CashScreen() {
           </View>
           <View style={styles.flex}>
             <Txt size={fontSize.label} weight="bold" color={colors.stock}>
-              {`${label} সঞ্চয়`}
+              মোট সঞ্চয়
             </Txt>
             <Txt wrap size={fontSize.captionLg} weight="medium" color={colors.ink2}>
-              {savingsLeft(left, paidOut)}
+              {savingsDayLine(label, saved, paidOut)}
             </Txt>
           </View>
           <Txt size={fontSize.button} weight="bold" color={colors.stock}>
-            {saved ? formatTaka(saved) : '৳ ০'}
+            {left < 0 ? `− ${formatTaka(-left)}` : left ? formatTaka(left) : '৳ ০'}
           </Txt>
           <Icon name="edit" size={22} color={colors.stock} strokeWidth={1.8} />
         </Pressable>

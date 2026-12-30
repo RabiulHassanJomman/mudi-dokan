@@ -1,5 +1,5 @@
 import { entryFromFixed, entryReadback, setEntryItem } from '../entry';
-import { savingsLeft } from '../cash';
+import { savingsCardWords, savingsDayLine } from '../cash';
 import { isSavingsCost } from '../savingsCost';
 import { parseFixed } from '../../parser';
 
@@ -35,7 +35,9 @@ it('the name changed on the card: follows it; an old cash rent with only the nam
   expect(setEntryItem({ ...d, item: 'দোকান ভাড়া' }, 'দোকানের ভাড়া').fromSavings).toBeUndefined();
 });
 
-it('what is left', () => {
-  expect(savingsLeft(300000, 0)).toBe('মোট জমানো আছে ৳ ৩,০০০');
-  expect(savingsLeft(-50000, 120000)).toBe('সঞ্চয়ের চেয়ে ৳ ৫০০ বেশি খরচ হয়েছে\nসঞ্চয় থেকে খরচ ৳ ১,২০০');
+it('the সঞ্চয় card: what is left, and the day', () => {
+  expect(savingsDayLine('আজ', 50000, 0)).toBe('আজ রাখা ৳ ৫০০');
+  expect(savingsDayLine('আজ', 50000, 120000)).toBe('আজ রাখা ৳ ৫০০\nআজ খরচ ৳ ১,২০০');
+  expect(savingsCardWords('আজ', 300000, 50000, 120000)).toBe('মোট সঞ্চয় আছে ৩০০০ টাকা। আজ সঞ্চয় থেকে খরচ ১২০০ টাকা। আজ সঞ্চয় ৫০০ টাকা।');
+  expect(savingsCardWords('আজ', -50000, 0, 0)).toContain('সঞ্চয়ের চেয়ে ৫০০ টাকা বেশি খরচ হয়েছে।');
 });

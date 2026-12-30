@@ -244,10 +244,16 @@ export function daySummaryWords(f: CashFlows, expectedPoisha: number, day: { sal
 export const savingsAsk = (day: string, poisha: number): string =>
   poisha > 0 ? `${day} ${say(poisha)} টাকা সঞ্চয় রাখবো? হাতে ক্যাশ থেকে বাদ যাবে।` : `${day} এর সঞ্চয় বাদ দেবো?`;
 
-/** Under the সঞ্চয় card's title: what is left in all, and what was paid from it that day. */
-export function savingsLeft(balancePoisha: number, paidPoisha: number): string {
-  const left = balancePoisha < 0 ? `সঞ্চয়ের চেয়ে ${formatTaka(-balancePoisha)} বেশি খরচ হয়েছে` : `মোট জমানো আছে ${formatTaka(balancePoisha)}`;
-  return paidPoisha ? `${left}\nসঞ্চয় থেকে খরচ ${formatTaka(paidPoisha)}` : left;
+/** Under the সঞ্চয় card's title (its big number is what is left in all): put aside and paid from it that day. */
+export function savingsDayLine(day: string, savedPoisha: number, paidPoisha: number): string {
+  const put = `${day} রাখা ${formatTaka(savedPoisha)}`;
+  return paidPoisha ? `${put}\n${day} খরচ ${formatTaka(paidPoisha)}` : put;
+}
+
+/** 🔊 on the সঞ্চয় card. */
+export function savingsCardWords(day: string, balancePoisha: number, savedPoisha: number, paidPoisha: number): string {
+  const left = balancePoisha < 0 ? `সঞ্চয়ের চেয়ে ${say(-balancePoisha)} টাকা বেশি খরচ হয়েছে।` : `মোট সঞ্চয় আছে ${say(balancePoisha)} টাকা।`;
+  return `${left}${paidPoisha ? ` ${day} সঞ্চয় থেকে খরচ ${say(paidPoisha)} টাকা।` : ''} ${savingsWords(day, savedPoisha)}`;
 }
 
 /** 🔊 on the সঞ্চয় row. */
