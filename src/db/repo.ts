@@ -1070,6 +1070,33 @@ export async function saveDayClose(
   return id;
 }
 
+const NOTE_COUNT = 'note_count';
+
+/**
+ * নোট গুনুন, not finished yet: kept on this phone (sync_meta, never synced) so going back or
+ * closing the app doesn't lose it. Not an entry: only দিন শেষ করুন saves the count. It belongs
+ * to one day and the close it started from, so a new day or a new close drops it.
+ */
+export async function keepCount(db: Db, day: Pick<CashDay, 'date' | 'close'>, counts: NoteCounts): Promise<void> {
+  await db.runAsync(
+    'INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    NOTE_COUNT,
+    JSON.stringify({ date: day.date, closeId: day.close?.id ?? null, counts }),
+  );
+}
+
+/** What নোট গুনুন opens with: the unfinished count, else the day's last close, else nothing. */
+export async function keptCount(db: Db, day: Pick<CashDay, 'date' | 'close'>): Promise<NoteCounts> {
+  const r = await db.getFirstAsync<{ value: string | null }>('SELECT value FROM sync_meta WHERE key = ?', NOTE_COUNT);
+  try {
+    const v = JSON.parse(r?.value ?? 'null') as { date?: string; closeId?: string | null; counts?: NoteCounts } | null;
+    if (v?.counts && v.date === day.date && v.closeId === (day.close?.id ?? null)) return v.counts;
+  } catch {
+    // broken: as if nothing was kept
+  }
+  return day.close?.note_counts_json ? (JSON.parse(day.close.note_counts_json) as NoteCounts) : {};
+}
+
 /**
  * ঠিক করুন on home: হাতে ক্যাশ or আজ বিক্রি set to `toPoisha` (the screen showed `fromPoisha`).
  * An adjustments row with the difference; nothing else changes (domain/adjust).

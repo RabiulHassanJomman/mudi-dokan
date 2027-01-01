@@ -9,7 +9,7 @@ import { ListenButton } from '../components/ListenButton';
 import { Icon } from '../components/Icon';
 import { NumberPadSheet } from '../components/NumberPadSheet';
 import { Txt } from '../components/Txt';
-import { cashDay, saveDayClose, type CashDay } from '../db/repo';
+import { cashDay, keepCount, keptCount, saveDayClose, type CashDay } from '../db/repo';
 import { backupAfterDayClose } from '../drive/app';
 import { NOTES, closeReadback, countedPoisha, gapOf, stepNote, today, type Note, type NoteCounts } from '../domain/cash';
 import { writer } from '../device';
@@ -20,12 +20,15 @@ import { nav } from '../lib/nav';
 import { syncAfterSave } from '../sync/app';
 
 const CHIP = new Map(noteChips.map(([face, bg, edge]) => [face, { bg, edge }]));
+/** Writes of the unfinished count, one after another; opening the screen waits for the last one. */
+let keeping: Promise<void> = Promise.resolve();
 const say = (poisha: number) => toBnDigits(Math.round(poisha) / 100);
 
 /**
  * নোট গুনুন (CashCount.dc.html): ৳১০০০ → ৳১০ rows with − count + (tap the count to type
  * it), থাকার কথা vs গুনে পেলাম, the gap, and দিন শেষ করুন (confirm + TTS) → a day_close
  * entry; the counted cash is tomorrow's opening. Opens from the Cash screen's গুনে মিলান.
+ * Every change is kept on the phone, so going back before দিন শেষ করুন loses nothing.
  */
 export default function CashCountScreen() {
   const db = useSQLiteContext();
@@ -39,11 +42,13 @@ export default function CashCountScreen() {
     useCallback(() => {
       let alive = true;
       void (async () => {
+        await keeping;
         const d = await cashDay(db, today());
+        // an unfinished count, or counted again the same day: start from there
+        const kept = await keptCount(db, d);
         if (!alive) return;
         setDay(d);
-        // counted again the same day: start from the last count
-        if (d.close?.note_counts_json) setCounts(JSON.parse(d.close.note_counts_json) as NoteCounts);
+        setCounts(kept);
       })();
       return () => {
         alive = false;
@@ -57,9 +62,15 @@ export default function CashCountScreen() {
   const gap = gapOf(counted, expected);
   const anyCounted = Object.keys(counts).length > 0;
 
-  const step = (face: Note, dir: 1 | -1) => {
-    const next = stepNote(counts, face, dir);
+  const change = (next: NoteCounts) => {
+    if (!day) return;
     setCounts(next);
+    keeping = keeping.then(() => keepCount(db, day, next)).catch((e) => console.warn('keepCount failed', e));
+  };
+  const step = (face: Note, dir: 1 | -1) => {
+    if (!day) return; // the kept count is still loading
+    const next = stepNote(counts, face, dir);
+    change(next);
     void speak(`${toBnDigits(face)} টাকার নোট ${toBnDigits(next[face] ?? 0)}টা`);
   };
   const readScreen = () =>
@@ -117,7 +128,7 @@ export default function CashCountScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`${toBnDigits(face)} টাকার নোট ${toBnDigits(n)}টা, চেপে লিখুন`}
-                  onPress={() => setTyping(face)}
+                  onPress={() => day && setTyping(face)}
                   style={styles.count}
                 >
                   <Txt size={fontSize.listAmount} weight="bold" color={n ? colors.ink : colors.muted}>
@@ -191,7 +202,7 @@ export default function CashCountScreen() {
             const next = { ...counts };
             if (n) next[typing] = n;
             else delete next[typing];
-            setCounts(next);
+            change(next);
             void speak(`${toBnDigits(typing)} টাকার নোট ${formatNumber(n, 0)}টা`);
           }
           setTyping(null);
