@@ -32,6 +32,7 @@ import {
   monthRange,
   monthSummary,
   niceMax,
+  otherCosts,
   topBaki,
   topBakiWords,
   topCostsWords,
@@ -457,15 +458,15 @@ export function MonthView({
       {s && s.topCosts.length > 0 && (
         <View style={styles.list}>
           <ListHead text="সবচেয়ে বেশি খরচ" words={topCostsWords(s)} />
-          {s.topCosts.map((c) => (
+          {[...s.topCosts, ...otherCosts(s)].map((c, i) => (
             <Pressable
-              key={c.item}
+              key={`${i}${c.item}`}
               accessibilityRole="button"
               accessibilityLabel={`${c.item} ${formatTaka(c.poisha)}`}
               onPress={() => void speak(`${c.item}, ${toBnDigits(Math.round(c.poisha / 100))} টাকা।`)}
               style={styles.listRow}
             >
-              <Txt wrap size={fontSize.label} weight="bold" style={styles.flex}>
+              <Txt wrap size={fontSize.label} weight={i < s.topCosts.length ? "bold" : "medium"} style={styles.flex}>
                 {c.item}
               </Txt>
               <Txt size={fontSize.label} weight="bold">

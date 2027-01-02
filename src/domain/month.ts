@@ -101,6 +101,8 @@ export interface MonthSummary {
   afterCostPoisha: number | null;
   /** The 3 biggest খরচ by name. */
   topCosts: { item: string; poisha: number }[];
+  /** In খরচ but with no item: a day's total set by hand (খাতা › মোট হিসাব ঠিক করুন), new − old. */
+  costFixPoisha: number;
   /** The weekday that usually sells most (its middle day, so one huge day does not decide it); null before two full weeks. */
   bestWeekday: { name: string; poisha: number } | null;
 }
@@ -208,6 +210,7 @@ export function monthSummary(
     costPoisha,
     afterCostPoisha: estProfitPoisha === null ? null : estProfitPoisha - costPoisha,
     topCosts: topCostsOf(monthItems),
+    costFixPoisha: monthItems.reduce((a, i) => a + (i.kind === "expense_fix" && !i.voided ? i.amount_poisha : 0), 0),
     bestWeekday: bestWeekdayOf(days, today),
   };
 }
@@ -297,8 +300,17 @@ export const topBakiWords = (top: readonly CustomerMonth[]): string =>
     .map((c) => `${c.name} ${say(c.bakiPoisha)} টাকা, ${c.jomaPoisha > 0 ? `জমা দিয়েছে ${say(c.jomaPoisha)} টাকা` : "কিছু জমা দেয়নি"}।`)
     .join(" ")}`;
 
+/** Under the top 3, so the list adds up to the month's খরচ (unless a total was lowered by hand). */
+export function otherCosts(s: MonthSummary): { item: string; poisha: number }[] {
+  const named = s.costPoisha - s.costFixPoisha - s.topCosts.reduce((a, c) => a + c.poisha, 0);
+  return [
+    { item: "দিনের মোট খরচ হাতে ঠিক করা", poisha: s.costFixPoisha },
+    { item: "অন্য সব খরচ", poisha: named },
+  ].filter((c) => c.poisha > 0);
+}
+
 export const topCostsWords = (s: MonthSummary): string =>
-  `সবচেয়ে বেশি খরচ: ${s.topCosts.map((c) => `${c.item} ${say(c.poisha)} টাকা।`).join(" ")}`;
+  `সবচেয়ে বেশি খরচ: ${[...s.topCosts, ...otherCosts(s)].map((c) => `${c.item} ${say(c.poisha)} টাকা।`).join(" ")}`;
 
 /** What the month view shows besides the summary. */
 export interface MonthMore {

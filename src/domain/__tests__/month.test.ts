@@ -1,6 +1,6 @@
 /** মাসের হিসাব: one month's days for the bar chart, totals, best day, and what 🔊 says. */
 import { buildHistory, type RawEntry } from '../history';
-import { addMonths, dateMonthsAgo, afterCostLabel, afterCostWords, bakiChange, compareWords, customerLine, dayAtX, estProfitLabel, estProfitWords, monthCompare, monthDays, monthLabel, monthOf, monthRange, monthSummary, monthWords, niceMax, topBaki, topBakiWords } from '../month';
+import { addMonths, dateMonthsAgo, afterCostLabel, afterCostWords, bakiChange, compareWords, customerLine, dayAtX, estProfitLabel, estProfitWords, monthCompare, monthDays, monthLabel, monthOf, monthRange, monthSummary, monthWords, niceMax, otherCosts, topBaki, topBakiWords, topCostsWords } from '../month';
 
 const at = (d: number, h = 10) => new Date(2026, 11, d, h).getTime();
 const raw = (r: Partial<RawEntry> & Pick<RawEntry, 'table' | 'id'>): RawEntry => ({
@@ -277,6 +277,27 @@ describe('সবচেয়ে বেশি খরচ', () => {
       { item: 'চা', poisha: 5000 },
       { item: 'ভ্যান ভাড়া', poisha: 4000 },
     ]);
+  });
+});
+
+describe('the খরচ with no name in the top 3', () => {
+  const e = (id: string, title: string, p: number) => raw({ table: 'expenses', id, title, amount_poisha: p, at: at(3) });
+  const named = [e('1', 'বিল', 30000), e('2', 'চা', 5000), e('3', 'ভ্যান', 4000), e('4', 'পলিথিন', 1000)];
+  const fix = (p: number) => raw({ table: 'total_fixes', id: 'f', kind: 'expense', amount_poisha: p, from_poisha: 0, at: at(4) });
+  const rest = (...rows: RawEntry[]) => monthSummary(buildHistory(rows), '2026-12', '2026-12-11');
+
+  it('a day’s total set by hand, then all other খরচ: the list adds up to the month’s খরচ', () => {
+    const m = rest(...named, fix(20000));
+    expect(otherCosts(m)).toEqual([
+      { item: 'দিনের মোট খরচ হাতে ঠিক করা', poisha: 20000 },
+      { item: 'অন্য সব খরচ', poisha: 1000 },
+    ]);
+    expect([...m.topCosts, ...otherCosts(m)].reduce((a, c) => a + c.poisha, 0)).toBe(m.costPoisha);
+    expect(topCostsWords(m)).toBe('সবচেয়ে বেশি খরচ: বিল ৩০০ টাকা। চা ৫০ টাকা। ভ্যান ৪০ টাকা। দিনের মোট খরচ হাতে ঠিক করা ২০০ টাকা। অন্য সব খরচ ১০ টাকা।');
+  });
+  it('none left over: no extra rows; a total lowered by hand is not a খরচ', () => {
+    expect(otherCosts(rest(named[0]!))).toEqual([]);
+    expect(otherCosts(rest(...named, fix(-2000)))).toEqual([{ item: 'অন্য সব খরচ', poisha: 1000 }]);
   });
 });
 
