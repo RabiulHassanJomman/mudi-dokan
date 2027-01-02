@@ -17,6 +17,9 @@ import { savingsOut, today } from "../domain/cash";
 import { buildHistory } from "../domain/history";
 import {
   addMonths,
+  afterCostLabel,
+  afterCostWords,
+  bakiChange,
   dayAtX,
   estProfitLabel,
   estProfitWords,
@@ -57,7 +60,7 @@ const bar = (x: number, w: number, h: number, base: number) => {
 
 /**
  * মাসের হিসাব (খাতা › 📊 মাসের হিসাব): ◀ month ▶, the month's বিক্রি, a bar per day (tap the
- * chart = that day, said aloud; খাতা opens that day), আনুমানিক লাভ (বিক্রি − মাল কেনা), and বাকি / জমা / খরচ / সঞ্চয় / সেরা দিন tiles.
+ * chart = that day, said aloud; খাতা opens that day), আনুমানিক লাভ (বিক্রি − মাল কেনা), খরচ বাদে লাভ, and বাকি / জমা / বাকি বাড়ল / মাল কেনা / খরচ / মালিক নিল / সঞ্চয় / সেরা দিন tiles.
  * `summaryRef` hands the month to the screen, for its 🔊. `startDate`: the month to open on
  * (default this month). `onOpenDay`: the খাতা button (default: push the খাতা screen).
  */
@@ -280,34 +283,24 @@ export function MonthView({
       )}
 
       {s && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={estProfitWords(s)}
-          onPress={() => void speak(estProfitWords(s))}
-          style={[
-            styles.hero,
-            s.estProfitPoisha === null && { backgroundColor: colors.neutralTint },
-            s.estProfitPoisha !== null && s.estProfitPoisha < 0 && { backgroundColor: colors.bakiTint },
-          ]}
-        >
-          <Txt size={fontSize.label} weight="medium" color={colors.ink2}>
-            {estProfitLabel(s)}
-          </Txt>
-          {s.estProfitPoisha !== null && (
-            <Txt
-              size={fontSize.heading}
-              weight="bold"
-              color={s.estProfitPoisha < 0 ? colors.bakiInk : colors.saleDark}
-            >
-              {formatTaka(Math.abs(s.estProfitPoisha))}
-            </Txt>
-          )}
-          <Txt wrap size={fontSize.captionLg} weight="medium" color={colors.ink2}>
-            {s.estProfitPoisha === null
+        <ProfitCard
+          label={estProfitLabel(s)}
+          poisha={s.estProfitPoisha}
+          how={
+            s.estProfitPoisha === null
               ? "এই মাসে মাল কেনা লেখা নেই"
-              : `বিক্রি ${formatTaka(s.total.salesPoisha)} − মাল কেনা ${formatTaka(s.boughtPoisha)}`}
-          </Txt>
-        </Pressable>
+              : `বিক্রি ${formatTaka(s.total.salesPoisha)} − মাল কেনা ${formatTaka(s.boughtPoisha)}`
+          }
+          words={estProfitWords(s)}
+        />
+      )}
+      {s && s.estProfitPoisha !== null && (
+        <ProfitCard
+          label={afterCostLabel(s)}
+          poisha={s.afterCostPoisha}
+          how={`${s.estProfitPoisha < 0 ? "লোকসান" : "লাভ"} ${formatTaka(Math.abs(s.estProfitPoisha))} ${s.estProfitPoisha < 0 ? "+" : "−"} খরচ ${formatTaka(s.costPoisha)}`}
+          words={afterCostWords(s)}
+        />
       )}
 
       {s && (
@@ -326,8 +319,26 @@ export function MonthView({
               ink: colors.saleDark,
             },
             {
+              label: bakiChange(s).label,
+              poisha: bakiChange(s).poisha,
+              bg: bakiChange(s).up ? colors.bakiTint : colors.saleTint,
+              ink: bakiChange(s).up ? colors.bakiInk : colors.saleDark,
+            },
+            {
+              label: "মাল কেনা",
+              poisha: s.boughtPoisha,
+              bg: colors.stockTint,
+              ink: colors.stock,
+            },
+            {
+              label: "মালিক নিল",
+              poisha: s.withdrawnPoisha,
+              bg: colors.neutralTint,
+              ink: colors.ink,
+            },
+            {
               label: "খরচ",
-              poisha: s.total.outPoisha,
+              poisha: s.costPoisha,
               bg: colors.neutralTint,
               ink: colors.ink,
             },
@@ -374,6 +385,31 @@ export function MonthView({
         </View>
       )}
     </ScrollView>
+  );
+}
+
+/** A full-width লাভ card: green, orange for লোকসান, grey without a number. Tap = heard. */
+function ProfitCard({ label, poisha, how, words }: { label: string; poisha: number | null; how: string; words: string }) {
+  const loss = poisha !== null && poisha < 0;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={words}
+      onPress={() => void speak(words)}
+      style={[styles.hero, { backgroundColor: poisha === null ? colors.neutralTint : loss ? colors.bakiTint : colors.saleTint }]}
+    >
+      <Txt size={fontSize.label} weight="medium" color={colors.ink2}>
+        {label}
+      </Txt>
+      {poisha !== null && (
+        <Txt size={fontSize.heading} weight="bold" color={loss ? colors.bakiInk : colors.saleDark}>
+          {formatTaka(Math.abs(poisha))}
+        </Txt>
+      )}
+      <Txt wrap size={fontSize.captionLg} weight="medium" color={colors.ink2}>
+        {how}
+      </Txt>
+    </Pressable>
   );
 }
 

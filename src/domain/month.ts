@@ -93,6 +93,12 @@ export interface MonthSummary {
    * are not counted. null when no মাল কেনা is written: all of বিক্রি would look like লাভ.
    */
   estProfitPoisha: number | null;
+  /** মালিক নিল in the month: cash out, but not a cost. */
+  withdrawnPoisha: number;
+  /** খরচ alone (rent, bills, wages …, with a day's খরচ set by hand): total.outPoisha less মাল কেনা and মালিক নিল. */
+  costPoisha: number;
+  /** খরচ বাদে লাভ = আনুমানিক লাভ − খরচ; null when there is no estimate. */
+  afterCostPoisha: number | null;
 }
 
 /** `items`: buildHistory of the month's rows; `today`: "2026-12-11". */
@@ -131,7 +137,11 @@ export function monthSummary(
     total.outPoisha += s.outPoisha;
     days.push({ day, date, salesPoisha: s.salesPoisha, savingsPoisha: savedOn.get(date) ?? 0, future: date > today });
   }
-  const boughtPoisha = boughtTotal(boughtRows([...byDate.values()].flat()));
+  const monthItems = [...byDate.values()].flat();
+  const boughtPoisha = boughtTotal(boughtRows(monthItems));
+  const withdrawnPoisha = monthItems.reduce((a, i) => a + (i.kind === "owner_withdrawal" && !i.voided ? i.amount_poisha : 0), 0);
+  const costPoisha = total.outPoisha - boughtPoisha - withdrawnPoisha;
+  const estProfitPoisha = boughtPoisha ? total.salesPoisha - boughtPoisha : null;
   const sofar = days.filter((d) => !d.future);
   const best = sofar.reduce<MonthDay | null>(
     (b, d) =>
@@ -153,7 +163,10 @@ export function monthSummary(
     savingsPoisha: [...savedOn.values()].reduce((a, b) => a + b, 0),
     savingsPaidPoisha,
     boughtPoisha,
-    estProfitPoisha: boughtPoisha ? total.salesPoisha - boughtPoisha : null,
+    estProfitPoisha,
+    withdrawnPoisha,
+    costPoisha,
+    afterCostPoisha: estProfitPoisha === null ? null : estProfitPoisha - costPoisha,
   };
 }
 
@@ -168,18 +181,40 @@ export const estProfitWords = (s: MonthSummary): string =>
     ? "এই মাসে মাল কেনা লেখা নেই, তাই লাভ বলা যাচ্ছে না।"
     : `মাল কেনা ${say(s.boughtPoisha)}। ${estProfitLabel(s)} ${say(Math.abs(s.estProfitPoisha))} টাকা।`;
 
+export const afterCostLabel = (s: MonthSummary): string =>
+  (s.afterCostPoisha ?? 0) < 0 ? "খরচ বাদে লোকসান" : "খরচ বাদে লাভ";
+
+const afterCostSaid = (s: MonthSummary): string =>
+  `${afterCostLabel(s)} ${say(Math.abs(s.afterCostPoisha ?? 0))} টাকা।`;
+
+/** "খরচ ১৫০। খরচ বাদে লাভ ২৫০ টাকা।" */
+export const afterCostWords = (s: MonthSummary): string => `খরচ ${say(s.costPoisha)}। ${afterCostSaid(s)}`;
+
+/** বাকি দিলাম − জমা পেলাম: did customers owe more or less by the month's end. */
+export function bakiChange(s: MonthSummary): { label: string; poisha: number; up: boolean } {
+  const d = s.total.bakiPoisha - s.total.jomaPoisha;
+  return { label: d > 0 ? "বাকি বাড়ল" : d < 0 ? "বাকি কমল" : "বাকি আগের মতোই", poisha: Math.abs(d), up: d > 0 };
+}
+
 /** 🔊 on the month view. */
 export function monthWords(s: MonthSummary, label: string): string {
-  const profit = s.estProfitPoisha === null ? "" : ` ${estProfitWords(s)}`;
+  const profit =
+    s.estProfitPoisha === null
+      ? ""
+      : ` ${estProfitWords(s)}` + (s.costPoisha ? ` ${afterCostSaid(s)}` : ""); // no খরচ: the same number
   if (!s.daysWithSales && !s.total.salesPoisha)
     return `${label}। এই মাসে কোনো বিক্রি নেই।${profit}`;
   const t = s.total;
+  const owed = bakiChange(s);
   return (
     `${label}। মোট বিক্রি ${say(t.salesPoisha)} টাকা, ${toBnDigits(s.daysWithSales)} দিন বিক্রি হয়েছে। দিনে গড় ${say(s.avgPoisha)} টাকা।` +
     (s.best
       ? ` সবচেয়ে বেশি ${toBnDigits(s.best.day)} তারিখে, ${say(s.best.salesPoisha)} টাকা।`
       : "") +
-    ` বাকি দিলাম ${say(t.bakiPoisha)}। জমা পেলাম ${say(t.jomaPoisha)}। খরচ ${say(t.outPoisha)}।` +
+    ` বাকি দিলাম ${say(t.bakiPoisha)}। জমা পেলাম ${say(t.jomaPoisha)}।` +
+    (owed.poisha ? ` ${owed.label} ${say(owed.poisha)}।` : "") +
+    ` খরচ ${say(s.costPoisha)}।` +
+    (s.withdrawnPoisha ? ` মালিক নিল ${say(s.withdrawnPoisha)}।` : "") +
     (s.savingsPoisha ? ` সঞ্চয় ${say(s.savingsPoisha)}।` : '') +
     (s.savingsPaidPoisha ? ` সঞ্চয় থেকে খরচ ${say(s.savingsPaidPoisha)}।` : '') +
     profit +

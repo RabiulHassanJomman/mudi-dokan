@@ -1,6 +1,6 @@
 /** মাসের হিসাব: one month's days for the bar chart, totals, best day, and what 🔊 says. */
 import { buildHistory, type RawEntry } from '../history';
-import { addMonths, dateMonthsAgo, dayAtX, estProfitLabel, estProfitWords, monthDays, monthLabel, monthOf, monthRange, monthSummary, monthWords, niceMax } from '../month';
+import { addMonths, dateMonthsAgo, afterCostLabel, afterCostWords, bakiChange, dayAtX, estProfitLabel, estProfitWords, monthDays, monthLabel, monthOf, monthRange, monthSummary, monthWords, niceMax } from '../month';
 
 const at = (d: number, h = 10) => new Date(2026, 11, d, h).getTime();
 const raw = (r: Partial<RawEntry> & Pick<RawEntry, 'table' | 'id'>): RawEntry => ({
@@ -81,7 +81,7 @@ describe('monthSummary', () => {
 
   it('🔊 words', () => {
     expect(monthWords(s, 'ডিসেম্বর ২০২৬')).toBe(
-      'ডিসেম্বর ২০২৬। মোট বিক্রি ১১০০ টাকা, ৩ দিন বিক্রি হয়েছে। দিনে গড় ১০০ টাকা। সবচেয়ে বেশি ১ তারিখে, ৭০০ টাকা। বাকি দিলাম ৩০০। জমা পেলাম ১০০। খরচ ৪০০। কোনো দিনের দাগে চাপলে সেই দিনের বিক্রি শুনবেন।',
+      'ডিসেম্বর ২০২৬। মোট বিক্রি ১১০০ টাকা, ৩ দিন বিক্রি হয়েছে। দিনে গড় ১০০ টাকা। সবচেয়ে বেশি ১ তারিখে, ৭০০ টাকা। বাকি দিলাম ৩০০। জমা পেলাম ১০০। বাকি বাড়ল ২০০। খরচ ৪০০। কোনো দিনের দাগে চাপলে সেই দিনের বিক্রি শুনবেন।',
     );
     expect(monthWords(monthSummary([], '2026-11', '2026-12-11'), 'নভেম্বর ২০২৬')).toBe('নভেম্বর ২০২৬। এই মাসে কোনো বিক্রি নেই।');
   });
@@ -162,6 +162,66 @@ describe('আনুমানিক লাভ: মোট বিক্রি − �
   it('কেনা but no বিক্রি: 🔊 still says it', () => {
     const m = month(raw({ table: 'purchases', id: 'p', amount_poisha: 20000, at: at(2) }));
     expect(monthWords(m, 'ডিসেম্বর ২০২৬')).toBe('ডিসেম্বর ২০২৬। এই মাসে কোনো বিক্রি নেই। মাল কেনা ২০০। আনুমানিক লোকসান ২০০ টাকা।');
+  });
+});
+
+describe('খরচ বাদে লাভ, and খরচ on its own', () => {
+  const month = (...rows: RawEntry[]) => monthSummary(buildHistory(rows), '2026-12', '2026-12-11');
+  const sale = raw({ table: 'sales', id: 's', amount_poisha: 100000, at: at(1) });
+  const buy = raw({ table: 'purchases', id: 'p', amount_poisha: 60000, at: at(2) });
+  const rent = raw({ table: 'expenses', id: 'e', title: 'ভাড়া', amount_poisha: 15000, at: at(3) });
+  const owner = raw({ table: 'owner_withdrawals', id: 'o', title: 'মালিক', amount_poisha: 7000, at: at(3) });
+
+  it('splits cash out into মাল কেনা, খরচ and মালিক নিল', () => {
+    const m = month(sale, buy, rent, owner);
+    expect(m).toMatchObject({ boughtPoisha: 60000, costPoisha: 15000, withdrawnPoisha: 7000 });
+    expect(m.boughtPoisha + m.costPoisha + m.withdrawnPoisha).toBe(m.total.outPoisha);
+  });
+
+  it('আনুমানিক লাভ − খরচ; মালিক নিল is not a cost', () => {
+    const m = month(sale, buy, rent, owner);
+    expect(m.afterCostPoisha).toBe(25000);
+    expect(afterCostWords(m)).toBe('খরচ ১৫০। খরচ বাদে লাভ ২৫০ টাকা।');
+    const words = monthWords(m, 'ডিসেম্বর ২০২৬');
+    expect(words).toContain(' খরচ ১৫০। মালিক নিল ৭০।');
+    expect(words).toContain(' আনুমানিক লাভ ৪০০ টাকা। খরচ বাদে লাভ ২৫০ টাকা।');
+  });
+
+  it('a day’s খরচ set by hand counts; a cancelled খরচ does not', () => {
+    const m = month(
+      sale,
+      buy,
+      rent,
+      raw({ table: 'total_fixes', id: 'f', kind: 'expense', amount_poisha: 5000, from_poisha: 15000, at: at(3) }),
+      raw({ table: 'expenses', id: 'x', amount_poisha: 9000, at: at(4) }),
+      raw({ table: 'expenses', id: 'xv', corrects_id: 'x', voided: 1, amount_poisha: 9000, at: at(4) }),
+    );
+    expect(m.costPoisha).toBe(20000);
+    expect(m.afterCostPoisha).toBe(20000);
+  });
+
+  it('খরচ more than লাভ: লোকসান', () => {
+    const m = month(sale, buy, raw({ table: 'expenses', id: 'e', amount_poisha: 50000, at: at(3) }));
+    expect(m.afterCostPoisha).toBe(-10000);
+    expect(afterCostLabel(m)).toBe('খরচ বাদে লোকসান');
+    expect(afterCostWords(m)).toBe('খরচ ৫০০। খরচ বাদে লোকসান ১০০ টাকা।');
+  });
+
+  it('no কেনা written: no number', () => {
+    const m = month(sale, rent);
+    expect(m.afterCostPoisha).toBeNull();
+    expect(monthWords(m, 'ডিসেম্বর ২০২৬')).not.toContain('খরচ বাদে');
+  });
+});
+
+describe('বাকি বাড়ল / কমল', () => {
+  const baki = (p: number) => raw({ table: 'ledger', id: 'b', kind: 'baki', title: 'করিম', amount_poisha: p, at: at(2) });
+  const joma = (p: number) => raw({ table: 'ledger', id: 'j', kind: 'joma', title: 'করিম', amount_poisha: p, at: at(4) });
+  const change = (...rows: RawEntry[]) => bakiChange(monthSummary(buildHistory(rows), '2026-12', '2026-12-11'));
+  it('বাকি দিলাম − জমা পেলাম, never with a minus', () => {
+    expect(change(baki(50000), joma(20000))).toEqual({ label: 'বাকি বাড়ল', poisha: 30000, up: true });
+    expect(change(baki(20000), joma(50000))).toEqual({ label: 'বাকি কমল', poisha: 30000, up: false });
+    expect(change(baki(20000), joma(20000))).toEqual({ label: 'বাকি আগের মতোই', poisha: 0, up: false });
   });
 });
 
