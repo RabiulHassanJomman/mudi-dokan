@@ -18,6 +18,8 @@ import { buildHistory } from "../domain/history";
 import {
   addMonths,
   dayAtX,
+  estProfitLabel,
+  estProfitWords,
   monthLabel,
   monthOf,
   monthRange,
@@ -55,7 +57,7 @@ const bar = (x: number, w: number, h: number, base: number) => {
 
 /**
  * মাসের হিসাব (খাতা › 📊 মাসের হিসাব): ◀ month ▶, the month's বিক্রি, a bar per day (tap the
- * chart = that day, said aloud; খাতা opens that day), and বাকি / জমা / খরচ / সঞ্চয় / সেরা দিন tiles.
+ * chart = that day, said aloud; খাতা opens that day), আনুমানিক লাভ (বিক্রি − মাল কেনা), and বাকি / জমা / খরচ / সঞ্চয় / সেরা দিন tiles.
  * `summaryRef` hands the month to the screen, for its 🔊. `startDate`: the month to open on
  * (default this month). `onOpenDay`: the খাতা button (default: push the খাতা screen).
  */
@@ -275,6 +277,37 @@ export function MonthView({
             </Txt>
           </Pressable>
         </View>
+      )}
+
+      {s && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={estProfitWords(s)}
+          onPress={() => void speak(estProfitWords(s))}
+          style={[
+            styles.hero,
+            s.estProfitPoisha === null && { backgroundColor: colors.neutralTint },
+            s.estProfitPoisha !== null && s.estProfitPoisha < 0 && { backgroundColor: colors.bakiTint },
+          ]}
+        >
+          <Txt size={fontSize.label} weight="medium" color={colors.ink2}>
+            {estProfitLabel(s)}
+          </Txt>
+          {s.estProfitPoisha !== null && (
+            <Txt
+              size={fontSize.heading}
+              weight="bold"
+              color={s.estProfitPoisha < 0 ? colors.bakiInk : colors.saleDark}
+            >
+              {formatTaka(Math.abs(s.estProfitPoisha))}
+            </Txt>
+          )}
+          <Txt wrap size={fontSize.captionLg} weight="medium" color={colors.ink2}>
+            {s.estProfitPoisha === null
+              ? "এই মাসে মাল কেনা লেখা নেই"
+              : `বিক্রি ${formatTaka(s.total.salesPoisha)} − মাল কেনা ${formatTaka(s.boughtPoisha)}`}
+          </Txt>
+        </Pressable>
       )}
 
       {s && (

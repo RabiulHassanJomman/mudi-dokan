@@ -4,6 +4,7 @@
  * summary rules (history.daySummary: জমা in বিক্রি, same-day জমা off বাকি). Pure TS. Money in poisha.
  */
 import { toBnDigits } from "../lib/bn";
+import { boughtRows, boughtTotal } from "./bought";
 import { businessDate } from "./cash";
 import { daySummary, type DaySummary, type HistoryItem } from "./history";
 
@@ -85,6 +86,13 @@ export interface MonthSummary {
   savingsPoisha: number;
   /** খরচ and মাল কেনা paid from সঞ্চয় in the month. */
   savingsPaidPoisha: number;
+  /** মাল কেনা in the month, from হাতে ক্যাশ or সঞ্চয়. */
+  boughtPoisha: number;
+  /**
+   * আনুমানিক লাভ = মোট বিক্রি − মাল কেনা (user's rule, Jan 2): খরচ and goods still on the shelf
+   * are not counted. null when no মাল কেনা is written: all of বিক্রি would look like লাভ.
+   */
+  estProfitPoisha: number | null;
 }
 
 /** `items`: buildHistory of the month's rows; `today`: "2026-12-11". */
@@ -123,6 +131,7 @@ export function monthSummary(
     total.outPoisha += s.outPoisha;
     days.push({ day, date, salesPoisha: s.salesPoisha, savingsPoisha: savedOn.get(date) ?? 0, future: date > today });
   }
+  const boughtPoisha = boughtTotal(boughtRows([...byDate.values()].flat()));
   const sofar = days.filter((d) => !d.future);
   const best = sofar.reduce<MonthDay | null>(
     (b, d) =>
@@ -143,15 +152,27 @@ export function monthSummary(
       : 0, // whole taka
     savingsPoisha: [...savedOn.values()].reduce((a, b) => a + b, 0),
     savingsPaidPoisha,
+    boughtPoisha,
+    estProfitPoisha: boughtPoisha ? total.salesPoisha - boughtPoisha : null,
   };
 }
 
 const say = (p: number) => toBnDigits(Math.round(p / 100));
 
+export const estProfitLabel = (s: MonthSummary): string =>
+  (s.estProfitPoisha ?? 0) < 0 ? "আনুমানিক লোকসান" : "আনুমানিক লাভ";
+
+/** "মাল কেনা ৬৫০। আনুমানিক লাভ ৩৫০ টাকা।" */
+export const estProfitWords = (s: MonthSummary): string =>
+  s.estProfitPoisha === null
+    ? "এই মাসে মাল কেনা লেখা নেই, তাই লাভ বলা যাচ্ছে না।"
+    : `মাল কেনা ${say(s.boughtPoisha)}। ${estProfitLabel(s)} ${say(Math.abs(s.estProfitPoisha))} টাকা।`;
+
 /** 🔊 on the month view. */
 export function monthWords(s: MonthSummary, label: string): string {
+  const profit = s.estProfitPoisha === null ? "" : ` ${estProfitWords(s)}`;
   if (!s.daysWithSales && !s.total.salesPoisha)
-    return `${label}। এই মাসে কোনো বিক্রি নেই।`;
+    return `${label}। এই মাসে কোনো বিক্রি নেই।${profit}`;
   const t = s.total;
   return (
     `${label}। মোট বিক্রি ${say(t.salesPoisha)} টাকা, ${toBnDigits(s.daysWithSales)} দিন বিক্রি হয়েছে। দিনে গড় ${say(s.avgPoisha)} টাকা।` +
@@ -161,6 +182,7 @@ export function monthWords(s: MonthSummary, label: string): string {
     ` বাকি দিলাম ${say(t.bakiPoisha)}। জমা পেলাম ${say(t.jomaPoisha)}। খরচ ${say(t.outPoisha)}।` +
     (s.savingsPoisha ? ` সঞ্চয় ${say(s.savingsPoisha)}।` : '') +
     (s.savingsPaidPoisha ? ` সঞ্চয় থেকে খরচ ${say(s.savingsPaidPoisha)}।` : '') +
+    profit +
     " কোনো দিনের দাগে চাপলে সেই দিনের বিক্রি শুনবেন।"
   );
 }

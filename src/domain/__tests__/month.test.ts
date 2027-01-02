@@ -1,6 +1,6 @@
 /** মাসের হিসাব: one month's days for the bar chart, totals, best day, and what 🔊 says. */
 import { buildHistory, type RawEntry } from '../history';
-import { addMonths, dateMonthsAgo, dayAtX, monthDays, monthLabel, monthOf, monthRange, monthSummary, monthWords, niceMax } from '../month';
+import { addMonths, dateMonthsAgo, dayAtX, estProfitLabel, estProfitWords, monthDays, monthLabel, monthOf, monthRange, monthSummary, monthWords, niceMax } from '../month';
 
 const at = (d: number, h = 10) => new Date(2026, 11, d, h).getTime();
 const raw = (r: Partial<RawEntry> & Pick<RawEntry, 'table' | 'id'>): RawEntry => ({
@@ -112,6 +112,56 @@ describe('সঞ্চয় in the month', () => {
   it('🔊 says it when there is any', () => {
     const m = monthSummary(buildHistory([raw({ table: 'sales', id: 'x', amount_poisha: 10000, at: at(1) })]), '2026-12', '2026-12-11', [{ at: at(1), amountPoisha: 50000 }]);
     expect(monthWords(m, 'ডিসেম্বর ২০২৬')).toContain('খরচ ০। সঞ্চয় ৫০০।');
+  });
+});
+
+describe('আনুমানিক লাভ: মোট বিক্রি − মাল কেনা', () => {
+  const sale = raw({ table: 'sales', id: 's', amount_poisha: 100000, at: at(1) });
+  const month = (...rows: RawEntry[]) => monthSummary(buildHistory(rows), '2026-12', '2026-12-11');
+
+  it('takes off the month’s মাল কেনা (cash or সঞ্চয়), not খরচ or মালিক নিল', () => {
+    const m = month(
+      sale,
+      raw({ table: 'purchases', id: 'p1', amount_poisha: 40000, at: at(2) }),
+      raw({ table: 'purchases', id: 'p2', amount_poisha: 25000, note: 'সঞ্চয় থেকে', at: at(3) }),
+      raw({ table: 'expenses', id: 'e', title: 'ভাড়া', amount_poisha: 9000, at: at(3) }),
+      raw({ table: 'owner_withdrawals', id: 'o', title: 'মালিক', amount_poisha: 7000, at: at(3) }),
+    );
+    expect(m.boughtPoisha).toBe(65000);
+    expect(m.estProfitPoisha).toBe(35000);
+    expect(monthWords(m, 'ডিসেম্বর ২০২৬')).toContain(' মাল কেনা ৬৫০। আনুমানিক লাভ ৩৫০ টাকা।');
+  });
+
+  it('a fixed কেনা counts once, a cancelled one and another month’s not at all', () => {
+    const m = month(
+      sale,
+      raw({ table: 'purchases', id: 'p1', amount_poisha: 40000, at: at(2) }),
+      raw({ table: 'purchases', id: 'p1b', corrects_id: 'p1', amount_poisha: 30000, at: at(2) }),
+      raw({ table: 'purchases', id: 'p2', amount_poisha: 50000, at: at(3) }),
+      raw({ table: 'purchases', id: 'p2v', corrects_id: 'p2', voided: 1, amount_poisha: 50000, at: at(3) }),
+      raw({ table: 'purchases', id: 'p3', amount_poisha: 50000, at: new Date(2026, 10, 30, 12).getTime() }),
+    );
+    expect(m.boughtPoisha).toBe(30000);
+    expect(m.estProfitPoisha).toBe(70000);
+  });
+
+  it('bought more than sold: লোকসান, said without a minus', () => {
+    const m = month(sale, raw({ table: 'purchases', id: 'p', amount_poisha: 130000, at: at(2) }));
+    expect(m.estProfitPoisha).toBe(-30000);
+    expect(estProfitLabel(m)).toBe('আনুমানিক লোকসান');
+    expect(estProfitWords(m)).toBe('মাল কেনা ১৩০০। আনুমানিক লোকসান ৩০০ টাকা।');
+  });
+
+  it('no কেনা written: no estimate, or all of বিক্রি would look like লাভ', () => {
+    const m = month(sale);
+    expect(m.estProfitPoisha).toBeNull();
+    expect(estProfitWords(m)).toBe('এই মাসে মাল কেনা লেখা নেই, তাই লাভ বলা যাচ্ছে না।');
+    expect(monthWords(m, 'ডিসেম্বর ২০২৬')).not.toContain('লাভ');
+  });
+
+  it('কেনা but no বিক্রি: 🔊 still says it', () => {
+    const m = month(raw({ table: 'purchases', id: 'p', amount_poisha: 20000, at: at(2) }));
+    expect(monthWords(m, 'ডিসেম্বর ২০২৬')).toBe('ডিসেম্বর ২০২৬। এই মাসে কোনো বিক্রি নেই। মাল কেনা ২০০। আনুমানিক লোকসান ২০০ টাকা।');
   });
 });
 
