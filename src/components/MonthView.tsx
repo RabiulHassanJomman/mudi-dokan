@@ -12,7 +12,7 @@ import Svg, { Line, Path, Text as SvgText } from "react-native-svg";
 
 import { Icon } from "./Icon";
 import { Txt } from "./Txt";
-import { cashFlows, historyRows, savingsIn } from "../db/repo";
+import { bakiByCustomer, cashFlows, historyRows, savingsIn } from "../db/repo";
 import { savingsOut, today } from "../domain/cash";
 import { buildHistory } from "../domain/history";
 import {
@@ -20,14 +20,22 @@ import {
   afterCostLabel,
   afterCostWords,
   bakiChange,
+  compareLabel,
+  compareWords,
+  customerLine,
   dayAtX,
   estProfitLabel,
   estProfitWords,
+  monthCompare,
   monthLabel,
   monthOf,
   monthRange,
   monthSummary,
   niceMax,
+  topBaki,
+  topBakiWords,
+  topCostsWords,
+  type MonthMore,
   type MonthSummary,
   type YearMonth,
 } from "../domain/month";
@@ -60,7 +68,8 @@ const bar = (x: number, w: number, h: number, base: number) => {
 
 /**
  * মাসের হিসাব (খাতা › 📊 মাসের হিসাব): ◀ month ▶, the month's বিক্রি, a bar per day (tap the
- * chart = that day, said aloud; খাতা opens that day), আনুমানিক লাভ (বিক্রি − মাল কেনা), খরচ বাদে লাভ, and বাকি / জমা / বাকি বাড়ল / মাল কেনা / খরচ / মালিক নিল / সঞ্চয় / সেরা দিন tiles.
+ * chart = that day, said aloud; খাতা opens that day), আনুমানিক লাভ (বিক্রি − মাল কেনা), খরচ বাদে লাভ, and বাকি / জমা / বাকি বাড়ল / মাল কেনা / খরচ / মালিক নিল / সঞ্চয় / সেরা দিন / সেরা বার tiles,
+ * গত মাসের তুলনা, the 5 who took most বাকি (tap = their page) and the 3 biggest খরচ.
  * `summaryRef` hands the month to the screen, for its 🔊. `startDate`: the month to open on
  * (default this month). `onOpenDay`: the খাতা button (default: push the খাতা screen).
  */
@@ -69,7 +78,7 @@ export function MonthView({
   startDate,
   onOpenDay,
 }: {
-  summaryRef: (s: { summary: MonthSummary; label: string } | null) => void;
+  summaryRef: (s: { summary: MonthSummary; label: string; more: MonthMore } | null) => void;
   startDate?: string;
   onOpenDay?: (date: string) => void;
 }) {
@@ -78,6 +87,7 @@ export function MonthView({
   const now = today();
   const [ym, setYm] = useState<YearMonth>(monthOf(startDate && startDate <= now ? startDate : now));
   const [s, setS] = useState<MonthSummary | null>(null);
+  const [more, setMore] = useState<MonthMore>({ compare: null, topBaki: [] });
   const [picked, setPicked] = useState<number | null>(null);
   const [width, setWidth] = useState(0);
   const label = monthLabel(ym);
@@ -95,9 +105,15 @@ export function MonthView({
           await savingsIn(db, start, end),
           savingsOut(await cashFlows(db, start, end)),
         );
+        const last = monthRange(addMonths(ym, -1));
+        const extra: MonthMore = {
+          compare: monthCompare(sum, buildHistory(await historyRows(db, last.start, last.end)), ym, now),
+          topBaki: topBaki(await bakiByCustomer(db, start, end)),
+        };
         if (!alive) return;
         setS(sum);
-        summaryRef({ summary: sum, label });
+        setMore(extra);
+        summaryRef({ summary: sum, label, more: extra });
         setPicked(current ? Number(now.slice(8)) : (sum.best?.day ?? null));
       })();
       return () => {
@@ -303,6 +319,21 @@ export function MonthView({
         />
       )}
 
+      {s && more.compare && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={compareWords(more.compare)}
+          onPress={() => void speak(compareWords(more.compare!))}
+          style={styles.list}
+        >
+          <Txt wrap size={fontSize.label} weight="medium" color={colors.ink2}>
+            {compareLabel(more.compare)}
+          </Txt>
+          <DiffLine label="বিক্রি" poisha={more.compare.salesDiff} percent={more.compare.salesPercent} />
+          {more.compare.profitDiff !== null && <DiffLine label="আনুমানিক লাভ" poisha={more.compare.profitDiff} />}
+        </Pressable>
+      )}
+
       {s && (
         <View style={styles.tiles}>
           {[
@@ -357,6 +388,16 @@ export function MonthView({
               bg: colors.surface,
               ink: colors.ink,
             },
+            ...(s.bestWeekday
+              ? [
+                  {
+                    label: `${s.bestWeekday.name}ে সাধারণত সবচেয়ে বেশি বিক্রি`,
+                    poisha: s.bestWeekday.poisha,
+                    bg: colors.saleTint,
+                    ink: colors.saleDark,
+                  },
+                ]
+              : []),
           ].map((t) => (
             <Pressable
               key={t.label}
@@ -384,7 +425,81 @@ export function MonthView({
           ))}
         </View>
       )}
+
+      {s && more.topBaki.length > 0 && (
+        <View style={styles.list}>
+          <ListHead text="সবচেয়ে বেশি বাকি নিয়েছে" words={topBakiWords(more.topBaki)} />
+          {more.topBaki.map((c) => (
+            <Pressable
+              key={c.id}
+              accessibilityRole="button"
+              accessibilityLabel={`${c.name}, বাকি ${formatTaka(c.bakiPoisha)}, ${customerLine(c)}। হিসাব দেখুন`}
+              onPress={() => nav.push({ pathname: "/customer/[id]", params: { id: c.id } })}
+              style={styles.listRow}
+            >
+              <View style={styles.flex}>
+                <Txt wrap size={fontSize.label} weight="bold">
+                  {c.name}
+                </Txt>
+                <Txt wrap size={fontSize.captionLg} weight="medium" color={c.jomaPoisha > 0 ? colors.saleDark : colors.bakiInk}>
+                  {customerLine(c)}
+                </Txt>
+              </View>
+              <Txt size={fontSize.label} weight="bold" color={colors.bakiInk}>
+                {formatTaka(c.bakiPoisha)}
+              </Txt>
+              <Icon name="forward" size={22} color={colors.muted} />
+            </Pressable>
+          ))}
+        </View>
+      )}
+
+      {s && s.topCosts.length > 0 && (
+        <View style={styles.list}>
+          <ListHead text="সবচেয়ে বেশি খরচ" words={topCostsWords(s)} />
+          {s.topCosts.map((c) => (
+            <Pressable
+              key={c.item}
+              accessibilityRole="button"
+              accessibilityLabel={`${c.item} ${formatTaka(c.poisha)}`}
+              onPress={() => void speak(`${c.item}, ${toBnDigits(Math.round(c.poisha / 100))} টাকা।`)}
+              style={styles.listRow}
+            >
+              <Txt wrap size={fontSize.label} weight="bold" style={styles.flex}>
+                {c.item}
+              </Txt>
+              <Txt size={fontSize.label} weight="bold">
+                {formatTaka(c.poisha)}
+              </Txt>
+            </Pressable>
+          ))}
+        </View>
+      )}
     </ScrollView>
+  );
+}
+
+/** A list's title; tap = the whole list, heard. */
+function ListHead({ text, words }: { text: string; words: string }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${text}, শুনুন`} onPress={() => void speak(words)} style={styles.listRow}>
+      <Txt wrap size={fontSize.label} weight="medium" color={colors.ink2} style={styles.flex}>
+        {text}
+      </Txt>
+      <Icon name="speaker" size={24} color={colors.ink} />
+    </Pressable>
+  );
+}
+
+/** "বিক্রি ৳ ১০০ বেশি (২৫%)": green more, orange less. */
+function DiffLine({ label, poisha, percent }: { label: string; poisha: number; percent?: number }) {
+  const end = poisha > 0 ? " বেশি" : " কম";
+  return (
+    <Txt wrap size={fontSize.label} weight="bold" color={poisha < 0 ? colors.bakiInk : colors.saleDark}>
+      {poisha === 0
+        ? `${label} সমান`
+        : `${label} ${formatTaka(Math.abs(poisha))}${end}${percent ? ` (${toBnDigits(Math.abs(percent))}%)` : ""}`}
+    </Txt>
   );
 }
 
@@ -458,6 +573,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.xs,
   },
+  list: { backgroundColor: colors.surface, borderRadius: radius.card, padding: spacing.md, gap: 2 },
+  listRow: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: spacing.sm },
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   tile: {
     width: "48%",

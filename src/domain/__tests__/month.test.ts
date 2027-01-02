@@ -1,6 +1,6 @@
 /** মাসের হিসাব: one month's days for the bar chart, totals, best day, and what 🔊 says. */
 import { buildHistory, type RawEntry } from '../history';
-import { addMonths, dateMonthsAgo, afterCostLabel, afterCostWords, bakiChange, dayAtX, estProfitLabel, estProfitWords, monthDays, monthLabel, monthOf, monthRange, monthSummary, monthWords, niceMax } from '../month';
+import { addMonths, dateMonthsAgo, afterCostLabel, afterCostWords, bakiChange, compareWords, customerLine, dayAtX, estProfitLabel, estProfitWords, monthCompare, monthDays, monthLabel, monthOf, monthRange, monthSummary, monthWords, niceMax, topBaki, topBakiWords } from '../month';
 
 const at = (d: number, h = 10) => new Date(2026, 11, d, h).getTime();
 const raw = (r: Partial<RawEntry> & Pick<RawEntry, 'table' | 'id'>): RawEntry => ({
@@ -222,6 +222,108 @@ describe('বাকি বাড়ল / কমল', () => {
     expect(change(baki(50000), joma(20000))).toEqual({ label: 'বাকি বাড়ল', poisha: 30000, up: true });
     expect(change(baki(20000), joma(50000))).toEqual({ label: 'বাকি কমল', poisha: 30000, up: false });
     expect(change(baki(20000), joma(20000))).toEqual({ label: 'বাকি আগের মতোই', poisha: 0, up: false });
+  });
+});
+
+describe('গত মাসের তুলনায়', () => {
+  const on = (m: number, d: number) => new Date(2026, m - 1, d, 10).getTime();
+  const sale = (id: string, t: number, p: number) => raw({ table: 'sales', id, amount_poisha: p, at: t });
+  const buy = (id: string, t: number, p: number) => raw({ table: 'purchases', id, amount_poisha: p, at: t });
+  const nov = buildHistory([sale('n1', on(11, 2), 40000), buy('nb', on(11, 3), 10000), sale('n2', on(11, 20), 900000)]);
+  const dec = buildHistory([sale('d1', on(12, 1), 50000), buy('db', on(12, 2), 30000)]);
+
+  it('this month: only the same days of last month', () => {
+    const c = monthCompare(monthSummary(dec, '2026-12', '2026-12-11'), nov, '2026-12', '2026-12-11')!;
+    expect(c).toEqual({ days: 11, salesDiff: 10000, salesPercent: 25, profitDiff: -10000 });
+    expect(compareWords(c)).toBe('গত মাসের প্রথম ১১ দিনের চেয়ে বিক্রি ১০০ টাকা বেশি। আনুমানিক লাভ ১০০ টাকা কম।');
+  });
+  it('a past month: the whole of both', () => {
+    const c = monthCompare(monthSummary(dec, '2026-12', '2027-01-05'), nov, '2026-12', '2027-01-05')!;
+    expect(c).toMatchObject({ days: null, salesDiff: 50000 - 940000 });
+    expect(compareWords(c)).toContain('গত মাসের চেয়ে বিক্রি ৮৯০০ টাকা কম।');
+  });
+  it('last month shorter than the days so far: all of it', () => {
+    const feb = buildHistory([sale('f', on(2, 28), 20000)]);
+    const mar = monthSummary(buildHistory([sale('m', on(3, 30), 20000)]), '2026-03', '2026-03-30');
+    const c = monthCompare(mar, feb, '2026-03', '2026-03-30')!;
+    expect(c).toMatchObject({ days: null, salesDiff: 0, profitDiff: null });
+    expect(compareWords(c)).toBe('গত মাসের চেয়ে বিক্রি সমান।');
+  });
+  it('nothing sold in those days last month: no comparison', () => {
+    expect(monthCompare(monthSummary(dec, '2026-12', '2026-12-01'), nov, '2026-12', '2026-12-01')).toBeNull();
+  });
+});
+
+describe('সবচেয়ে বেশি খরচ', () => {
+  it('the top 3 by name, added up; no মাল কেনা, মালিক নিল or cancelled', () => {
+    const e = (id: string, title: string, p: number, more: Partial<RawEntry> = {}) => raw({ table: 'expenses', id, title, amount_poisha: p, at: at(3), ...more });
+    const m = monthSummary(
+      buildHistory([
+        e('1', 'চা', 2000),
+        e('2', ' চা ', 3000),
+        e('3', 'দোকান ভাড়া', 50000),
+        e('4', 'ভ্যান ভাড়া', 4000),
+        e('5', 'পলিথিন', 1000),
+        e('6', 'বেতন', 90000),
+        e('6v', 'বেতন', 90000, { corrects_id: '6', voided: 1 }),
+        raw({ table: 'purchases', id: 'p', title: 'চাল', amount_poisha: 99000, at: at(3) }),
+        raw({ table: 'owner_withdrawals', id: 'o', title: 'মালিক', amount_poisha: 99000, at: at(3) }),
+      ]),
+      '2026-12',
+      '2026-12-11',
+    );
+    expect(m.topCosts).toEqual([
+      { item: 'দোকান ভাড়া', poisha: 50000 },
+      { item: 'চা', poisha: 5000 },
+      { item: 'ভ্যান ভাড়া', poisha: 4000 },
+    ]);
+  });
+});
+
+describe('সেরা বার', () => {
+  const sell = (d: number, p: number) => raw({ table: 'sales', id: `w${d}`, amount_poisha: p, at: at(d) });
+  // December 2026: the 4th, 11th, 18th and 25th are Fridays
+  const days = Array.from({ length: 31 }, (_, i) => i + 1);
+  const rows = days.map((d) => sell(d, d % 7 === 4 ? 80000 : d === 9 ? 900000 : 50000));
+  it('the weekday that usually sells most: one huge day does not decide it', () => {
+    expect(monthSummary(buildHistory(rows), '2026-12', '2027-01-02').bestWeekday).toEqual({ name: 'শুক্রবার', poisha: 80000 });
+  });
+  it('needs two full weeks; today is not over, so it does not count', () => {
+    expect(monthSummary(buildHistory(rows), '2026-12', '2026-12-14').bestWeekday).toBeNull();
+    expect(monthSummary(buildHistory(rows), '2026-12', '2026-12-15').bestWeekday).toMatchObject({ name: 'শুক্রবার' });
+    expect(monthSummary([], '2026-12', '2027-01-02').bestWeekday).toBeNull();
+  });
+});
+
+describe('সবচেয়ে বেশি বাকি', () => {
+  const c = (id: string, bakiPoisha: number, jomaPoisha = 0) => ({ id, name: `ক্রেতা ${id}`, bakiPoisha, jomaPoisha });
+  const top = topBaki([c('a', 100), c('b', 60000, 20000), c('c', 90000), c('d', 0, 5000), c('e', 300), c('f', 200), c('g', 400)]);
+  it('the five who took most; one who only paid is left out', () => {
+    expect(top.map((x) => x.id)).toEqual(['c', 'b', 'g', 'e', 'f']);
+  });
+  it('what each paid', () => {
+    expect(customerLine(top[0]!)).toBe('কিছু জমা দেয়নি');
+    expect(customerLine(top[1]!)).toBe('জমা দিয়েছে ৳ ২০০');
+    expect(topBakiWords(top.slice(0, 2))).toBe('সবচেয়ে বেশি বাকি নিয়েছে: ক্রেতা c ৯০০ টাকা, কিছু জমা দেয়নি। ক্রেতা b ৬০০ টাকা, জমা দিয়েছে ২০০ টাকা।');
+  });
+});
+
+describe('🔊 with every statistic', () => {
+  it('says the comparison, top customer, top খরচ and best weekday', () => {
+    const rows = Array.from({ length: 31 }, (_, i) => raw({ table: 'sales', id: `w${i}`, amount_poisha: (i + 1) % 7 === 4 ? 80000 : 50000, at: at(i + 1) }));
+    const m = monthSummary(
+      buildHistory([...rows, raw({ table: 'expenses', id: 'e1', title: 'চা', amount_poisha: 2000, at: at(2) }), raw({ table: 'expenses', id: 'e2', title: 'দোকান ভাড়া', amount_poisha: 50000, at: at(2) })]),
+      '2026-12',
+      '2027-01-02',
+    );
+    const words = monthWords(m, 'ডিসেম্বর ২০২৬', {
+      compare: { days: null, salesDiff: 10000, salesPercent: 1, profitDiff: null },
+      topBaki: [{ id: 'a', name: 'করিম', bakiPoisha: 90000, jomaPoisha: 0 }],
+    });
+    expect(words).toContain('গত মাসের চেয়ে বিক্রি ১০০ টাকা বেশি।');
+    expect(words).toContain('সবচেয়ে বেশি বাকি নিয়েছে করিম, ৯০০ টাকা।');
+    expect(words).toContain('সবচেয়ে বেশি খরচ দোকান ভাড়া, ৫০০ টাকা।');
+    expect(words).toContain('শুক্রবারে সাধারণত সবচেয়ে বেশি বিক্রি, ৮০০ টাকা।');
   });
 });
 

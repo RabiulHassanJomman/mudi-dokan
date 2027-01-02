@@ -3,7 +3,7 @@
  * chart, the month's totals, best day and average, and what 🔊 says. Each day uses the খাতা day
  * summary rules (history.daySummary: জমা in বিক্রি, same-day জমা off বাকি). Pure TS. Money in poisha.
  */
-import { toBnDigits } from "../lib/bn";
+import { formatNumber, toBnDigits } from "../lib/bn";
 import { boughtRows, boughtTotal } from "./bought";
 import { businessDate } from "./cash";
 import { daySummary, type DaySummary, type HistoryItem } from "./history";
@@ -99,6 +99,46 @@ export interface MonthSummary {
   costPoisha: number;
   /** খরচ বাদে লাভ = আনুমানিক লাভ − খরচ; null when there is no estimate. */
   afterCostPoisha: number | null;
+  /** The 3 biggest খরচ by name. */
+  topCosts: { item: string; poisha: number }[];
+  /** The weekday that usually sells most (its middle day, so one huge day does not decide it); null before two full weeks. */
+  bestWeekday: { name: string; poisha: number } | null;
+}
+
+/** A customer's বাকি and জমা in the month (repo.bakiByCustomer). */
+export interface CustomerMonth {
+  id: string;
+  name: string;
+  bakiPoisha: number;
+  jomaPoisha: number;
+}
+
+const WEEKDAYS = ["রবিবার", "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার"];
+
+function bestWeekdayOf(days: readonly MonthDay[], today: string): MonthSummary["bestWeekday"] {
+  const over = days.filter((d) => d.date < today); // today is still selling
+  if (over.length < 14) return null;
+  const sold: number[][] = WEEKDAYS.map(() => []);
+  for (const d of over) {
+    const [y, m] = split(monthOf(d.date));
+    sold[new Date(y, m - 1, d.day).getDay()]!.push(d.salesPoisha);
+  }
+  const usual = sold.map((v) => v.sort((a, b) => a - b)[Math.floor((v.length - 1) / 2)] ?? 0);
+  const poisha = Math.max(...usual);
+  return poisha > 0 ? { name: WEEKDAYS[usual.indexOf(poisha)]!, poisha } : null;
+}
+
+function topCostsOf(items: readonly HistoryItem[]): MonthSummary["topCosts"] {
+  const by = new Map<string, number>();
+  for (const i of items) {
+    if (i.kind !== "expense" || i.voided) continue;
+    const item = i.title.normalize("NFC").trim().replace(/\s+/g, " ") || "অন্য খরচ";
+    by.set(item, (by.get(item) ?? 0) + i.amount_poisha);
+  }
+  return [...by]
+    .map(([item, poisha]) => ({ item, poisha }))
+    .sort((a, b) => b.poisha - a.poisha)
+    .slice(0, 3);
 }
 
 /** `items`: buildHistory of the month's rows; `today`: "2026-12-11". */
@@ -167,6 +207,8 @@ export function monthSummary(
     withdrawnPoisha,
     costPoisha,
     afterCostPoisha: estProfitPoisha === null ? null : estProfitPoisha - costPoisha,
+    topCosts: topCostsOf(monthItems),
+    bestWeekday: bestWeekdayOf(days, today),
   };
 }
 
@@ -196,8 +238,76 @@ export function bakiChange(s: MonthSummary): { label: string; poisha: number; up
   return { label: d > 0 ? "বাকি বাড়ল" : d < 0 ? "বাকি কমল" : "বাকি আগের মতোই", poisha: Math.abs(d), up: d > 0 };
 }
 
+// ── গত মাসের তুলনায় ────────────────────────────────────────────
+
+export interface MonthCompare {
+  /** The month is not over: only its first `days` days of both; null = both whole months. */
+  days: number | null;
+  /** This month − last month. */
+  salesDiff: number;
+  salesPercent: number;
+  /** null when either month has no মাল কেনা written. */
+  profitDiff: number | null;
+}
+
+/** `prevItems`: buildHistory of the month before `ym`. null when nothing was sold in those days. */
+export function monthCompare(s: MonthSummary, prevItems: readonly HistoryItem[], ym: YearMonth, today: string): MonthCompare | null {
+  const prev = addMonths(ym, -1);
+  const sofar = s.days.filter((d) => !d.future).length;
+  const days = ym === monthOf(today) && sofar < monthDays(prev) ? sofar : null;
+  const upTo = `${prev}-${pad2(days ?? monthDays(prev))}`;
+  const p = monthSummary(
+    prevItems.filter((i) => businessDate(i.created_at) <= upTo),
+    prev,
+    today,
+  );
+  if (p.total.salesPoisha <= 0) return null;
+  const salesDiff = s.total.salesPoisha - p.total.salesPoisha;
+  return {
+    days,
+    salesDiff,
+    salesPercent: Math.round((salesDiff / p.total.salesPoisha) * 100),
+    profitDiff: s.estProfitPoisha === null || p.estProfitPoisha === null ? null : s.estProfitPoisha - p.estProfitPoisha,
+  };
+}
+
+/** "গত মাসের চেয়ে", "গত মাসের প্রথম ১১ দিনের চেয়ে" */
+export const compareLabel = (c: MonthCompare): string =>
+  c.days ? `গত মাসের প্রথম ${toBnDigits(c.days)} দিনের চেয়ে` : "গত মাসের চেয়ে";
+
+const moreOrLess = (d: number) => (d === 0 ? "সমান" : `${say(Math.abs(d))} টাকা ${d > 0 ? "বেশি" : "কম"}`);
+
+export const compareWords = (c: MonthCompare): string =>
+  `${compareLabel(c)} বিক্রি ${moreOrLess(c.salesDiff)}।` + (c.profitDiff === null ? "" : ` আনুমানিক লাভ ${moreOrLess(c.profitDiff)}।`);
+
+// ── সবচেয়ে বেশি বাকি ───────────────────────────────────────────
+
+/** The five who took the most বাকি in the month. */
+export const topBaki = (rows: readonly CustomerMonth[]): CustomerMonth[] =>
+  rows
+    .filter((r) => r.bakiPoisha > 0)
+    .sort((a, b) => b.bakiPoisha - a.bakiPoisha)
+    .slice(0, 5);
+
+export const customerLine = (c: CustomerMonth): string =>
+  c.jomaPoisha > 0 ? `জমা দিয়েছে ৳ ${formatNumber(c.jomaPoisha / 100)}` : "কিছু জমা দেয়নি";
+
+export const topBakiWords = (top: readonly CustomerMonth[]): string =>
+  `সবচেয়ে বেশি বাকি নিয়েছে: ${top
+    .map((c) => `${c.name} ${say(c.bakiPoisha)} টাকা, ${c.jomaPoisha > 0 ? `জমা দিয়েছে ${say(c.jomaPoisha)} টাকা` : "কিছু জমা দেয়নি"}।`)
+    .join(" ")}`;
+
+export const topCostsWords = (s: MonthSummary): string =>
+  `সবচেয়ে বেশি খরচ: ${s.topCosts.map((c) => `${c.item} ${say(c.poisha)} টাকা।`).join(" ")}`;
+
+/** What the month view shows besides the summary. */
+export interface MonthMore {
+  compare: MonthCompare | null;
+  topBaki: CustomerMonth[];
+}
+
 /** 🔊 on the month view. */
-export function monthWords(s: MonthSummary, label: string): string {
+export function monthWords(s: MonthSummary, label: string, more: MonthMore = { compare: null, topBaki: [] }): string {
   const profit =
     s.estProfitPoisha === null
       ? ""
@@ -211,9 +321,13 @@ export function monthWords(s: MonthSummary, label: string): string {
     (s.best
       ? ` সবচেয়ে বেশি ${toBnDigits(s.best.day)} তারিখে, ${say(s.best.salesPoisha)} টাকা।`
       : "") +
+    (more.compare ? ` ${compareWords(more.compare)}` : "") +
+    (s.bestWeekday ? ` ${s.bestWeekday.name}ে সাধারণত সবচেয়ে বেশি বিক্রি, ${say(s.bestWeekday.poisha)} টাকা।` : "") +
     ` বাকি দিলাম ${say(t.bakiPoisha)}। জমা পেলাম ${say(t.jomaPoisha)}।` +
     (owed.poisha ? ` ${owed.label} ${say(owed.poisha)}।` : "") +
+    (more.topBaki[0] ? ` সবচেয়ে বেশি বাকি নিয়েছে ${more.topBaki[0].name}, ${say(more.topBaki[0].bakiPoisha)} টাকা।` : "") +
     ` খরচ ${say(s.costPoisha)}।` +
+    (s.topCosts.length > 1 ? ` সবচেয়ে বেশি খরচ ${s.topCosts[0]!.item}, ${say(s.topCosts[0]!.poisha)} টাকা।` : "") +
     (s.withdrawnPoisha ? ` মালিক নিল ${say(s.withdrawnPoisha)}।` : "") +
     (s.savingsPoisha ? ` সঞ্চয় ${say(s.savingsPoisha)}।` : '') +
     (s.savingsPaidPoisha ? ` সঞ্চয় থেকে খরচ ${say(s.savingsPaidPoisha)}।` : '') +

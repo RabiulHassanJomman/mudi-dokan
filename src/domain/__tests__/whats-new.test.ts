@@ -27,3 +27,12 @@ it('the real list: ids go up by one, each short, read aloud in full', () => {
     expect(whatsNewWords(WHATS_NEW)).toContain(x.text);
   }
 });
+it('মাসের হিসাব (Jan 2): a phone that saw the first two lines, and one that saw none, both get all its statistics', () => {
+  const upTo18 = WHATS_NEW.slice(0, 18);
+  for (const id of [12, 14]) {
+    const things = whatsNew({ code: 1, id }, 2, upTo18);
+    expect(ids(things)).toEqual([18, 17, 16, 15]);
+    const words = whatsNewWords(things);
+    for (const w of ['আনুমানিক লাভ', 'খরচ বাদ', 'গত মাসের', 'বাকি বাড়ল', 'পাঁচজন', 'মাল কেনা', 'মালিক নিল', 'কিসে বেশি খরচ', 'কোন বারে']) expect(words).toContain(w);
+  }
+});

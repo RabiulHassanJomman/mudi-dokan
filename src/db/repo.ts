@@ -5,6 +5,7 @@
  */
 import { basketSummary, storedLine, type BasketDraft, type ProductInfo } from '../domain/basket';
 import { ZERO_FLOWS, addDays, dayStart, netCash, openingAnchor, settleDay, type CashAnchor, type CashFlows, type NoteCounts, type OpeningSource, type ProfitInput } from '../domain/cash';
+import type { CustomerMonth } from '../domain/month';
 import type { StoredEntry, StoredSaleLine } from '../domain/fix';
 import type { EntryTable, RawEntry } from '../domain/history';
 import { customerPlan, productPlan, type DeleteCheck, type DeletePlan } from '../domain/delete';
@@ -966,6 +967,20 @@ export async function moveToSavings(db: Db, w: Writer, from = SAVINGS_RULE_FROM)
 }
 
 /** The সঞ্চয় rows of a period (মাসের হিসাব). */
+/** মাসের হিসাব › সবচেয়ে বেশি বাকি: what each customer took and paid in the period (বাকিতে বিক্রি too). */
+export async function bakiByCustomer(db: Db, start: number, end: number): Promise<CustomerMonth[]> {
+  return db.getAllAsync<CustomerMonth>(
+    `SELECT c.id, c.name,
+            SUM(CASE WHEN l.kind = 'baki' THEN l.amount_poisha ELSE 0 END) AS bakiPoisha,
+            SUM(CASE WHEN l.kind = 'joma' THEN l.amount_poisha ELSE 0 END) AS jomaPoisha
+     FROM v_ledger l JOIN customers c ON c.id = l.party_id
+     WHERE l.party_type = 'customer' AND l.at >= ? AND l.at < ?
+     GROUP BY c.id, c.name`,
+    start,
+    end,
+  );
+}
+
 export async function savingsIn(db: Db, start: number, end: number): Promise<{ at: number; amountPoisha: number }[]> {
   return db.getAllAsync<{ at: number; amountPoisha: number }>(
     'SELECT at, amount_poisha AS amountPoisha FROM v_savings WHERE at >= ? AND at < ? ORDER BY at',

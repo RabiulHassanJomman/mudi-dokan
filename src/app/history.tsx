@@ -18,7 +18,7 @@ import { emptyDayText, entryDeleteText, entryRestoreText, visibleHistory, voided
 import { leftSaid } from '../domain/customers';
 import { addDays, dayStart, today } from '../domain/cash';
 import { MonthView } from '../components/MonthView';
-import { monthWords, type MonthSummary } from '../domain/month';
+import { monthWords, type MonthMore, type MonthSummary } from '../domain/month';
 import { openVoice } from '../lib/voice';
 import { HISTORY_FILTERS, buildHistory, daySummary, daySummaryWords, historyLine, historyWords, matchesFilter, voidedByText, type HistoryFilter, type HistoryItem } from '../domain/history';
 import { dayLabel, entryWhen, formatNumber, formatTaka } from '../lib/bn';
@@ -92,7 +92,7 @@ export default function HistoryScreen() {
   const totalsFix = useDayTotalsFix(() => setReload((n) => n + 1));
   /** দিনের খাতা = one day's entries; মাসের হিসাব = the month with the chart (moved here from আজকের বিক্রি). */
   const [view, setView] = useState<'day' | 'month'>(params.view === 'month' ? 'month' : 'day');
-  const [month, setMonth] = useState<{ summary: MonthSummary; label: string } | null>(null);
+  const [month, setMonth] = useState<{ summary: MonthSummary; label: string; more: MonthMore } | null>(null);
   const isToday = date === today();
   const title = view === 'month' ? 'মাসের হিসাব' : isToday ? 'আজকের খাতা' : `${dayLabel(dayStart(date))}-এর খাতা`;
 
@@ -150,7 +150,7 @@ export default function HistoryScreen() {
         <ListenButton
           page
           name="খাতা"
-          text={() => (view === 'month' ? (month ? monthWords(month.summary, month.label) : null) : historyWords(shown, title))}
+          text={() => (view === 'month' ? (month ? monthWords(month.summary, month.label, month.more) : null) : historyWords(shown, title))}
           style={styles.listen}
         />
       </View>
